@@ -8,6 +8,7 @@ import { isOpaque, recolor, LOGO_LIGHT_TEXT, LOGO_ORIGINAL, LOGO_WHITE } from '.
 import { themeVariables } from '../src/theme.ts';
 import { downloadChoices, type DownloadAction } from '../src/choices.ts';
 import { browserFormats } from '../src/formats.ts';
+import { clockText, stepTarget, tapZone } from '../src/controls.ts';
 import type { DownloadState } from '../src/types.ts';
 
 test('host names: what the user types becomes host:port', () => {
@@ -113,4 +114,18 @@ test('formats: newest first, hardware before software, Apple\'s HLS codecs for t
   // this Mac's Firefox: nothing in hardware - what it decodes, newest first
   assert.deepEqual(await browserFormats(prober({ vp09: [true, false], av01: [true, false], opus: [true, true] }), false), ['av01', 'vp09', 'opus']);
   assert.deepEqual(await browserFormats(async () => { throw new Error('no'); }, false), []);
+});
+
+test('player controls: the clock, the tap zones, a jump kept inside the video', () => {
+  assert.deepEqual(clockText(75, 3600), ['1:15', '1:00:00']);
+  assert.deepEqual(clockText(Number.NaN, Number.NaN), ['0:00', '--:--']);
+  assert.deepEqual(clockText(5, Infinity), ['0:05', '--:--']);
+  assert.equal(tapZone(10, 390), -1);
+  assert.equal(tapZone(195, 390), 0);
+  assert.equal(tapZone(380, 390), 1);
+  assert.equal(tapZone(5, 0), 0);
+  assert.equal(stepTarget(5, -10, 100), 0);
+  assert.equal(stepTarget(95, 10, 100), 99.5);          // never past the end: no "ended" from a jump
+  assert.equal(stepTarget(40, 10, Number.NaN), 50);    // length not known yet
+  assert.equal(stepTarget(30, 10, 100), 40);
 });

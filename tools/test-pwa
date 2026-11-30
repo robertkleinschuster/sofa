@@ -9,7 +9,8 @@
 #      playlists and both tracks' bytes come through Sofa (and it plays where the browser decodes
 #      H.264 - this Mac's Firefox build has no H.264 decoder); then, with the instance restarted on
 #      a VP9 file, a playback: the position lands in the TV's database, closing ends it; a WebM DASH pair
-#      (a stored YouTube video's kind of tracks) through the segmenter, copied, plays and seeks
+#      (a stored YouTube video's kind of tracks) through the segmenter, copied, plays and seeks; the player's own
+#      controls: layout (portrait, landscape), 44 px, fading, tap, double tap, seek bar, keys
 #   4  the tile's sheet marks Später ansehen in the TV's database
 #   6  the TV: "Auf dem Fernseher abspielen" from the sheet opens it in the TV's player; the bar
 #      "Am Fernseher" follows it (Sofa's status), pauses and stops it; another video playing there

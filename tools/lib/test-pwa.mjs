@@ -5,6 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchFirefox } from './marionette.mjs';
+import { playerControls } from './test-pwa-player.mjs';
 
 const E = process.env;
 const LOG = join(E.SOFA_DATA, 'sofa.log'), FIFO = join(E.SOFA_DATA, 'dev.fifo'), DB = join(E.SOFA_DATA, 'sofa.db');
@@ -181,7 +182,7 @@ try {
     bad(`3: a file plays: ${played}`);
     console.log('        ' + await ff.run(`const v = document.querySelector('.player video'); return JSON.stringify({ state: v && v.readyState, t: v && v.currentTime, err: v && v.error && v.error.message, src: v && v.currentSrc })`));
   }
-  await shot(ff, 'phone-player');
+  if (played === 'playing') await playerControls(ff, { check, shot, sleep });
   // past the store's 10 s (shorter is history without a position), then paused
   await ff.runAsync(`const done = arguments[arguments.length - 1]; const v = document.querySelector('.player video');
     v.addEventListener('seeked', () => done(true), { once: true }); v.currentTime = 20;`);

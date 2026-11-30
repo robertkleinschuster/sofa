@@ -122,6 +122,19 @@ browser (they would run as a second live session of the same page).
 The TV is not affected: its player, its engine sessions and their view reports are separate; the
 engine's document refresh already waits for sessions in use.
 
+**Controls** (`src/controls.ts`, 2026-11-30): Sofa's own, the browser draws none - so an iPhone shows
+what the Mac's test sees (Safari's inline controls can't be styled or tested there). The picture fills
+the overlay (`object-fit: contain`); over it the top bar (close, title, Bild in Bild, Fernseher), the
+centre (10 s back, play/pause - a spinner in its place while it waits longer than 250 ms -, 10 s on)
+and the bottom (position, seek bar with what is buffered, length or LIVE, sound with a mouse,
+fullscreen). The seek bar previews while dragged and jumps once on release - one segment job, not
+one per pixel. The chrome shows while paused, waiting or dragged and for 3 s after a touch, and
+fades while it plays; a tap on the picture shows or hides it, a double tap on its left or right
+third jumps 10 s (further taps add up: "+20 s"); a mouse click plays/pauses, a double click is
+fullscreen; keys: space/k, arrows/j/l, f, m, Home/End. Fullscreen is the overlay itself (the
+controls stay; Android turns to landscape); an iPhone has no element fullscreen, there the button
+opens the system's player. Safe-area insets pad top, bottom and sides.
+
 Beyond the page (`src/background.ts`, 2026-11-26/27): a "Bild in Bild" button in the player's bar where
 the browser has picture in picture (the standard API, or WebKit's presentation mode), and
 `autopictureinpicture` so the browser may enter it by itself when the app goes to the background.
@@ -398,6 +411,7 @@ CI and on this Mac) into `pwa/dist`; hls.js is its own chunk, loaded when a vide
 - `status.ts` the long poll of Sofa's status; `tv.ts` sending to the TV and the "Am Fernseher" bar;
   `downloads.ts` the download actions and the tiles of downloads on their way.
 - `formats.ts` the codecs this browser decodes (sent with every play, §8).
+- `controls.ts` the player's own controls (§3 Controls).
 - `player.ts` native HLS on Apple's browsers, hls.js elsewhere, files in `<video>`; reports
   every 10 s and on pause, seek, end and close (a beacon on the capability path when the page goes
   away); a broken stream is opened again (twice), a format the browser can't decode says so.
@@ -417,7 +431,8 @@ built PWA in a headless Firefox (Marionette) against a dev instance - connect vi
 pairing with the dev code, pages, a playback with its reports, marks, the TV (send from the sheet,
 the bar's pause and stop, asking before replacing, a playback handed over at its position), downloads
 (started, the chip to "Offline", Behalten, a confirmed delete), a WebM DASH pair through the segmenter
-(copied, played and sought with hls.js), the TV's pairing link (QR code: `pair.html` → paired without
+(copied, played and sought with hls.js), the player's controls (`tools/lib/test-pwa-player.mjs`: layout
+in portrait and landscape, 44 px targets, fading, tap and double tap, the seek bar's one jump, keys), the TV's pairing link (QR code: `pair.html` → paired without
 typing), phone and desktop widths;
 `PWA_SHOTS=<dir>` saves screenshots (Firefox then renders into an invisible Xvfb). This Mac's
 Firefox build decodes no H.264 and - in the page's MediaSource - no audio in MP4, so there the DASH pair

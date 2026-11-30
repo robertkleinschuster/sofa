@@ -7,6 +7,7 @@ import { ApiError, type Api, type StreamReport } from './api.ts';
 import { formatDuration, h, icon, ICONS } from './dom.ts';
 import { Background, pipSupported, togglePip } from './background.ts';
 import { formatsOf } from './formats.ts';
+import { Controls } from './controls.ts';
 import type { Item, PlayAnswer } from './types.ts';
 
 const REPORT_EVERY_MS = 10_000;
@@ -50,13 +51,15 @@ export class Player {
   private background: Background | null = null;
   private pip: HTMLElement;
   private statusActions: HTMLElement;
+  private controls: Controls | null = null;
   // Escape closes (outside fullscreen, where it leaves fullscreen first), as the close button does
   private onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && !document.fullscreenElement && !e.defaultPrevented) { e.preventDefault(); history.back(); }
   };
 
   constructor(private host: PlayerHost, private item: Item, private fromStart = false) {
-    this.video = h('video', { controls: true, playsInline: true, preload: 'auto' });
+    // Sofa's own controls (controls.ts): the browser draws none, the same on every device
+    this.video = h('video', { playsInline: true, preload: 'auto' });
     this.video.setAttribute('playsinline', '');
     this.status = h('div.player-status', { role: 'status', 'aria-live': 'polite' });
     this.statusText = h('span.player-status-text');
@@ -71,9 +74,10 @@ export class Player {
     this.pip = h('button.player-pip', { type: 'button', 'aria-label': 'Bild in Bild', title: 'Bild in Bild', 'aria-pressed': 'false',
       onclick: () => { togglePip(this.video).catch(() => this.host.toast('Bild in Bild ist gerade nicht möglich.')); } }, icon(ICONS.pip));
     this.pip.hidden = !pipSupported(this.video);
-    this.overlay = h('div.player', { role: 'dialog', 'aria-label': item.title ?? 'Video' },
+    this.overlay = h('div.player', { role: 'dialog', 'aria-label': item.title ?? 'Video', tabindex: '-1' },
+      this.video,
       h('div.player-bar', null, close, h('div.player-title', null, item.title ?? '', item.sub ? h('span', null, item.sub) : null), this.pip, tv),
-      this.video, this.status);
+      this.status);
   }
 
   async open(): Promise<void> {
@@ -82,7 +86,8 @@ export class Player {
     this.showStatus('Wird geöffnet …');
     addEventListener('pagehide', this.onPageHide);
     addEventListener('keydown', this.onKey);
-    this.video.focus({ preventScroll: true });   // the keyboard drives the video's own controls (space, arrows)
+    this.controls = new Controls(this.overlay, this.video);
+    this.overlay.focus({ preventScroll: true });   // the keys drive the controls (space, arrows, f, m)
     this.background = new Background(this.video, {
       close: () => history.back(),
       pip: (on) => { this.pip.setAttribute('aria-pressed', String(on)); this.overlay.classList.toggle('in-pip', on); },
@@ -109,6 +114,7 @@ export class Player {
     const start = at ?? (this.fromStart ? 0 : a.start);
     this.teardownEngine();
     if (a.segmented) this.overlay.dataset['segmented'] = a.segmented;
+    this.controls?.setLive(!!a.live);
     if (a.kind === 'hls' && !native) {
       const { default: Hls } = await import('hls.js');
       if (this.closing) return;
@@ -143,8 +149,8 @@ export class Player {
       this.showStatus('');
     } catch (e) {
       this.overlay.dataset['playError'] = e instanceof Error ? e.name : String(e);
-      // the browser wants a tap first (the gesture expired while Sofa opened it): the controls say so
-      if (!this.failed && e instanceof Error && e.name === 'NotAllowedError') this.showStatus('Zum Abspielen tippen');
+      // the browser wants a tap first (the gesture expired while Sofa opened it): the big play button says so
+      if (!this.failed && e instanceof Error && e.name === 'NotAllowedError') this.showStatus('');
     }
   }
 
@@ -155,7 +161,7 @@ export class Player {
     v.addEventListener('seeked', () => this.report(v.paused ? 'paused' : 'playing'));
     v.addEventListener('ended', () => { this.report('ended'); this.stopClock(); });
     // Sofa logs how long the viewer waited (the first picture, each stall until it plays on)
-    v.addEventListener('waiting', () => { this.showStatus('Lädt …', 800); if (!v.paused) this.report('buffering'); });
+    v.addEventListener('waiting', () => { if (!v.paused) this.report('buffering'); });   // the controls show a spinner
     v.addEventListener('error', () => {
       if (this.hls || this.closing) return;
       // 4 = MEDIA_ERR_SRC_NOT_SUPPORTED: the format, not the connection - opening it again won't help
@@ -220,6 +226,8 @@ export class Player {
       this.statusText.textContent = text;
       this.status.hidden = !text;
       this.status.classList.toggle('error', this.failed);
+      this.overlay.classList.toggle('failed', this.failed);
+      this.overlay.classList.toggle('opening', !!text && !this.failed);
       this.statusActions.hidden = !this.failed;
       // a format this browser can't decode stays so: no retry offered, only Schließen
       (this.statusActions.firstElementChild as HTMLElement).hidden = text === UNSUPPORTED;
@@ -269,6 +277,8 @@ export class Player {
     removeEventListener('pagehide', this.onPageHide);
     removeEventListener('keydown', this.onKey);
     this.background?.detach();
+    this.controls?.detach();
+    this.controls = null;
     this.background = null;
     this.video.pause();
     this.teardownEngine();
