@@ -125,3 +125,33 @@ test('detach empties the carrier', () => {
   bg.detach();
   assert.equal(carrier.src, '');
 });
+
+test('the lock screen says what plays: playing while the carrier carries, the title kept at each hand-over', async () => {
+  const video = new FakeMedia(), carrier = new FakeMedia(), page = new FakePage();
+  const sets: string[] = [];
+  const ms = { _m: null as unknown, playbackState: 'none', setActionHandler: () => undefined, setPositionState: () => undefined,
+    get metadata() { return this._m; }, set metadata(m: unknown) { this._m = m; if (m) sets.push((m as { title: string }).title); } };
+  const nav = { mediaSession: ms } as unknown as Navigator;
+  const bg = new Background(video as unknown as HTMLVideoElement, { close: () => undefined, pip: () => undefined, clock: () => undefined },
+    { page, nav, carrier } as unknown as BackgroundEnv);
+  video.currentSrc = 'https://sofa.example:7443/m/abc/index.m3u8'; video.readyState = 1; video.fire('loadedmetadata'); carrier.readyState = 1;
+  bg.metadata({ title: 'Tagesschau' } as unknown as MediaMetadata);
+  await video.play();
+  assert.equal(ms.playbackState, 'playing');
+  page.hide(); video.pause();                     // the system's pause: the carrier plays on
+  await tick();
+  assert.equal(carrier.paused, false);
+  assert.equal(ms.playbackState, 'playing');      // not the paused video's state
+  assert.deepEqual(sets, ['Tagesschau', 'Tagesschau']);
+  carrier.pause();                                // paused on the lock screen
+  assert.equal(ms.playbackState, 'paused');
+  await carrier.play();
+  assert.equal(ms.playbackState, 'playing');
+  page.show();                                    // the video takes over
+  await tick();
+  assert.equal(video.paused, false);
+  assert.equal(ms.playbackState, 'playing');
+  assert.equal(sets.length, 3);
+  video.pause();
+  assert.equal(ms.playbackState, 'paused');
+});

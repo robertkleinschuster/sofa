@@ -42,7 +42,8 @@ Codes are never renamed or reused; new ones may appear within a version, so an u
 by its HTTP status. Important ones for a client: `not_paired` (401: pair again), `wrong_code` /
 `no_pairing_open` / `rate_limited` (pairing), `page_gone` (410: load the start page again),
 `stream_gone` (410: play again), `tv_busy` (409: ask, then send with `replace`), `encoder_busy`,
-`not_playable`, `drm`.
+`not_playable`, `drm`, `upstream` (502: the source failed - from play: an online video whose source
+answers with an error, e.g. depublished; Sofa checks before handing out a stream).
 
 ## Finding Sofa and pairing
 

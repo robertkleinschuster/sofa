@@ -92,7 +92,9 @@ id<NSURLSessionDelegate> SFTrustAllSessionDelegate(void) {
     void (^handle)(NSData *, NSInteger, NSError *) = ^(NSData *data, NSInteger code, NSError *err) {
         if (err || code >= 400 || !data.length) {
             SFLog(@"net: %@ %@ -> %ld %@", req.HTTPMethod, req.URL.host, (long)code, err.localizedDescription ?: @"");
-            // on error, fall back to a stale cache if need be (works offline)
+            // on error, fall back to a stale cache if need be (works offline) - not on 404/410: that is the
+            // server's answer (a depublished item), and its old answer names media that is gone too
+            if (code == 404 || code == 410) { finish(nil, SFError(@"Nicht (mehr) verfügbar.")); return; }
             id stale = key ? [[SFStore shared] cachedJSON:key maxAge:30 * 86400] : nil;
             finish(stale, stale ? nil : (err ?: SFError(code == 403 ? @"In deinem Land nicht verfügbar." : @"Server nicht erreichbar.")));
             return;

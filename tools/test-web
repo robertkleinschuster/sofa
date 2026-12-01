@@ -16,6 +16,7 @@
 #   8  player reports save the position (the store's rule) - also on the stream's capability path
 #      (sendBeacon) - "closed" ends the stream
 #   9  a source's file goes through the media proxy (the store) and is served with Range
+#      - a source answering with an error (gone, failing): 502 upstream, no stream handed out
 #  10  a signed picture path only: an unsigned one is refused
 #  11  unpairing: the token stops working
 #  12  the TV ("Auf dem Fernseher abspielen", docs/pwa.md §6): an item opens in the TV's own player; another
@@ -318,6 +319,21 @@ SURL=$(echo "$PLAY" | json 'd.get("url","")')
 GOT=$(C -r 100-131 "$U$SURL" | od -An -tx1 | tr -d ' \n')
 check "13: with its source gone it plays in the browser from the media store" "$GOT" "$WANT"
 echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
+
+echo "==> instance b2: a source that answers with an error"
+serve_media
+start b2 "http://127.0.0.1:$MP/media/x/gone.mp4"
+U="https://$NAME:$PORT"
+pair B2
+ITEM=$(itemjson example:2)
+for f in '["avc1","mp4a"]' '["av01","avc1","mp4a"]'; do
+  R=$(C "${A[@]}" -w "\n%{http_code}" -d "$(body "$ITEM" formats="$f")" "$U/api/play")
+  check "9: a gone source ($f): 502 upstream, not a stream the browser calls a format it can't play" \
+    "$(echo "$R" | tail -1) $(echo "$R" | sed '$d' | json 'd.get("code","")')" "502 upstream"
+done
+logged 'web: example:2 - its source answers [0-9]+, not opened' 5 && ok "9: ... logged" || bad "9: no 'its source answers' line"
+echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
+kill $SRV 2>/dev/null; wait $SRV 2>/dev/null; SRV=
 
 echo "==> instance c: the TV and downloads (the Example app's test pattern, its own fill)"
 EXTRA="SOFA_EXAMPLE_FILL=0.5"

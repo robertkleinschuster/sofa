@@ -109,6 +109,10 @@ Every stream goes through Sofa's existing local routes; the browser never contac
 - **Mediatheks** (ZDF, ARD, CCC files; ORF and lives HLS): the resolver's URL through
   `SFMediaProxy` (the media store), exactly as the TV player opens it. Files are served as files;
   HLS playlists are relayed with their loopback URIs rewritten to the stream's capability path.
+  An online file whose source answers with an error (a depublished item, a failing server) is not
+  handed out: play answers 502 `upstream` with a German message (2026-12-01: Safari called the dead
+  source a format it can't play). A 404/410 of a source's API is its answer, never covered by a stale
+  cache (`SFNet`): that old answer names media that is gone too.
 - **Downloads**: a local file or a complete item in the media store plays from there - a mediathek
   download and a downloaded YouTube video too (§8: what the browser can't decode as it is - the TV's
   VP9/AV1 + Opus tracks in Safari - is converted while it streams; online as an H.264 session only
@@ -152,7 +156,9 @@ from the start, is unlocked by the person's first tap (WebKit lets an element pl
 once it saw one), and when the system pauses the video on the way out it starts at the video's
 position - a hand-over right after audible playback stopped, which WebKit lets a hidden page start.
 Back in front the video takes over at the carrier's position. The player's reports follow whichever
-element plays (`Background.clock`); so do the lock screen's position and actions. A live stream
+element plays (`Background.clock`); so do the lock screen's position, actions and playing/paused state -
+set outright (`playbackState`), with the title and picture set again at each hand-over (2026-12-01: left
+to WebKit, the lock screen showed the paused video's state while the carrier played). A live stream
 carries on from its edge; a MediaSource stream (hls.js, `blob:`) has no URL to carry, there the video
 itself is asked to play on. A second reader of the stream is no burden: the capability path is plain
 GETs, and the paused video reads nothing meanwhile. `test/background.test.ts` plays it through with

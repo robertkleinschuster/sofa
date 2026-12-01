@@ -21,8 +21,11 @@
 //   - the person's own pauses are known: the system's controls come through the actions below, the
 //     page's (the video's controls, the space bar) happen while it is visible - except one in the very
 //     moment the page hides (PAUSE_HIDE_MS), which iOS makes itself
-//   - the system's controls: Media Session actions and the position (seek bar on the lock screen),
-//     on whichever element plays (the clock)
+//   - the system's controls: Media Session actions, the position (seek bar on the lock screen) and
+//     the playing/paused state, on whichever element plays (the clock) - said outright, not left to
+//     WebKit's guess from the elements: with the video paused by the system and the carrier playing it
+//     showed the wrong one (2026-12-01). The title and picture are set again at each hand-over, so
+//     the lock screen keeps them for the element that plays now
 
 type WebKitVideo = HTMLVideoElement & {
   webkitSupportsPresentationMode?: (mode: string) => boolean;
@@ -90,6 +93,7 @@ export class Background {
   private readonly off: Array<() => void> = [];
   private readonly video: HTMLVideoElement;
   private readonly hooks: BackgroundHooks;
+  private meta: MediaMetadata | null = null;
 
   constructor(video: HTMLVideoElement, hooks: BackgroundHooks, env: BackgroundEnv = browserEnv()) {
     this.video = video;
@@ -105,6 +109,8 @@ export class Background {
     for (const ev of ['playing', 'ratechange', 'seeked']) { listen(v, ev, () => this.position()); listen(a, ev, () => this.position()); }
     listen(v, 'loadedmetadata', () => { this.position(); this.prepare(); });
     listen(v, 'pause', () => this.systemPause());
+    // after the hand-over decisions above: the state of whichever element is the clock now
+    for (const ev of ['play', 'playing', 'pause', 'ended']) { listen(v, ev, () => this.nowPlaying()); listen(a, ev, () => this.nowPlaying()); }
     listen(v, 'enterpictureinpicture', () => hooks.pip(true));
     listen(v, 'leavepictureinpicture', () => hooks.pip(false));
     listen(v, 'webkitpresentationmodechanged', () => hooks.pip(inPip(v)));
@@ -120,6 +126,20 @@ export class Background {
     for (const ev of GESTURES) listen(this.page, ev, unlock);
     a.load();   // opened by a tap: that gesture may still count
     this.actions();
+  }
+
+  // The title, artist and picture the lock screen shows (kept for the hand-overs)
+  metadata(m: MediaMetadata): void {
+    this.meta = m;
+    if ('mediaSession' in this.nav) this.nav.mediaSession.metadata = m;
+  }
+
+  // the lock screen: playing or paused as the clock is; the title and picture (again) for it
+  private nowPlaying(reclaim = false): void {
+    if (!('mediaSession' in this.nav)) return;
+    const ms = this.nav.mediaSession, c = this.clock;
+    if (reclaim && this.meta) ms.metadata = this.meta;
+    try { ms.playbackState = !c.paused && !c.ended ? 'playing' : 'paused'; } catch { /* older WebKit */ }
   }
 
   // The element whose time is the playback's: the carrier while it carries, else the video
@@ -158,7 +178,8 @@ export class Background {
       if (a.readyState >= 1) a.currentTime = t;
       else a.addEventListener('loadedmetadata', () => { if (this.carrying) a.currentTime = t; }, { once: true });
     }
-    a.play().catch(() => { if (this.carrying) { this.carrying = false; this.wantsPlay = false; } });
+    this.nowPlaying(true);
+    a.play().catch(() => { if (this.carrying) { this.carrying = false; this.wantsPlay = false; this.nowPlaying(true); } });
   }
 
   // back in front: the video takes over where the carrier is
@@ -170,6 +191,7 @@ export class Background {
     if (Number.isFinite(v.duration) && Number.isFinite(t) && t > 0) v.currentTime = Math.min(t, v.duration);
     this.wantsPlay = playing;
     if (playing) void v.play().catch(() => undefined);   // refused: the video's controls show it paused
+    this.nowPlaying(true);
     this.position();
   }
 

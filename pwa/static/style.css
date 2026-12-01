@@ -38,6 +38,8 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 body.playing { overflow: hidden; }
+/* the player covers the whole window: no gutter kept for a page scrollbar beside it */
+html:has(body.playing) { overflow: hidden; scrollbar-gutter: auto; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 img { max-width: 100%; }

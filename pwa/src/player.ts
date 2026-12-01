@@ -141,8 +141,10 @@ export class Player {
         this.video.addEventListener('loadedmetadata', () => { if (start < (this.video.duration || Infinity) - 5) this.video.currentTime = start; }, { once: true });
       }
     }
-    if ('mediaSession' in navigator) {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: a.title || this.item.title || '', artist: this.item.channel ?? this.item.sub ?? 'Sofa' });
+    if (typeof MediaMetadata === 'function') {
+      const art = this.host.api.image(this.item.backdrop ?? this.item.img ?? this.item.imgFallback, 512);
+      this.background?.metadata(new MediaMetadata({ title: a.title || this.item.title || '', artist: this.item.channel ?? this.item.sub ?? 'Sofa',
+        artwork: art ? [{ src: art }] : [] }));
     }
     try {
       await this.video.play();

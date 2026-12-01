@@ -26,6 +26,8 @@ static const NSTimeInterval kHeaderTimeout = 60;    // a track's header ranges (
 static const NSUInteger kHeaderPiece = 16;
 
 static NSString *const kNotForBrowser = @"Dieses Video lässt sich im Browser nicht abspielen.";
+static NSString *const kSourceFailed = @"Die Quelle des Videos antwortet nicht – vielleicht ist es nicht mehr verfügbar.";
+static const NSTimeInterval kSourceCheckTimeout = 20;   // the first two bytes of a source the segmenter could not open
 
 NSDictionary *SFWebStreamReportError(NSInteger status) {
     return status == 400 ? SFWebError(SFWebErrBadState, @"Unbekannter Zustand.") : SFWebError(SFWebErrStreamGone, @"Diese Wiedergabe ist beendet.");
@@ -169,13 +171,32 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
         }];
         return;
     }
-    if (s.kind == SFWebStreamHLS || s.live || (!stored && !reencode)) { [self opened:s app:app duration:item.duration done:done]; return; }
+    if (s.kind == SFWebStreamHLS || s.live) { [self opened:s app:app duration:item.duration done:done]; return; }
+    if (!stored && !reencode) { [self source:s answers:local app:app then:^{ [self opened:s app:app duration:item.duration done:done]; } done:done]; return; }
     // a stored file: as it is where the browser plays it (an MP4 of its codecs), else through the segmenter
     NSString *input = url.isFileURL ? url.path : local.absoluteString;
     [self segment:s video:input audio:nil keyframes:nil formats:formats reencode:reencode done:^(BOOL segmented, BOOL asIs, NSString *why) {
-        if (!segmented && !asIs) SFLog(@"web: %@ as it is (%@)", item.identifier, why);
-        [self opened:s app:app duration:segmented ? s.transcode.duration : item.duration done:done];
+        void (^go)(void) = ^{ [self opened:s app:app duration:segmented ? s.transcode.duration : item.duration done:done]; };
+        if (segmented || asIs) { go(); return; }
+        SFLog(@"web: %@ as it is (%@)", item.identifier, why);
+        if (url.isFileURL) go(); else [self source:s answers:local app:app then:go done:done];
     }];
+}
+
+// An online file is handed to the browser only while its source answers: a dead one (a depublished
+// item, a server failing) would reach the browser as an error it calls a format it can't play - the
+// viewer is told the source failed instead (2026-12-01)
+- (void)source:(SFWebStream *)s answers:(NSURL *)local app:(Class<SFApp>)app then:(dispatch_block_t)then
+          done:(void (^)(NSDictionary *, NSInteger, NSString *, NSString *))done {
+    SFBackground(^{
+        NSInteger st = [SFLoopbackClient get:local range:@"bytes=0-1" timeout:kSourceCheckTimeout].status;
+        SFMain(^{
+            if (st == 200 || st == 206) { then(); return; }
+            SFLog(@"web: %@ - its source answers %ld, not opened", s.item.identifier, (long)st);
+            [self endSession:s app:app];
+            done(nil, 502, SFWebErrUpstream, kSourceFailed);
+        });
+    });
 }
 
 // A DASH pair: the browser reads the tracks' byte ranges itself where they are fragmented MP4 of codecs it
