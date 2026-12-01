@@ -6,11 +6,11 @@ import path from 'node:path';
 import { serveEngine } from './mediaserver.ts';
 import { EventEmitter } from 'node:events';
 import { after } from 'node:test';
-import type { Engine, EngineOptions, EngineYouTube } from '../../res/sofa-yt/lib/engine.ts';
+import type { Engine, EngineOptions, EngineYouTube } from '../../res/sofa-yt/lib/engineapi.ts';
 import type { MediaIndex } from '../../res/sofa-yt/lib/mediaindex.ts';
-import type { PumpEnd, PumpHandle, PumpRequest, TrackKind } from '../../res/sofa-yt/lib/session.ts';
+import type { PumpEnd, PumpHandle, PumpRequest, TrackKind } from '../../res/sofa-yt/lib/sessiontypes.ts';
 import type { RawCaptions, RawFormat, RawVideoDetails } from '../../res/sofa-yt/lib/ytraw.ts';
-import type { VideoInfo, VodInfo, YouTubeErrorFlags } from '../../res/sofa-yt/lib/youtube.ts';
+import type { VideoInfo, VodInfo, YouTubeErrorFlags } from '../../res/sofa-yt/lib/playerinfo.ts';
 
 const dir = process.env.SOFA_YT_DIR;
 if (!dir) throw new Error('run via tools/test-sofa-yt (SOFA_YT_DIR unset)');
@@ -54,6 +54,7 @@ interface UmpCodec {
  */
 interface Modules {
   'lib/engine.ts': typeof import('../../res/sofa-yt/lib/engine.ts');
+  'lib/engineapi.ts': typeof import('../../res/sofa-yt/lib/engineapi.ts');
   'lib/breaker.ts': typeof import('../../res/sofa-yt/lib/breaker.ts');
   'lib/bytes.ts': typeof import('../../res/sofa-yt/lib/bytes.ts');
   'lib/sabrpump.ts': typeof import('../../res/sofa-yt/lib/sabrpump.ts');
@@ -65,6 +66,7 @@ interface Modules {
   'lib/session.ts': typeof import('../../res/sofa-yt/lib/session.ts');
   'lib/vfile.ts': typeof import('../../res/sofa-yt/lib/vfile.ts');
   'lib/youtube.ts': typeof import('../../res/sofa-yt/lib/youtube.ts');
+  'lib/playerinfo.ts': typeof import('../../res/sofa-yt/lib/playerinfo.ts');
   'lib/umpdiag.ts': typeof import('../../res/sofa-yt/lib/umpdiag.ts');
   'node_modules/googlevideo/dist/src/exports/protos.js': FormatXTagsCodec & SabrPartCodecs;
   'node_modules/googlevideo/dist/src/exports/ump.js': UmpCodec;

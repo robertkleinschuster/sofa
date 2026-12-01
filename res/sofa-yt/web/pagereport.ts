@@ -1,7 +1,7 @@
 // The page's side of a view's stats pings (lib/report.ts): the client facts youtube.com's player
 // takes from its page and player script, and its transports - XHR for stats/playback and watchtime,
 // fetch for qoe and ptracking, all same-origin from this page (its cookies, Firefox's connection).
-import type { Reporting } from '../lib/engine.ts';
+import type { Reporting } from '../lib/engineapi.ts';
 import type { ReportClient, Transport } from '../lib/report.ts';
 import { encodeFexp, playerBuild } from '../lib/report.ts';
 import { isRecord } from '../lib/json.ts';

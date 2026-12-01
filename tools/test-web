@@ -14,7 +14,7 @@
 #   7  a DASH pair (H.264 + AAC fMP4, as YouTube's engine serves it for a browser) plays as HLS: master
 #      with codecs, media playlists with byte ranges, track bytes with Range through the relay
 #   8  player reports save the position (the store's rule) - also on the stream's capability path
-#      (sendBeacon) - "closed" ends the stream
+#      (sendBeacon) - "closed" ends the stream; "failed" (the player's own words) is logged
 #   9  a source's file goes through the media proxy (the store) and is served with Range
 #      - a source answering with an error (gone, failing): 502 upstream, no stream handed out
 #  10  a signed picture path only: an unsigned one is refused
@@ -60,62 +60,13 @@ APPS=(); SRV=
 cleanup() {
   for p in ${APPS[@]+"${APPS[@]}"}; do kill "$p" 2>/dev/null; done
   [ -n "$SRV" ] && kill "$SRV" 2>/dev/null
-  for i in a b c d e f g; do { defaults delete de.sofa.dev.$INST$i; rm -f "$HOME/Library/Preferences/de.sofa.dev.$INST$i.plist"; } >/dev/null 2>&1; done
+  for i in a b b2 c d e f g; do { defaults delete de.sofa.dev.$INST$i; rm -f "$HOME/Library/Preferences/de.sofa.dev.$INST$i.plist"; } >/dev/null 2>&1; done
   [ $fail = 0 ] || [ -z "${WEBTEST_KEEP:-}" ] && rm -rf "$T" || echo "kept: $T"
 }
 trap cleanup EXIT
 
-# --- fixtures: a certificate, the media, a Range-capable local source
-NAME=sofa-test.invalid
-/opt/local/bin/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$T/k.pem" -out "$T/c.pem" \
-  -days 2 -subj "/CN=$NAME" -addext "subjectAltName=DNS:$NAME" 2>/dev/null || { echo "openssl failed"; exit 1; }
-mkdir -p "$T/media/x"
-cp "$SRC/tests/fixtures/web/video.mp4" "$SRC/tests/fixtures/web/audio.mp4" "$T/media/x/"
-# a stored YouTube video's kind of tracks: VP9 (50 fps, a keyframe every second - WebM cues) + Opus, 60 s
-/opt/local/bin/ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=50 -t 60 -c:v libvpx-vp9 -b:v 300k -g 50 -deadline realtime -cpu-used 8 \
-  "$T/media/x/v.webm" && /opt/local/bin/ffmpeg -v error -y -f lavfi -i sine=f=440:d=60 -c:a libopus -b:a 48k "$T/media/x/a.webm" \
-  || { echo "ffmpeg failed"; exit 1; }
-# a mediathek's kind of file: H.264 720p50 + AAC in one MP4 (small: 12 s, a static-ish pattern)
-/opt/local/bin/ffmpeg -v error -y -f lavfi -i testsrc2=size=1280x720:rate=50 -f lavfi -i sine=d=12 -t 12 -c:v libx264 -preset ultrafast \
-  -b:v 400k -pix_fmt yuv420p -c:a aac -movflags +faststart "$T/media/x/file.mp4" || { echo "ffmpeg failed"; exit 1; }
-# an on-demand HLS presentation as ORF sends it: a video-only variant and a separate audio rendition (a
-# master), MPEG-TS whose timestamps don't start at 0 (10 s + the muxer's 1.4 s; the AAC's priming earlier)
-mkdir -p "$T/media/hls" && (cd "$T/media/hls" && /opt/local/bin/ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=50 -f lavfi -i sine=f=440 -t 12 \
-  -map 0:v -map 1:a -c:v libx264 -preset ultrafast -g 50 -pix_fmt yuv420p -c:a aac -output_ts_offset 10 -f hls -hls_time 4 -hls_playlist_type vod \
-  -hls_segment_filename 's_%v_%d.ts' -master_pl_name master.m3u8 -var_stream_map "v:0,agroup:aud a:0,agroup:aud,default:yes" 'p_%v.m3u8') \
-  || { echo "ffmpeg failed"; exit 1; }
-cat > "$T/srv.py" <<'PY'
-import http.server, sys, os
-ROOT = sys.argv[1]
-class H(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
-    def do_GET(self):
-        try: self.serve()
-        except (BrokenPipeError, ConnectionResetError): pass   # a reader that has what it wanted (a probe, a seek)
-    def serve(self):
-        F = os.path.join(ROOT, self.path.lstrip("/"))
-        if not os.path.isfile(F): self.send_response(404); self.end_headers(); return
-        size = os.path.getsize(F); start, end = 0, size
-        r = self.headers.get("Range", "")
-        if r.startswith("bytes=") and "," not in r:
-            a, _, z = r[6:].partition("-"); start = int(a or 0); end = min(size, int(z) + 1) if z else size
-            if start >= size: self.send_response(416); self.send_header("Content-Range", "bytes */%d" % size); self.end_headers(); return
-            self.send_response(206); self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end - 1, size))
-        else: self.send_response(200)
-        self.send_header("Content-Length", str(end - start)); self.send_header("Content-Type", "video/mp4"); self.end_headers()
-        with open(F, "rb") as f: f.seek(start); self.wfile.write(f.read(end - start))
-s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-with open(sys.argv[2] + ".tmp", "w") as f: f.write(str(s.server_address[1]))
-os.rename(sys.argv[2] + ".tmp", sys.argv[2])
-s.serve_forever()
-PY
-# serve_media: the local source (again after test 13 took it away), its port in MP
-serve_media() {
-  rm -f "$T/media.port"
-  /opt/local/bin/python3.14 -I "$T/srv.py" "$T" "$T/media.port" & SRV=$!
-  for i in $(seq 1 150); do [ -s "$T/media.port" ] && break; sleep 0.1; done
-  MP=$(cat "$T/media.port")
-}
+# --- fixtures: a certificate, the media, a Range-capable local source (serve_media)
+. "$SRC/tools/lib/test-web-fixtures.sh"
 serve_media
 freeport() { /opt/local/bin/python3.14 -I -c 'import socket; s=socket.socket(socket.AF_INET6); s.bind(("::",0)); print(s.getsockname()[1])'; }
 
@@ -252,6 +203,8 @@ R playing 2; R playing 3; R buffering 3; sleep 0.5; R playing 3
 logged "web: stream ${SID:0:6} plays after [0-9.]+ s at 2 s" 5 && ok "8: the first picture's wait is logged" || bad "8: no first-picture line"
 logged "web: stream ${SID:0:6} plays on after 0\.[5-9] s of buffering at 3 s" 5 && ok "8: a stall's wait is logged" || bad "8: stall: $(grep "stream ${SID:0:6} plays" "$LOG")"
 check "8: once each (not every report)" "$(grep -c "web: stream ${SID:0:6} plays" "$LOG")" 2
+check "8: a player's failure (its own words)" "$(C "${A[@]}" -o /dev/null -w '%{http_code}' -d '{"state":"failed","position":3,"error":"media error 4 MEDIA_ERR_SRC_NOT_SUPPORTED"}' "$U/api/stream/$SID")" 200
+logged "web: stream ${SID:0:6} failed in the player at 3 s: media error 4 MEDIA_ERR_SRC_NOT_SUPPORTED" 5 && ok "8: ... is logged" || bad "8: no player-failure line"
 sleep 1
 check "8: the position is in the TV's history" "$(/opt/local/bin/sqlite3 "$DB" "select count(*) from progress where id='example:1'")" 1
 check "8: the capability path (sendBeacon) reports too" "$(C -o /dev/null -w '%{http_code}' -H 'Content-Type: text/plain' -d '{"state":"ended","position":4,"duration":4}' "$U/m/$SID/state")" 200
@@ -331,7 +284,7 @@ for f in '["avc1","mp4a"]' '["av01","avc1","mp4a"]'; do
   check "9: a gone source ($f): 502 upstream, not a stream the browser calls a format it can't play" \
     "$(echo "$R" | tail -1) $(echo "$R" | sed '$d' | json 'd.get("code","")')" "502 upstream"
 done
-logged 'web: example:2 - its source answers [0-9]+, not opened' 5 && ok "9: ... logged" || bad "9: no 'its source answers' line"
+logged 'web: example:2 - not opened, its source failed \(answered [0-9]+\)' 5 && ok "9: ... logged" || bad "9: no 'its source answers' line"
 echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
 kill $SRV 2>/dev/null; wait $SRV 2>/dev/null; SRV=
 

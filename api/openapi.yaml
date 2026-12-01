@@ -1256,13 +1256,18 @@ components:
       properties:
         state:
           type: string
-          enum: [playing, paused, buffering, ended, closed]
+          enum: [playing, paused, buffering, ended, closed, failed]
+          description: '`failed`: the player gave up (its `error` says why) - logged, nothing saved; the stream stays for a retry or the close.'
         position:
           type: number
           minimum: 0
         duration:
           type: number
           minimum: 0
+        error:
+          type: string
+          maxLength: 300
+          description: With `failed` - the player's own words (e.g. "MEDIA_ERR_SRC_NOT_SUPPORTED", "networkError fragLoadError"), for Sofa's log.
         lactMs:
           type: number
           description: Milliseconds since the viewer's last action (YouTube's view reporting).

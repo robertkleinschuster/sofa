@@ -15,6 +15,9 @@ extern NSString *const SFYTEngineSessionsLostNotification;
 @property (nonatomic, readonly) BOOL available;   // Firefox, Xvfb and the extension are installed
 - (void)start;                                     // idempotent; the real app starts early, dev instances on first use
 - (void)stop;                                      // Sofa quits: browser and display end (blocking, a few seconds at most)
+@end
+
+@interface SFYTEngine (Sessions)   // SFYTEngine+Sessions.m: a video opened as a session of the engine
 // The chosen tracks (video, audio, height, fps, vcodec, acodec, alang, audios, subs) plus id, sid,
 // title, duration, published, endscreen; all URLs local. Lives and post-live DVR recordings carry
 // `hls` (a local HLS playlist) and `live` instead of video/audio.

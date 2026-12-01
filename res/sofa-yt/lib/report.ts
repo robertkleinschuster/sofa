@@ -11,7 +11,7 @@
 // Not sent (not reproducible without guessing): stats/atr (a BotGuard attestation whose challenge
 // does not come with the player response), qoe's ctmp/vfs/afs details (counters of the player's
 // internal state).
-import type { PlaybackTracking } from './youtube.ts';
+import type { PlaybackTracking } from './playerinfo.ts';
 
 /** What the page knows once (ytcfg, the player script, the InnerTube client context). */
 export interface ReportClient {

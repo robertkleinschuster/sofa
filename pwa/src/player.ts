@@ -44,6 +44,7 @@ export class Player {
   private answer: PlayAnswer | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private reopened = 0;
+  private played = false;        // the first picture came (an error after it is no format question)
   private gone = false;          // Sofa no longer knows the stream
   private closing = false;
   private onPageHide = (): void => this.beaconClose();
@@ -111,6 +112,7 @@ export class Player {
     this.answer = a;
     this.gone = false;
     this.failed = false;
+    this.reportedFailure = false;
     const start = at ?? (this.fromStart ? 0 : a.start);
     this.teardownEngine();
     if (a.segmented) this.overlay.dataset['segmented'] = a.segmented;
@@ -158,7 +160,7 @@ export class Player {
 
   private wire(): void {
     const v = this.video;
-    v.addEventListener('playing', () => { this.showStatus(''); this.report('playing'); this.startClock(); });
+    v.addEventListener('playing', () => { this.played = true; this.showStatus(''); this.report('playing'); this.startClock(); });
     v.addEventListener('pause', () => { if (!v.ended && !this.closing) this.report('paused'); this.stopClock(); });
     v.addEventListener('seeked', () => this.report(v.paused ? 'paused' : 'playing'));
     v.addEventListener('ended', () => { this.report('ended'); this.stopClock(); });
@@ -166,8 +168,10 @@ export class Player {
     v.addEventListener('waiting', () => { if (!v.paused) this.report('buffering'); });   // the controls show a spinner
     v.addEventListener('error', () => {
       if (this.hls || this.closing) return;
-      // 4 = MEDIA_ERR_SRC_NOT_SUPPORTED: the format, not the connection - opening it again won't help
-      if (v.error?.code === 4) this.fail(new Error(UNSUPPORTED)); else this.streamFailed(`media error ${v.error?.code ?? ''}`);
+      // 4 = MEDIA_ERR_SRC_NOT_SUPPORTED before the first picture: the format - opening it again won't
+      // help; after it played, the same code is a broken source (WebKit names a failed load so too)
+      const why = `media error ${v.error?.code ?? ''} ${v.error?.message ?? ''}`.trim();
+      if (v.error?.code === 4 && !this.played) { this.report('failed', why); this.fail(new Error(UNSUPPORTED)); } else this.streamFailed(why);
     });
   }
 
@@ -190,10 +194,14 @@ export class Player {
     return r;
   }
 
-  private report(state: StreamReport['state']): void {
+  private reportedFailure = false;   // the failure that ends this attempt is in Sofa's log
+  private report(state: StreamReport['state'], error?: string): void {
     const a = this.answer;
     if (!a || this.closing || this.gone) return;
-    this.host.api.report(a.stream, this.state(state)).catch((e: unknown) => {
+    const r = this.state(state);
+    if (error) r.error = error.slice(0, 300);
+    if (state === 'failed') this.reportedFailure = true;
+    this.host.api.report(a.stream, r).catch((e: unknown) => {
       // 404: Sofa ended the stream (restarted, or idle) - it plays on from the buffer; a seek or the
       // next error opens it again
       if (e instanceof ApiError && e.status === 404 && a === this.answer) this.gone = true;
@@ -203,6 +211,7 @@ export class Player {
   private streamFailed(why: string): void {
     if (this.closing) return;
     console.warn('sofa: stream failed:', why);
+    this.report('failed', why);   // Sofa's log has what the browser saw (docs/api.md "Streams")
     if (this.reopened >= REOPEN_LIMIT) { this.fail(new Error('Die Wiedergabe ist abgebrochen.')); return; }
     this.reopened++;
     const at = this.answer?.live ? undefined : this.video.currentTime || undefined;
@@ -218,6 +227,7 @@ export class Player {
     this.failed = true;
     this.stopClock();
     const msg = e instanceof Error ? e.message : 'Das Video ließ sich nicht abspielen.';
+    if (!this.reportedFailure) this.report('failed', this.overlay.dataset['lastError'] || msg);
     this.showStatus(msg);
   }
 

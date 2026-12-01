@@ -100,8 +100,9 @@ export class Api {
 }
 
 export interface StreamReport {
-  state: 'playing' | 'paused' | 'buffering' | 'ended' | 'closed';
+  state: 'playing' | 'paused' | 'buffering' | 'ended' | 'closed' | 'failed';
   position?: number;
   duration?: number;
   lactMs?: number;
+  error?: string;      // with `failed`: the player's own words, for Sofa's log
 }

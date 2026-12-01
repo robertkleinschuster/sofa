@@ -137,6 +137,7 @@ try {
     // hls.js read the master playlist (through Sofa) and its codecs, which this Firefox can't decode
     await check('3: HLS master through Sofa; the browser is told the format is not playable here', () => ff.until(`const p = document.querySelector('.player');
       return p.dataset.engine === 'hls.js' && /manifestIncompatibleCodecs/.test(p.dataset.lastError || '') && /Videoformat/.test(document.querySelector('.player-status').textContent)`, 30_000));
+    await check('3: ... and Sofa\'s log has what the player saw', () => waitLog(/web: stream [0-9a-f]{6} failed in the player at \d+ s: .*manifestIncompatibleCodecs/, 10_000));
     console.log('  skip  3: the DASH pair plays - this Firefox decodes no H.264 (test-web checks the relay byte for byte)');
   }
   await ff.run(`history.back()`);

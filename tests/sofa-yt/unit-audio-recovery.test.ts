@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mod, fixtureInfo, fixtureInit, segmentTable, must, FakeRes } from './helpers.ts';
-import type { PumpRequest, Reader, TrackKind } from '../../res/sofa-yt/lib/session.ts';
+import type { PumpRequest, Reader, TrackKind } from '../../res/sofa-yt/lib/sessiontypes.ts';
 
 const { PlaybackSession } = await mod('lib/session.ts');
 const { describeFormats, pickVideo, pickAudio } = await mod('lib/formats.ts');

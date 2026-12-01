@@ -133,6 +133,9 @@ Report the player's state to `POST /stream/<stream>` (`playing/paused/buffering/
 duration): it is how the TV learns the progress, and `closed` ends the stream. Report `buffering` when
 the player waits for media while it should play, and `playing` once it plays (on its `playing` event):
 Sofa logs how long the viewer waited - the first picture after the play request, each stall after it.
+Report `failed` with `error` (the player's own words: its error code, the HLS library's error) when the
+player gives up - Sofa logs it at once, so a failure the viewer saw is in the log next to the stream's
+requests; nothing is saved, the stream stays for a retry or the `closed` that follows.
 
 A stream ends:
 - when the client says `closed`;

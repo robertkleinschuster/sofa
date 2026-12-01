@@ -10,3 +10,33 @@ jobs:
           P='/Users/[a-z]+/|serengeti|\.ts\.net|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|gh[ops]_[A-Za-z0-9]{20}|sk-ant-|SAPISID=|LOGIN_INFO=|niceshops|PRIVATE KEY'
           if git ls-files -z -- . ':!.github/workflows' | xargs -0 grep -nIE "$P" | grep -v '100\.64\.0\.0/10'; then
             echo "::error::private data found (see above)"; exit 1; fi
+  arch:
+    # tools/check-arch: the layer rules and the 500-line rule over every code tree (static)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/check-arch
+  engine:
+    # the YouTube engine (res/sofa-yt): strict type check and the offline unit tests that need neither
+    # Firefox nor mpv (unit-engine and unit-mpv run in tools/test-sofa-yt on the Mac)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: res/sofa-yt/package-lock.json
+      - name: Install (exact pins, no install scripts)
+        working-directory: res/sofa-yt
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Type check
+        working-directory: res/sofa-yt
+        run: npx tsc -p . && npx tsc -p web
+      - name: Unit tests
+        working-directory: tests/sofa-yt
+        env:
+          SOFA_YT_DIR: ${{ github.workspace }}/res/sofa-yt
+        run: |
+          export SOFA_NODE="$(command -v node)"
+          node --test $(ls unit-*.test.ts | grep -v -e '^unit-engine\.' -e '^unit-mpv\.')

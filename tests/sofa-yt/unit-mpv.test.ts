@@ -10,8 +10,8 @@ import path from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { mod, fakeYouTube, json, must, nth, startApp, get, until, within, vodInfo } from './helpers.ts';
 import type { FakeStart } from './helpers.ts';
-import type { VodAnswer } from '../../res/sofa-yt/lib/engine.ts';
-import type { PumpEnd, TrackKind } from '../../res/sofa-yt/lib/session.ts';
+import type { VodAnswer } from '../../res/sofa-yt/lib/engineapi.ts';
+import type { PumpEnd, TrackKind } from '../../res/sofa-yt/lib/sessiontypes.ts';
 import type { ChildProcess } from 'node:child_process';
 import { mpvIpc } from './mpvipc.ts';
 

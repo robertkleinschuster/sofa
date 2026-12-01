@@ -79,15 +79,18 @@
 @end
 
 // shared between SFPlayerScreen.m and its parts (+Engine, +Next, +Endscreen, +Tracks)
-@interface SFPlayerScreen (Internal)
+@interface SFPlayerScreen (Layout)   // SFPlayerScreen+Layout.m: the screen's layers placed, titles, message, spinner
 - (CGFloat)toastCenterFromBottom;
 - (void)layoutForSize:(CGSize)size;
 - (void)updateTitles;
 - (void)showMessage:(NSString *)msg;
 - (void)showSpinner:(BOOL)on;
+- (BOOL)awaitingPicture;
+@end
+
+@interface SFPlayerScreen (Internal)
 - (void)failShowing:(NSString *)text;   // failed: text + "OK – zurück"
 - (void)failWith:(NSString *)reason;    // "Wiedergabe fehlgeschlagen" + reason (nil: general sentence)
-- (BOOL)awaitingPicture;
 - (void)didAppear;
 - (void)willDisappear;
 - (void)startItem;

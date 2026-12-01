@@ -90,12 +90,11 @@ seeded by `start({block})` and `block()`, and reports every change.
 
 | Module | Role |
 |---|---|
-| `lib/engine.ts` | the core: session registry, open/read/close, subtitles, InnerTube, suggestions, health; `EngineError` |
+| `lib/engine.ts`, `lib/engineapi.ts` | the core: session registry, open/read/close, subtitles, InnerTube, suggestions, health; its interface (options, answers, `EngineError`) in `engineapi.ts` |
 | `lib/pump.ts` | SABR pump factory (pre-minted video-bound token per video, renewal on rejection, reload path) |
-| `lib/session.ts`, `vfile.ts`, `mediaindex.ts`, `formats.ts`, `sabrpump.ts`, `hls.ts`, `subs.ts`, `ytraw.ts`, `json.ts`, `errors.ts`, `bytes.ts`, `timers.ts`, `log.ts` | runtime-neutral, shared |
-| `lib/youtube.ts`, `webpo.ts`, `botguard.ts`, `breaker.ts`, `store.ts` | runtime-neutral; the environment comes in as `SessionFactory`, `AttestEnv`, `BlockStore`, `StateStore` |
+| `lib/session.ts` (scheduling), `track.ts` (a track, a run), `sessiontypes.ts` (shapes, tuning), `vfile.ts`, `mediaindex.ts`, `formats.ts`, `sabrpump.ts`, `hls.ts`, `subs.ts`, `ytraw.ts`, `json.ts`, `errors.ts`, `bytes.ts`, `timers.ts`, `log.ts` | runtime-neutral, shared |
+| `lib/youtube.ts` (the identity, /player), `playerinfo.ts` (what an answer says, `YouTubeError`), `budget.ts`, `webpo.ts`, `botguard.ts`, `breaker.ts`, `store.ts` | runtime-neutral; the environment comes in as `SessionFactory`, `AttestEnv`, `BlockStore`, `StateStore` |
 | `web/engine.ts`, `web/page.ts`, `web/pagesession.ts`, `web/pagebotguard.ts` | browser: API object, page ytcfg, youtubei.js web build with the page's context, BotGuard in the document; state in the profile's localStorage (`WebStorageStore`) |
-| `lib/app.ts`, `main.ts`, `lib/identity.ts`, `lib/transport.ts`, `lib/nodesession.ts`, `lib/nodebotguard.ts`, `lib/filestore.ts` | node sidecar only; removed in step 5 |
 
 ## Build and dependencies
 

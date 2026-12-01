@@ -192,7 +192,7 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
         NSInteger st = [SFLoopbackClient get:local range:@"bytes=0-1" timeout:kSourceCheckTimeout].status;
         SFMain(^{
             if (st == 200 || st == 206) { then(); return; }
-            SFLog(@"web: %@ - its source answers %ld, not opened", s.item.identifier, (long)st);
+            SFLog(@"web: %@ - not opened, its source failed (answered %ld)", s.item.identifier, (long)st);
             [self endSession:s app:app];
             done(nil, 502, SFWebErrUpstream, kSourceFailed);
         });
@@ -282,7 +282,15 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     SFWebStream *s = [self streamWithID:streamID];
     if (!s || (device && ![s.device isEqualToString:device])) return 404;   // nil: asked on the stream's own capability path
     NSString *st = str(state[@"state"]);
-    if (![@[@"playing", @"paused", @"buffering", @"ended", @"closed"] containsObject:st ?: @""]) return 400;
+    if (![@[@"playing", @"paused", @"buffering", @"ended", @"closed", @"failed"] containsObject:st ?: @""]) return 400;
+    // the player's own error (its words, for the log: what the browser saw - a format, the network, a
+    // decoder); the stream stays for a retry or the close that follows
+    if ([st isEqualToString:@"failed"]) {
+        NSString *why = str(state[@"error"]) ?: @"?";
+        if (why.length > 300) why = [why substringToIndex:300];
+        SFLog(@"web: stream %@ failed in the player at %.0f s: %@", [s.identifier substringToIndex:6], [num(state[@"position"]) doubleValue], why);
+        return 200;
+    }
     s.paused = [st isEqualToString:@"paused"];
     double pos = [num(state[@"position"]) doubleValue], dur = [num(state[@"duration"]) doubleValue];
     NSString *waited;

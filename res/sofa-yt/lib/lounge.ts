@@ -3,7 +3,7 @@
 // same origin, the profile's cookies, Firefox's connection. Sofa keeps the protocol (session,
 // frames, messages, SFLounge.m); the page only carries its bytes. Bytes, not text: the bind
 // channel's frame lengths are Sofa's to count.
-import { EngineError } from './engine.ts';
+import { EngineError } from './engineapi.ts';
 import { errorMessage } from './errors.ts';
 
 export const LOUNGE_API = 'https://www.youtube.com/api/lounge/';

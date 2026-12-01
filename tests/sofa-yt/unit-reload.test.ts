@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mod, vodInfo, noSessions } from './helpers.ts';
 import { MemoryStore } from '../../res/sofa-yt/lib/store.ts';
-import type { VideoInfo } from '../../res/sofa-yt/lib/youtube.ts';
+import type { VideoInfo } from '../../res/sofa-yt/lib/playerinfo.ts';
 
 const { YouTube } = await mod('lib/youtube.ts');
 

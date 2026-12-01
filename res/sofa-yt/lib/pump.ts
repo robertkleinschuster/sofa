@@ -5,8 +5,8 @@ import type { ReloadPlaybackContext } from 'googlevideo/protos';
 import { errorMessage, toError } from './errors.ts';
 import { log } from './log.ts';
 import { SabrContinuity, startSabrPump } from './sabrpump.ts';
-import type { PumpHandle } from './session.ts';
-import type { EngineStartPump } from './engine.ts';
+import type { PumpHandle } from './sessiontypes.ts';
+import type { EngineStartPump } from './engineapi.ts';
 import type { PoTokenProvider } from './webpo.ts';
 import type { YouTube } from './youtube.ts';
 

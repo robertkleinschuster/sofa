@@ -11,8 +11,8 @@ import path from 'node:path';
 import { DIR, until } from './helpers.ts';
 import { FIREFOX, XVFB, DISPLAY_PREFS, startXvfb, launchFirefox, writeProfile } from './firefox.ts';
 import { EXTENSION_PREFS, installExtension, startEngineHost } from './enginehost.ts';
-import type { VodAnswer } from '../../res/sofa-yt/lib/engine.ts';
-import type { SessionStatus } from '../../res/sofa-yt/lib/session.ts';
+import type { VodAnswer } from '../../res/sofa-yt/lib/engineapi.ts';
+import type { SessionStatus } from '../../res/sofa-yt/lib/sessiontypes.ts';
 
 const EXTENSION = process.env.SOFA_YT_EXTENSION || '';
 const VID = process.env.SOFA_YT_LIVE_VIDEO || 'OzCYsIrrRyw';

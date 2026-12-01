@@ -144,7 +144,7 @@ test('H.264 + AAC required: 720p and 1080p as capped, AAC non-DRC, small videos 
 });
 
 test('end screen: videos/playlists/channels with position and time, websites skipped', async () => {
-  const { endscreenElements } = await mod('lib/youtube.ts');
+  const { endscreenElements } = await mod('lib/playerinfo.ts');
   type Endpoint = NonNullable<RawEndscreenElement['endscreenElementRenderer']>['endpoint'] & { urlEndpoint?: { url: string } };
   const el = (style: string, endpoint: Endpoint): RawEndscreenElement => ({ endscreenElementRenderer: {
     style, endpoint, left: 0.05, top: 0.1, width: 0.3, aspectRatio: 1.7778, startMs: '590000', endMs: '610000',

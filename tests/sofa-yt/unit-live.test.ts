@@ -10,14 +10,15 @@ import path from 'node:path';
 import { mod, FIX, fixturePlayer, json, must, nth, startApp, until, ytError, noSessions } from './helpers.ts';
 import { MemoryStore } from '../../res/sofa-yt/lib/store.ts';
 import type { FakeStart } from './helpers.ts';
-import type { EngineYouTube, LiveAnswer, OpenFailure } from '../../res/sofa-yt/lib/engine.ts';
+import type { EngineYouTube, LiveAnswer, OpenFailure } from '../../res/sofa-yt/lib/engineapi.ts';
 import type { LiveStatus, PlaylistFetch } from '../../res/sofa-yt/lib/hls.ts';
 import type { RawPlayerResponse } from '../../res/sofa-yt/lib/ytraw.ts';
-import type { HlsInfo, VideoInfo, YouTubeErrorFlags } from '../../res/sofa-yt/lib/youtube.ts';
+import type { HlsInfo, VideoInfo, YouTubeErrorFlags } from '../../res/sofa-yt/lib/playerinfo.ts';
 
 
 const hls = await mod('lib/hls.ts');
-const { YouTube, classifyPlayer, publishedOf } = await mod('lib/youtube.ts');
+const { YouTube } = await mod('lib/youtube.ts');
+const { classifyPlayer, publishedOf } = await mod('lib/playerinfo.ts');
 
 const LIVE = 'LuKwFajn37U';
 const rawLive = (): RawPlayerResponse => json<RawPlayerResponse>(fs.readFileSync(path.join(FIX, `player-${LIVE}-live.json`), 'utf8'));

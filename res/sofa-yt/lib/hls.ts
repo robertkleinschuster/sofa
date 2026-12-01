@@ -20,8 +20,8 @@ import { randomHex } from './bytes.ts';
 import { errorMessage } from './errors.ts';
 import { log, debug } from './log.ts';
 import type { SubtitleTrack } from './formats.ts';
-import type { MediaCounters } from './session.ts';
-import type { HlsInfo, VideoInfo } from './youtube.ts';
+import type { MediaCounters } from './sessiontypes.ts';
+import type { HlsInfo, VideoInfo } from './playerinfo.ts';
 
 export interface HlsConfig {
   FETCH_TIMEOUT_MS: number;

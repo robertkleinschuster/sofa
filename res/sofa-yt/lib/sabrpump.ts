@@ -17,8 +17,8 @@ import { toError } from './errors.ts';
 import { log, debug } from './log.ts';
 import { describeUmp } from './umpdiag.ts';
 import type { DescribedFormat } from './formats.ts';
-import type { PumpEnd, PumpHandle, PumpRequest, TrackKind } from './session.ts';
-import type { VodInfo } from './youtube.ts';
+import type { PumpEnd, PumpHandle, PumpRequest, TrackKind } from './sessiontypes.ts';
+import type { VodInfo } from './playerinfo.ts';
 
 Logger.getInstance().setLogLevels(LogLevel.ERROR);
 

@@ -7,8 +7,8 @@
 //   GET /s/<sid>/live.m3u8   /s/<sid>/seg/<n>.<ext>   /s/<sid>/subs/<key>.vtt   /s/<sid>/status
 //   GET /close?sid=   POST /yt/<endpoint>?bg=0|1   GET /suggest?q=   GET /health
 import http from 'node:http';
-import { EngineError } from '../../res/sofa-yt/lib/engine.ts';
-import type { Engine, OpenRequest } from '../../res/sofa-yt/lib/engine.ts';
+import { EngineError } from '../../res/sofa-yt/lib/engineapi.ts';
+import type { Engine, OpenRequest } from '../../res/sofa-yt/lib/engineapi.ts';
 
 const PIECE = 1 << 20;   // bytes per engine read, as SFYTEngine+Media's kPiece
 
