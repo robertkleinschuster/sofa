@@ -22,10 +22,15 @@
 //     page's (the video's controls, the space bar) happen while it is visible - except one in the very
 //     moment the page hides (PAUSE_HIDE_MS), which iOS makes itself
 //   - the system's controls: Media Session actions, the position (seek bar on the lock screen) and
-//     the playing/paused state, on whichever element plays (the clock) - said outright, not left to
-//     WebKit's guess from the elements: with the video paused by the system and the carrier playing it
-//     showed the wrong one (2026-12-01). The title and picture are set again at each hand-over, so
-//     the lock screen keeps them for the element that plays now
+//     the playing/paused state, on whichever element plays (the clock). Which element the lock screen
+//     shows is WebKit's choice, not the page's: of the elements that may be "now playing" it prefers
+//     the one large enough for main content - the paused video over the playing carrier, so the lock
+//     screen said "paused" while the sound played (2026-12-02) - and its playing/paused comes from that
+//     element's own session, not from mediaSession.playbackState (WebKit's MediaElementSession::
+//     computeNowPlayingInfo; other browsers read playbackState, so it is set too). A muted element is
+//     never a candidate (canShowControlsManager): the video is muted while the carrier carries, and
+//     gets the person's own mute back with the hand-back. The title and picture are set again at each
+//     hand-over, so the lock screen keeps them for the element that plays now
 
 type WebKitVideo = HTMLVideoElement & {
   webkitSupportsPresentationMode?: (mode: string) => boolean;
@@ -87,6 +92,7 @@ export class Background {
   private carrying = false;         // the carrier plays the sound for the video
   private carrierSrc = '';          // the stream the carrier holds ('' = none to carry)
   private unlocked = false;         // the carrier saw a gesture (WebKit then lets it play without one)
+  private ownMute = false;          // the video's mute before carrying muted it (given back after)
   private readonly page: BackgroundEnv['page'];
   private readonly nav: Navigator;
   private readonly carrier: HTMLAudioElement;
@@ -172,21 +178,28 @@ export class Background {
     if (this.resumed || this.carrying || inPip(v) || !v.paused) return;
     this.resumed = true;
     if (!this.carrierSrc) { v.play().catch(() => { this.wantsPlay = false; }); return; }
-    this.carrying = true;
+    this.carry(true);
     if (Number.isFinite(v.duration)) {   // a live stream plays from its edge
       const t = v.currentTime;
       if (a.readyState >= 1) a.currentTime = t;
       else a.addEventListener('loadedmetadata', () => { if (this.carrying) a.currentTime = t; }, { once: true });
     }
     this.nowPlaying(true);
-    a.play().catch(() => { if (this.carrying) { this.carrying = false; this.wantsPlay = false; this.nowPlaying(true); } });
+    a.play().catch(() => { if (this.carrying) { this.carry(false); this.wantsPlay = false; this.nowPlaying(true); } });
+  }
+
+  // carrying or not; while it carries the video is muted: no candidate for the lock screen then
+  private carry(on: boolean): void {
+    if (on === this.carrying) return;
+    this.carrying = on;
+    if (on) { this.ownMute = this.video.muted; this.video.muted = true; } else this.video.muted = this.ownMute;
   }
 
   // back in front: the video takes over where the carrier is
   private handBack(): void {
     const v = this.video, a = this.carrier;
     const playing = !a.paused && !a.ended, t = a.currentTime;
-    this.carrying = false;
+    this.carry(false);
     a.pause();
     if (Number.isFinite(v.duration) && Number.isFinite(t) && t > 0) v.currentTime = Math.min(t, v.duration);
     this.wantsPlay = playing;
@@ -221,7 +234,7 @@ export class Background {
 
   detach(): void {
     for (const f of this.off.splice(0)) f();
-    this.carrying = false;
+    this.carry(false);
     this.carrier.pause();
     this.carrier.removeAttribute('src');
     this.carrier.load();

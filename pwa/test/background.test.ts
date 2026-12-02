@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { Background, type BackgroundEnv, type BackgroundHooks } from '../src/background.ts';
 
 class FakeMedia extends EventTarget {
-  paused = true; ended = false; currentTime = 0; duration = 600; readyState = 0; playbackRate = 1;
+  paused = true; ended = false; muted = false; currentTime = 0; duration = 600; readyState = 0; playbackRate = 1;
   currentSrc = ''; src = ''; loads = 0; refuse = false;
   private attrs = new Map<string, string>();
   setAttribute(k: string, v: string): void { this.attrs.set(k, v); if (k === 'src') this.src = v; }
@@ -55,10 +55,12 @@ test('iOS pauses the video as the app leaves: the carrier plays on from there, t
   assert.equal(carrier.currentTime, 123.4);
   assert.equal(bg.clock, carrier as unknown as HTMLMediaElement);
   assert.deepEqual(clocks, ['playing']);
+  assert.equal(video.muted, true);               // the paused video is no candidate for the lock screen
   carrier.currentTime = 300;                     // listened on with the screen locked
   page.show();
   assert.equal(carrier.paused, true);
   assert.equal(video.paused, false);
+  assert.equal(video.muted, false);
   assert.equal(video.currentTime, 300);
   assert.equal(bg.clock, video as unknown as HTMLMediaElement);
 });
@@ -99,6 +101,7 @@ test('a carrier the browser refuses: no carrying, the video is left paused', asy
   await video.play();
   page.hide(); video.pause(); await tick();
   assert.equal(bg.clock, video as unknown as HTMLMediaElement);
+  assert.equal(video.muted, false);
   page.show();
   assert.equal(video.paused, true);
 });
@@ -154,4 +157,25 @@ test('the lock screen says what plays: playing while the carrier carries, the ti
   assert.equal(sets.length, 3);
   video.pause();
   assert.equal(ms.playbackState, 'paused');
+});
+
+test('the person\'s own mute survives the carrying', async () => {
+  const { video, carrier, page, bg } = setup();
+  video.muted = true;
+  await video.play();
+  page.hide(); video.pause(); await tick();
+  assert.equal(carrier.paused, false);
+  page.show();
+  assert.equal(video.muted, true);
+  video.muted = false; await video.play();
+  page.hide(); video.pause(); await tick();
+  bg.detach();                                    // closed while carrying
+  assert.equal(video.muted, false);
+});
+
+test('a MediaSource stream plays on unmuted (no carrier)', async () => {
+  const { video, page } = setup('blob:https://x/1');
+  await video.play();
+  page.hide(); video.pause(); await tick();
+  assert.equal(video.muted, false);
 });

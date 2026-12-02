@@ -156,9 +156,12 @@ from the start, is unlocked by the person's first tap (WebKit lets an element pl
 once it saw one), and when the system pauses the video on the way out it starts at the video's
 position - a hand-over right after audible playback stopped, which WebKit lets a hidden page start.
 Back in front the video takes over at the carrier's position. The player's reports follow whichever
-element plays (`Background.clock`); so do the lock screen's position, actions and playing/paused state -
-set outright (`playbackState`), with the title and picture set again at each hand-over (2026-12-01: left
-to WebKit, the lock screen showed the paused video's state while the carrier played). A live stream
+element plays (`Background.clock`); so do the lock screen's position and actions, with the title and
+picture set again at each hand-over. Which element the lock screen shows is WebKit's choice: it prefers
+an element large enough for main content - the paused video over the playing carrier - and takes the
+playing/paused state from that element's own session, not from `playbackState` (2026-12-02: "paused"
+while the sound played). A muted element is never a candidate, so the video is muted while the carrier
+carries and gets the person's own mute back with the hand-back. A live stream
 carries on from its edge; a MediaSource stream (hls.js, `blob:`) has no URL to carry, there the video
 itself is asked to play on. A second reader of the stream is no burden: the capability path is plain
 GETs, and the paused video reads nothing meanwhile. `test/background.test.ts` plays it through with
