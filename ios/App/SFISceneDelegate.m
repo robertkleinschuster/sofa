@@ -4,6 +4,7 @@
 #import "SFIPairScreen.h"
 #import "SFIStatus.h"
 #import "SFIOffline.h"
+#import "SFIModel.h"
 
 @implementation SFISceneDelegate
 
@@ -15,6 +16,16 @@
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showRoot) name:SFIAccountChanged object:nil];
     for (NSUserActivity *a in options.userActivities) [self openURL:a.webpageURL];
     for (UIOpenURLContext *c in options.URLContexts) [self openURL:c.URL];
+    [self testArguments];
+}
+
+// tools/test-ios launches with -SofaPair <pairing link> (a dev instance's) and -SofaTab <name>; only the
+// launch's arguments count (NSArgumentDomain), nothing of them is kept
+- (void)testArguments {
+    NSDictionary *args = [NSUserDefaults.standardUserDefaults volatileDomainForName:NSArgumentDomain];
+    NSString *pair = SFIStr(args[@"SofaPair"]), *tab = SFIStr(args[@"SofaTab"]);
+    if (pair) [self openURL:[NSURL URLWithString:pair]];
+    if (tab && [self.window.rootViewController isKindOfClass:SFIRoot.class]) [(SFIRoot *)self.window.rootViewController showTab:tab];
 }
 
 // the status long poll only while the app is in front (docs/api.md)

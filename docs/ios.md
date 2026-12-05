@@ -94,10 +94,15 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
 
 ## Testing
 
-- `Core/` is compiled for the Mac too and runs against a dev instance of Sofa (like `tools/test-api`).
-- On the test iPhone (plugged into the iMac, no passcode, Auto-Lock off): `tools/ios` installs, launches
-  with `--arg` naming a screen and a fixture (a dev instance), takes a screenshot, reads the syslog and
-  crash reports. The app logs its own checks (`os_log`, subsystem `sofa`), the test reads them.
+- `tools/ios test`: `Core/` is compiled for the Mac too and checked against the API's recorded answers
+  (`api/examples`, written by `tools/test-api`).
+- `tools/test-ios`: the app on the test iPhone. The phone is plugged into the iMac, has no passcode,
+  Auto-Lock is off and it is in the tailnet. A dev instance of Sofa serves the Example app's local media
+  on the tailnet. It has its own port (7444), the machine's tailnet certificate and throwaway data; the
+  real Sofa keeps running. The app is installed and paired by a launch argument (`-SofaPair` with the
+  dev instance's pairing link). Then every tab is screenshotted (`-SofaTab start|search|tv|downloads|settings`)
+  and the phone's crash reports are checked. `--keep` leaves the dev instance running for manual tries.
+  Launch arguments live in `NSArgumentDomain` only, so nothing of them is kept.
 - What iOS draws outside the app (lock screen, Picture in Picture, AirPlay) is checked by the user.
 
 ## API after the PWA

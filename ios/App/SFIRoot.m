@@ -31,4 +31,9 @@
     self.view.backgroundColor = SFIStyle.background;
 }
 
+- (void)showTab:(NSString *)name {
+    NSUInteger i = [@[@"start", @"search", @"tv", @"downloads", @"settings"] indexOfObject:name];
+    if (i != NSNotFound) self.selectedIndex = i;
+}
+
 @end

@@ -2,4 +2,6 @@
 #import <UIKit/UIKit.h>
 
 @interface SFIRoot : UITabBarController
+// start, search, tv, downloads or settings (tools/test-ios: -SofaTab)
+- (void)showTab:(NSString *)name;
 @end
