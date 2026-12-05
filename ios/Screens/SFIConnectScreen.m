@@ -100,10 +100,15 @@
     }];
 }
 
+// while Sofa can't decide yet (not_ready) it says so calmly and asks again by itself (SFIConnection);
+// the viewer may type another name meanwhile
 - (void)connectTo:(NSString *)host {
     if (_busy) return;
     [self say:@"Verbinden …" busy:YES];
-    [SFIConnection.shared connectTo:host done:^(NSError *error) {
+    [SFIConnection.shared connectTo:host waiting:^{
+        [self say:@"Sofa prüft den Zugang …" busy:NO];
+        [self->_spinner startAnimating];
+    } done:^(NSError *error) {
         if (!error) return;   // allowed: the scene shows Sofa (SFIConnectionChanged)
         [self say:nil busy:NO];
         if (SFIConnection.shared.refusal) [self showRefusal]; else [self say:[SFIAPI messageOf:error] busy:NO];

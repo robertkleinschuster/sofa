@@ -7,6 +7,7 @@
 #import "SFIActions.h"
 #import "SFIStateView.h"
 #import "SFIStatus.h"
+#import "SFIBackoff.h"
 
 @implementation SFIPageScreen {
     NSString *_path;
@@ -16,6 +17,7 @@
     NSURLSessionDataTask *_loading;
     BOOL _stale;   // an action changed an item: reload when shown again
     NSDictionary *_downloads;   // id -> the TV's downloads on their way, as the status listed them
+    SFIBackoff *_again;         // Sofa can't decide about this device yet (not_ready): asked again
 }
 
 - (instancetype)initWithPath:(NSString *)path query:(NSDictionary *)query title:(NSString *)title {
@@ -84,6 +86,7 @@
     SFIAPI *api = SFIConnection.shared.api;
     if (!api) return;
     [_loading cancel];
+    [_again cancel];
     if (!_shelves.page) [_state showLoading];
     __weak SFIPageScreen *me = self;
     _loading = [api get:_path query:_query done:^(id json, NSError *error) { [me loaded:json error:error]; }];
@@ -93,6 +96,13 @@
     [_shelves.refreshControl endRefreshing];
     NSString *code = [SFIAPI codeOf:error];
     if ([SFIConnection.shared noteRefusal:error]) return;
+    if ([code isEqualToString:SFINotReady]) {   // not a failure: the page comes once Sofa knows this device
+        if (!_again) _again = [SFIBackoff new];
+        __weak SFIPageScreen *me = self;
+        [_again after:^{ [me reload]; }];
+        return;
+    }
+    if (!error) [_again reset];
     if ([code isEqualToString:SFIPageGone]) { [self.navigationController popToRootViewControllerAnimated:YES]; return; }
     if ([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) return;
     SFIPage *page = error ? nil : [SFIPage pageWithJSON:json];

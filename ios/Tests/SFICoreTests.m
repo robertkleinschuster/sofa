@@ -6,6 +6,8 @@
 #import "SFIAPI.h"
 #import "SFIChoices.h"
 #import "SFITimeline.h"
+#import "SFIHello.h"
+#import "SFIBackoff.h"
 
 static int failures = 0, checks = 0;
 #define CHECK(cond, ...) do { checks++; if (!(cond)) { failures++; printf("  FAIL  %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -53,12 +55,64 @@ static void testModel(void) {
 
 static void testConnectLink(void) {
     SFIConnectLink *l = [SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=TV.example.ts.net&port=443"]];
-    CHECK([l.host isEqualToString:@"tv.example.ts.net:443"], "the install page's link gives the host");
-    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net"]] == nil, "a link without a port is none");
-    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net&port=44a"]] == nil, "the port is digits");
-    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net%2Fevil&port=443"]] == nil, "the host is a name");
+    CHECK([l.host isEqualToString:@"tv.example.ts.net:443"] && !l.problem, "the install page's link gives the host");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net"]].host == nil, "a link without a port is unusable");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net&port=44a"]].host == nil, "the port is digits");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net%2Fevil&port=443"]].host == nil, "the host is a name");
     CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"https://connect?host=x&port=1"]] == nil, "only sofa:");
     CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://other?host=x&port=1"]] == nil, "only connect");
+    // only tailnet names: Sofa's certificate is for its MagicDNS name, and a link may come from any page
+    SFIConnectLink *evil = [SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=sofa.example.com&port=443"]];
+    CHECK(evil && !evil.host && [evil.problem rangeOfString:@".ts.net"].location != NSNotFound, "a host outside the tailnet is refused with a reason");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=ts.net.example.com&port=443"]].host == nil, "ts.net must be the end");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=.ts.net&port=443"]].host == nil, "a name before .ts.net");
+    CHECK(SFITailnetHost(@"imac.tail1.ts.net:7443") && !SFITailnetHost(@"imac:7443") && !SFITailnetHost(@"imac.tail1.ts.net")
+          && !SFITailnetHost(@"imac.tail1.ts.net:0") && !SFITailnetHost(@"a..ts.net:1") && !SFITailnetHost(nil), "tailnet hosts");
+    CHECK([SFIShortName(@"imac.tail1.ts.net:443") isEqualToString:@"imac"], "the Mac's short name");
+}
+
+static NSError *apiError(NSInteger status, NSString *code, NSString *text) {
+    return [NSError errorWithDomain:SFIErrorDomain code:status userInfo:@{SFIErrorCodeKey: code, SFIErrorStatusKey: @(status), NSLocalizedDescriptionKey: text}];
+}
+
+// hello's answers sorted by what follows; only a decision changes the connection's refusal
+static void testHello(void) {
+    SFIHello *yes = [SFIHello helloWithJSON:example(@"hello.200") error:nil];
+    CHECK(yes.access == SFIAccessAllowed && [yes refusalAfter:@"vorher"] == nil, "hello.200: allowed clears a refusal");
+    SFIHello *no = [SFIHello helloWithJSON:@{@"name": @"Sofa", @"allowed": @NO, @"refusal": @"Nur Roberts Geräte."} error:nil];
+    CHECK(no.access == SFIAccessRefused && [[no refusalAfter:nil] isEqualToString:@"Nur Roberts Geräte."], "allowed:false is the refusal");
+    SFIHello *forbidden = [SFIHello helloWithJSON:nil error:apiError(403, SFINotAllowed, @"Nein.")];
+    CHECK(forbidden.access == SFIAccessRefused && [[forbidden refusalAfter:nil] isEqualToString:@"Nein."], "403 not_allowed is a refusal");
+    SFIHello *wait = [SFIHello helloWithJSON:nil error:apiError(503, SFINotReady, @"Sofa prüft den Zugang …")];
+    CHECK(wait.access == SFIAccessUndecided && wait.notReady, "503 not_ready decides nothing");
+    CHECK([wait refusalAfter:nil] == nil && [[wait refusalAfter:@"alt"] isEqualToString:@"alt"], "not_ready keeps the state as it is");
+    SFIHello *net = [SFIHello helloWithJSON:nil error:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil]];
+    CHECK(net.access == SFIAccessUndecided && !net.notReady && [net refusalAfter:nil] == nil, "a network error decides nothing");
+    SFIHello *other = [SFIHello helloWithJSON:@{@"name": @"Router"} error:nil];
+    CHECK(other.access == SFIAccessNoSofa && [[other refusalAfter:@"alt"] isEqualToString:@"alt"], "no Sofa there");
+    CHECK(SFIUndecided(apiError(503, SFINotReady, @"x")) && !SFIUndecided(apiError(403, SFINotAllowed, @"x")) && !SFIUndecided(nil), "undecided answers");
+    // any request's answer: only not_allowed refuses
+    SFIConnection *c = [SFIConnection new];
+    CHECK(![c noteRefusal:apiError(503, SFINotReady, @"Sofa prüft den Zugang …")] && c.refusal == nil, "a not_ready answer is no refusal");
+    CHECK(![c noteRefusal:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil]] && c.refusal == nil, "nor is the network");
+    CHECK([c noteRefusal:apiError(403, SFINotAllowed, @"Nein.")] && [c.refusal isEqualToString:@"Nein."], "not_allowed is");
+}
+
+static void testBackoff(void) {
+    SFIBackoff *b = [SFIBackoff new];
+    NSMutableArray *w = [NSMutableArray array];
+    for (int i = 0; i < 8; i++) [w addObject:@([b next])];
+    CHECK([w isEqualToArray:(@[@1, @2, @4, @8, @16, @30, @30, @30])], "1, 2, 4 ... at most 30 s: %s", [w componentsJoinedByString:@" "].UTF8String);
+    [b reset];
+    CHECK([b next] == SFIBackoffFirst, "a decision starts over");
+    __block int ran = 0;
+    [b reset];
+    [b after:^{ ran++; }];
+    [b cancel];
+    [b after:^{ ran += 10; }];   // in 2 s: the wait grew
+    CHECK(b.waiting, "a try waits");
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2.5]];
+    CHECK(ran == 10 && !b.waiting, "only the latest try runs: %d", ran);
 }
 
 static void testQuery(void) {
@@ -158,6 +212,8 @@ int main(void) {
     @autoreleasepool {
         testModel();
         testConnectLink();
+        testHello();
+        testBackoff();
         testQuery();
         testErrors();
         testChoices();

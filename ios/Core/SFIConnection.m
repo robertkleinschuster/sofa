@@ -1,13 +1,38 @@
 #import "SFIConnection.h"
+#import "SFIHello.h"
+#import "SFIBackoff.h"
 #import "SFIModel.h"   // SFIDict, SFIStr, SFINum
 
 NSNotificationName const SFIConnectionChanged = @"SFIConnectionChanged";
 
 static NSString *const kHostKey = @"sofa.host";
 static const NSInteger kDiscoverPort = 7443;   // Sofa's own port: there with or without the standard ports
+static NSString *const kNotTailnet = @"Diese Adresse ist kein Sofa in deinem Tailnet – Sofa-Adressen enden auf „.ts.net“.";
 
 static NSError *Failure(NSString *text) {
     return [NSError errorWithDomain:SFIErrorDomain code:0 userInfo:@{NSLocalizedDescriptionKey: text}];
+}
+
+static BOOL IsName(NSString *s) {
+    NSCharacterSet *name = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789.-"];
+    return s.length && [s rangeOfCharacterFromSet:name.invertedSet].location == NSNotFound;
+}
+
+static BOOL IsPort(NSString *s) {
+    NSCharacterSet *digits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"];
+    return s.length && s.length <= 5 && [s rangeOfCharacterFromSet:digits.invertedSet].location == NSNotFound && s.integerValue > 0 && s.integerValue < 65536;
+}
+
+BOOL SFITailnetHost(NSString *host) {
+    NSArray *parts = [host componentsSeparatedByString:@":"];
+    if (parts.count != 2 || !IsName(parts[0]) || !IsPort(parts[1])) return NO;
+    NSString *name = parts[0];
+    // at least one label before ".ts.net", none empty
+    return [name hasSuffix:@".ts.net"] && name.length > @".ts.net".length && ![name hasPrefix:@"."] && [name rangeOfString:@".."].location == NSNotFound;
+}
+
+NSString *SFIShortName(NSString *host) {
+    return [[host componentsSeparatedByString:@":"].firstObject componentsSeparatedByString:@"."].firstObject ?: host;
 }
 
 @implementation SFIConnectLink
@@ -15,13 +40,11 @@ static NSError *Failure(NSString *text) {
 + (instancetype)linkFromURL:(NSURL *)url {
     if (![url.scheme.lowercaseString isEqualToString:@"sofa"] || ![url.host.lowercaseString isEqualToString:@"connect"]) return nil;
     NSDictionary *q = SFIQueryParse(url.query ?: @"");
-    NSString *host = q[@"host"], *port = q[@"port"];
-    NSCharacterSet *name = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-"];
-    NSCharacterSet *digits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"];
-    if (!host.length || [host rangeOfCharacterFromSet:name.invertedSet].location != NSNotFound) return nil;
-    if (!port.length || port.length > 5 || [port rangeOfCharacterFromSet:digits.invertedSet].location != NSNotFound) return nil;
+    NSString *host = [q[@"host"] lowercaseString], *port = q[@"port"];
     SFIConnectLink *l = [self new];
-    l->_host = [NSString stringWithFormat:@"%@:%@", host.lowercaseString, port];
+    NSString *full = host && port ? [NSString stringWithFormat:@"%@:%@", host, port] : nil;
+    if (SFITailnetHost(full)) l->_host = full;
+    else l->_problem = IsName(host) && IsPort(port) ? kNotTailnet : @"Dieser Link ist kein gültiger Sofa-Link.";
     return l;
 }
 
@@ -29,6 +52,10 @@ static NSError *Failure(NSString *text) {
 
 @implementation SFIConnection {
     SFIAPI *_api;
+    SFIBackoff *_checkAgain, *_connectAgain;
+    NSUInteger _checks;              // the latest check: an older one's answer is ignored
+    NSUInteger _connects;            // the latest connect: an older one's answer is ignored
+    void (^_connectRetry)(void);     // a connect waiting for Sofa to decide (run when the app is in front)
 }
 
 + (instancetype)shared {
@@ -41,7 +68,10 @@ static NSError *Failure(NSString *text) {
 - (instancetype)init {
     if ((self = [super init])) {
         NSString *host = [NSUserDefaults.standardUserDefaults stringForKey:kHostKey];
-        if (host.length) _api = [[SFIAPI alloc] initWithHost:host];
+        if (SFITailnetHost(host)) _api = [[SFIAPI alloc] initWithHost:host];
+        _checkAgain = [SFIBackoff new];
+        _connectAgain = [SFIBackoff new];
+        _active = YES;
     }
     return self;
 }
@@ -52,54 +82,92 @@ static NSError *Failure(NSString *text) {
 
 - (void)changed { [NSNotificationCenter.defaultCenter postNotificationName:SFIConnectionChanged object:self]; }
 
+// away from the front nothing is asked; back in front a waiting connect asks at once (a check comes
+// from the scene)
+- (void)setActive:(BOOL)active {
+    _active = active;
+    if (!active) { [_checkAgain cancel]; [_connectAgain cancel]; return; }
+    void (^retry)(void) = _connectRetry;
+    _connectRetry = nil;
+    if (retry) retry();
+}
+
 - (void)discover:(NSString *)shortName done:(void (^)(NSString *, NSError *))done {
     NSString *name = [[shortName stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
-    NSURL *url = name.length ? [NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%ld/discover", name, (long)kDiscoverPort]] : nil;
+    NSURL *url = IsName(name) ? [NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%ld/discover", name, (long)kDiscoverPort]] : nil;
     if (!url) { done(nil, Failure(@"Bitte den Namen des Macs eingeben.")); return; }
     NSURLRequest *r = [NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10];
     [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
         NSDictionary *d = SFIDict(data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil);
-        NSString *host = SFIStr(d[@"host"]);
+        NSString *host = [SFIStr(d[@"host"]) lowercaseString];
         NSNumber *port = SFINum(d[@"port"]);
+        NSString *full = host && port ? [NSString stringWithFormat:@"%@:%@", host, port] : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (host && port) done([NSString stringWithFormat:@"%@:%@", host, port], nil);
-            else done(nil, error ?: Failure(@"Unter diesem Namen antwortet kein Sofa."));
+            if (SFITailnetHost(full)) done(full, nil);
+            else done(nil, full ? Failure(kNotTailnet) : error ?: Failure(@"Unter diesem Namen antwortet kein Sofa."));
         });
     }] resume];
 }
 
-// GET /hello: nil error when allowed; the refusal as the error's text when not
-- (void)hello:(SFIAPI *)api done:(void (^)(NSError *error, BOOL refused))done {
+#pragma mark Connecting
+
+- (void)connectTo:(NSString *)host waiting:(void (^)(void))waiting done:(void (^)(NSError *))done {
+    [_connectAgain reset];
+    _connectRetry = nil;
+    NSUInteger round = ++_connects;
+    if (!SFITailnetHost(host)) { done(Failure(kNotTailnet)); return; }
+    [self ask:[[SFIAPI alloc] initWithHost:host] round:round waiting:waiting done:done];
+}
+
+- (void)ask:(SFIAPI *)api round:(NSUInteger)round waiting:(void (^)(void))waiting done:(void (^)(NSError *))done {
+    __weak SFIConnection *me = self;
     [api get:@"hello" query:nil done:^(id json, NSError *error) {
-        NSDictionary *h = SFIDict(json);
-        if (error) { done(error, [[SFIAPI codeOf:error] isEqualToString:SFINotAllowed]); return; }
-        if (![SFIStr(h[@"name"]) isEqualToString:@"Sofa"] || !SFINum(h[@"allowed"])) { done(Failure(@"Dort antwortet kein Sofa."), NO); return; }
-        if (SFINum(h[@"allowed"]).boolValue) { done(nil, NO); return; }
-        done(Failure(SFIStr(h[@"refusal"]).length ? h[@"refusal"] : @"Dieses Gerät darf Sofa nicht benutzen."), YES);
+        SFIConnection *s = me;
+        if (!s || round != s->_connects) return;   // another connect, or forgotten, since
+        SFIHello *h = [SFIHello helloWithJSON:json error:error];
+        if (h.access == SFIAccessUndecided && h.notReady) {   // Sofa will know soon: ask again
+            if (waiting) waiting();
+            s->_connectRetry = ^{ [me ask:api round:round waiting:waiting done:done]; };
+            if (s->_active) [s->_connectAgain after:^{ SFIConnection *c = me; void (^r)(void) = c->_connectRetry; c->_connectRetry = nil; if (r) r(); }];
+            return;
+        }
+        [s->_connectAgain reset];
+        BOOL switching = s.usable && ![s.host isEqualToString:api.host];
+        if (h.access == SFIAccessAllowed) [s adopt:api refusal:nil];
+        else if (h.access == SFIAccessRefused && !switching) [s adopt:api refusal:h.message];   // shown with "Erneut versuchen"
+        done(h.access == SFIAccessAllowed ? nil : Failure(h.message));
     }];
 }
 
-- (void)connectTo:(NSString *)host done:(void (^)(NSError *))done {
-    SFIAPI *api = [[SFIAPI alloc] initWithHost:host];
-    [self hello:api done:^(NSError *error, BOOL refused) {
-        if (error && !refused) { done(error); return; }
-        BOOL other = ![self->_api.host isEqualToString:host];
-        self->_api = other ? api : self->_api;
-        self->_refusal = error ? error.localizedDescription : nil;
-        [NSUserDefaults.standardUserDefaults setObject:host forKey:kHostKey];
-        [self changed];
-        done(error);
-    }];
+// the Sofa in use is now api's host (its API object kept when it is the same)
+- (void)adopt:(SFIAPI *)api refusal:(NSString *)refusal {
+    if (![_api.host isEqualToString:api.host]) {
+        _api = api;
+        _checks++;               // a check of the one before decides nothing here
+        [_checkAgain reset];
+    }
+    _refusal = refusal;
+    [NSUserDefaults.standardUserDefaults setObject:api.host forKey:kHostKey];
+    [self changed];
 }
+
+#pragma mark Checking
 
 - (void)check:(void (^)(NSError *))done {
     SFIAPI *api = _api;
     if (!api) { if (done) done(Failure(@"Noch mit keinem Sofa verbunden.")); return; }
-    [self hello:api done:^(NSError *error, BOOL refused) {
-        if (api != self->_api) return;   // forgotten or replaced meanwhile
-        NSString *refusal = refused ? error.localizedDescription : (error ? self->_refusal : nil);
-        if (!(refusal == self->_refusal || [refusal isEqualToString:self->_refusal])) { self->_refusal = refusal; [self changed]; }
-        if (done) done(error);
+    [_checkAgain cancel];
+    NSUInteger round = ++_checks;
+    __weak SFIConnection *me = self;
+    [api get:@"hello" query:nil done:^(id json, NSError *error) {
+        SFIConnection *s = me;
+        if (!s || round != s->_checks || api != s->_api) return;   // asked again, forgotten or replaced meanwhile
+        SFIHello *h = [SFIHello helloWithJSON:json error:error];
+        NSString *refusal = [h refusalAfter:s->_refusal];
+        if (!(refusal == s->_refusal || [refusal isEqualToString:s->_refusal])) { s->_refusal = refusal; [s changed]; }
+        if (h.access != SFIAccessUndecided) [s->_checkAgain reset];
+        else if (s->_active) [s->_checkAgain after:^{ [me check:nil]; }];
+        if (done) done(h.access == SFIAccessAllowed ? nil : Failure(h.message));
     }];
 }
 
@@ -112,6 +180,11 @@ static NSError *Failure(NSString *text) {
 - (void)forget {
     _api = nil;
     _refusal = nil;
+    _checks++;
+    _connects++;
+    _connectRetry = nil;
+    [_checkAgain reset];
+    [_connectAgain reset];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kHostKey];
     [self changed];
 }

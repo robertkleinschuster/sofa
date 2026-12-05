@@ -6,8 +6,11 @@
 #import "SFIOffline.h"
 #import "SFIModel.h"
 #import "SFIPlayback.h"
+#import "SFIActions.h"
 
-@implementation SFISceneDelegate
+@implementation SFISceneDelegate {
+    NSString *_shownHost;   // the Sofa the root shows (another one gets a fresh root)
+}
 
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
@@ -25,7 +28,7 @@
 - (void)testArguments {
     NSDictionary *args = [NSUserDefaults.standardUserDefaults volatileDomainForName:NSArgumentDomain];
     NSString *host = SFIStr(args[@"SofaConnect"]), *tab = SFIStr(args[@"SofaTab"]), *play = SFIStr(args[@"SofaPlay"]);
-    if (host) [self connectTo:host];
+    if (host) [self connectTo:host ask:NO];
     if (tab && [self.window.rootViewController isKindOfClass:SFIRoot.class]) [(SFIRoot *)self.window.rootViewController showTab:tab];
     if (play && SFIConnection.shared.usable) [SFIConnection.shared.api get:@"home" query:nil done:^(id json, NSError *error) {
         for (SFIShelf *s in [SFIPage pageWithJSON:json].shelves) for (SFIItem *i in s.items)
@@ -38,38 +41,83 @@
 // whether this device may (the owner may have changed on the TV)
 - (void)sceneDidBecomeActive:(UIScene *)scene {
     SFIStatus.shared.active = YES;
+    SFIConnection.shared.active = YES;
     [SFIOffline.shared resume];
     [SFIConnection.shared check:nil];
 }
-- (void)sceneWillResignActive:(UIScene *)scene { SFIStatus.shared.active = NO; }
+- (void)sceneWillResignActive:(UIScene *)scene {
+    SFIStatus.shared.active = NO;
+    SFIConnection.shared.active = NO;
+}
 
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
     for (UIOpenURLContext *c in contexts) [self openURL:c.URL];
 }
 
-// the root for the connection: Sofa when usable, else the connect screen (with Sofa's refusal, if any)
+// the root for the connection: Sofa when usable (a fresh one for another Sofa), else the connect screen
+// (with Sofa's refusal, if any)
 - (void)showRoot {
-    BOOL usable = SFIConnection.shared.usable;
+    SFIConnection *c = SFIConnection.shared;
+    BOOL usable = c.usable;
     UIViewController *now = self.window.rootViewController;
-    if (usable && [now isKindOfClass:SFIRoot.class]) return;
+    if (usable && [now isKindOfClass:SFIRoot.class] && [_shownHost isEqualToString:c.host]) return;
     if (!usable && [now isKindOfClass:SFIConnectScreen.class]) { [(SFIConnectScreen *)now showRefusal]; return; }
+    _shownHost = usable ? c.host : nil;
     UIViewController *next = usable ? [SFIRoot new] : [SFIConnectScreen new];
     if (!now) { self.window.rootViewController = next; return; }
     [UIView transitionWithView:self.window duration:0.3 options:UIViewAnimationOptionTransitionCrossDissolve
                     animations:^{ self.window.rootViewController = next; } completion:nil];
 }
 
-// the install page's link (sofa://connect): connect to that Sofa; the Sofa in use already: nothing to do
-- (void)openURL:(NSURL *)url {
-    SFIConnectLink *link = url ? [SFIConnectLink linkFromURL:url] : nil;
-    if (link) [self connectTo:link.host];
+- (UIViewController *)top {
+    UIViewController *vc = self.window.rootViewController;
+    while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc = vc.presentedViewController;
+    return vc;
 }
 
-- (void)connectTo:(NSString *)host {
-    if (SFIConnection.shared.usable && [SFIConnection.shared.host isEqualToString:host]) return;
-    if (SFIConnection.shared.usable) [SFIConnection.shared forget];
-    [self showRoot];
-    [(SFIConnectScreen *)self.window.rootViewController connectTo:host];
+// the install page's link (sofa://connect) - any app or web page can open it: only a tailnet name, and
+// the Sofa in use is replaced only when the viewer says so
+- (void)openURL:(NSURL *)url {
+    SFIConnectLink *link = url ? [SFIConnectLink linkFromURL:url] : nil;
+    if (!link) return;
+    if (link.problem) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [SFIActions tell:link.problem from:[self top]]; });   // after the launch's root is up
+        return;
+    }
+    [self connectTo:link.host ask:YES];
+}
+
+// the Sofa at host: on the connect screen when none is in use; else (asked first, for a link) a switch
+// that keeps the Sofa in use until the new one lets this device in
+- (void)connectTo:(NSString *)host ask:(BOOL)ask {
+    SFIConnection *c = SFIConnection.shared;
+    if (c.usable && [c.host isEqualToString:host]) return;
+    if (!c.usable) {
+        [self showRoot];
+        [(SFIConnectScreen *)self.window.rootViewController connectTo:host];
+        return;
+    }
+    if (!ask) { [self switchTo:host]; return; }
+    NSString *to = SFIShortName(host), *from = SFIShortName(c.host);
+    NSString *title = [NSString stringWithFormat:@"Zu „%@“ wechseln?", to];
+    NSString *text = [NSString stringWithFormat:@"Ein Link möchte die App mit dem Sofa auf „%@“ verbinden. Zurzeit ist sie mit „%@“ verbunden.", to, from];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:text preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Abbrechen" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Wechseln" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self switchTo:host]; }]];
+    dispatch_async(dispatch_get_main_queue(), ^{ [[self top] presentViewController:a animated:YES completion:nil]; });
+}
+
+- (void)switchTo:(NSString *)host {
+    NSString *name = SFIShortName(host);
+    __block BOOL told = NO;
+    [SFIConnection.shared connectTo:host waiting:^{
+        if (told) return;
+        told = YES;
+        [SFIActions toast:[NSString stringWithFormat:@"„%@“ prüft den Zugang …", name] from:[self top]];
+    } done:^(NSError *error) {
+        // allowed: SFIConnectionChanged brings the new Sofa's root
+        if (error) [SFIActions tell:[NSString stringWithFormat:@"Nicht zu „%@“ gewechselt: %@", name, [SFIAPI messageOf:error]] from:[self top]];
+    }];
 }
 
 @end

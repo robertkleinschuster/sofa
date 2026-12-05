@@ -13,6 +13,7 @@ extern NSString *const SFIErrorBodyKey;     // userInfo: the whole error answer 
 
 // Error codes the app branches on (SFWebErrors.h on the Mac, the spec's ErrorCode)
 extern NSString *const SFINotAllowed;       // 403: this device may not use Sofa (SFIConnection's refusal)
+extern NSString *const SFINotReady;         // 503: Sofa can't decide yet (who this device is, after a restart): ask again
 extern NSString *const SFIPageGone;         // 410: load the start page again
 extern NSString *const SFIStreamGone;       // 410: play again
 extern NSString *const SFITvBusy;           // 409: ask, then send with replace

@@ -5,6 +5,7 @@ NSString *const SFIErrorCodeKey = @"code";
 NSString *const SFIErrorStatusKey = @"status";
 NSString *const SFIErrorBodyKey = @"body";
 NSString *const SFINotAllowed = @"not_allowed";
+NSString *const SFINotReady = @"not_ready";
 NSString *const SFIPageGone = @"page_gone";
 NSString *const SFIStreamGone = @"stream_gone";
 NSString *const SFITvBusy = @"tv_busy";

@@ -81,10 +81,24 @@ the owner's devices may, others hear why not. So connecting is only finding Sofa
 - or **typing the Mac's short name** ("imac"): `GET http://<short>:7443/discover` gives the full name and
   port. Plain HTTP to a one-label name is allowed by ATS's `NSAllowsLocalNetworking`.
 
-Then `GET /api/v1/hello`: `allowed` - the app shows Sofa and keeps the host (defaults); not allowed - the
-connect screen shows Sofa's `refusal` ("Kein Zugang") and "Erneut versuchen". The app asks `hello` again
-whenever it comes to the front, and any `403 not_allowed` answer shows the refusal: the owner may have
-changed on the TV (Einstellungen → Sofa auf dem iPhone). Settings → "Anderen Mac wählen" forgets the host.
+Only tailnet names are accepted (`<name>.ts.net`: Sofa's certificate is for its MagicDNS name), from a
+link and from `/discover`; another host gets a German note. Then `GET /api/v1/hello` (`Core/SFIHello`):
+- `allowed` - the app shows Sofa and keeps the host (defaults);
+- refused (`allowed: false` with `refusal`, or 403 `not_allowed`, the only real no) - the connect screen
+  shows Sofa's `refusal` ("Kein Zugang") and "Erneut versuchen";
+- **undecided** (503 `not_ready`: Sofa's tailnet lookup is pending or failed, or it doesn't know the people
+  yet after a restart; or a network error) - nothing changes, and the app asks again by itself
+  (`Core/SFIBackoff`: 1, 2, 4 … at most 30 s, only while the app is in front). Connecting meanwhile shows
+  "Sofa prüft den Zugang …"; a page answering `not_ready` keeps loading and asks again.
+
+The app asks `hello` again whenever it comes to the front, and any `403 not_allowed` answer shows the
+refusal: the owner may have changed on the TV (Einstellungen → Sofa auf dem iPhone). Settings → "Anderen
+Mac wählen" forgets the host.
+
+**The Sofa in use is replaced only by a yes.** `sofa://connect` can be opened by any app or web page: when
+a Sofa is in use and the link names another one, the app asks first ("Zu „<Mac>“ wechseln?",
+Wechseln/Abbrechen), and switches only once the new Sofa's `hello` says allowed - refused or unreachable,
+the Sofa in use stays and the app says why.
 
 ## Playing
 

@@ -1,8 +1,12 @@
 // SFIConnection - which Sofa this app talks to (docs/ios.md "Connecting"): its host, the full MagicDNS
 // name and port, kept in defaults. There is no code and no token: Sofa lets a device in by its tailnet
 // identity (docs/api.md "Access"), so connecting is finding Sofa and asking GET /hello whether this
-// device may. Where from: the install page's "Sofa öffnen" link (sofa://connect), or the Mac's short
-// name ("imac") through GET /discover.
+// device may (SFIHello). Where from: the install page's "Sofa öffnen" link (sofa://connect), or the
+// Mac's short name ("imac") through GET /discover. Only tailnet names (".ts.net": Sofa's certificate is
+// for its MagicDNS name) are accepted.
+// The Sofa in use changes only when the new one's hello says allowed; a refusal changes the state only
+// for the Sofa in use; an answer that decides nothing (503 not_ready, the network) changes nothing and is
+// asked again (SFIBackoff) while the app is in front.
 // Foundation only (Core layer).
 
 #import "SFICompat.h"
@@ -10,10 +14,16 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+// a host Sofa can be at: "<name>.ts.net:<port>" (a tailnet's MagicDNS name)
+BOOL SFITailnetHost(NSString *_Nullable host);
+// the Mac's own name in a host: "imac" of "imac.tailnet.ts.net:443"
+NSString *SFIShortName(NSString *host);
+
 // the install page's link: sofa://connect?host=<full name>&port=<port>
 @interface SFIConnectLink : NSObject
-@property (nonatomic, readonly) NSString *host;   // "<full name>:<port>"
-+ (nullable instancetype)linkFromURL:(NSURL *)url;   // nil when it isn't one
+@property (nonatomic, readonly, nullable) NSString *host;      // "<full name>:<port>"; nil when unusable
+@property (nonatomic, readonly, nullable) NSString *problem;   // why it is unusable (German)
++ (nullable instancetype)linkFromURL:(NSURL *)url;             // nil when it isn't a sofa://connect link
 @end
 
 @interface SFIConnection : NSObject
@@ -27,15 +37,20 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly, nullable) NSString *refusal;
 // connected and allowed: the app shows Sofa
 @property (nonatomic, readonly) BOOL usable;
+// the app is in front: undecided answers are asked again only then (YES at start)
+@property (nonatomic) BOOL active;
 
 // the full name for a short one ("imac" -> "imac.tailnet.ts.net:443") via GET http://<short>:7443/discover
 - (void)discover:(NSString *)shortName done:(void (^)(NSString *_Nullable host, NSError *_Nullable error))done;
-// GET /hello at host: allowed -> this is the Sofa now; refused -> an error with the refusal (also kept)
-- (void)connectTo:(NSString *)host done:(void (^)(NSError *_Nullable error))done;
-// ask the current Sofa again (the app came to the front, the viewer tapped "Erneut versuchen"); a network
-// error changes nothing - only Sofa's answer does
+// GET /hello at host. Allowed: it is the Sofa in use now, done(nil). Refused: done(the refusal); the
+// state takes it only when no Sofa is in use (a Sofa in use stays). While Sofa says not_ready, `waiting`
+// is called and it asks again (backoff, while active). A later connect or `forget` drops this one.
+- (void)connectTo:(NSString *)host waiting:(nullable void (^)(void))waiting done:(void (^)(NSError *_Nullable error))done;
+// ask the current Sofa again (the app came to the front); only a decision changes the state, an
+// undecided answer is asked again
 - (void)check:(nullable void (^)(NSError *_Nullable error))done;
-// an answer of any request: a not_allowed one means this device may not anymore (refusal set); YES then
+// an answer of any request: a not_allowed one means this device may not anymore (refusal set); YES then.
+// not_ready and network errors decide nothing: NO, the state stays
 - (BOOL)noteRefusal:(nullable NSError *)error;
 // forget this Sofa (the viewer wants another Mac); Sofa itself keeps nothing to undo
 - (void)forget;
