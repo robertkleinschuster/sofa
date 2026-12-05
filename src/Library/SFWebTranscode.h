@@ -9,10 +9,9 @@
 #import <Foundation/Foundation.h>
 #import "SFLocalHTTP.h"
 #import "SFSegmentJob.h"
+#import "SFEncoderSlot.h"
 
-extern NSString *const SFWebTranscodeBusyMessage;   // the viewer's message when another device's playback encodes
-
-@interface SFWebTranscode : NSObject
+@interface SFWebTranscode : NSObject <SFEncoderHolder>
 // A session for a stream; nil + *why when another device's playback encodes right now (one at a time).
 + (instancetype)sessionWithPlan:(SFSegmentPlan *)plan stream:(NSString *)streamID device:(NSString *)device error:(NSString **)why;
 // Its first job from the segment at `seconds`; done(nil) once the init is there (the encoder opened),

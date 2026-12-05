@@ -11,9 +11,6 @@ static const NSUInteger kCacheBytes = 48 << 20;
 static NSTimeInterval IdleStop(void) { return SFDevSeconds(@"SOFA_TRANSCODE_IDLE", 45); }
 static const NSInteger kInit = -1;             // a waiter for the init segment
 
-NSString *const SFWebTranscodeBusyMessage = @"Gerade wird schon ein Video für ein anderes Gerät umgewandelt – bitte später noch einmal versuchen.";
-
-static __weak id gEncoding;                    // the session that encodes video (one at a time; guarded by the class)
 static NSUInteger gJobs;                       // job threads running (tests; guarded by the class)
 
 @interface SFTranscodeWaiter : NSObject
@@ -47,19 +44,11 @@ static NSUInteger gJobs;                       // job threads running (tests; gu
     SFWebTranscode *s = [SFWebTranscode new];
     s->_plan = plan; s->_stream = [streamID copy]; s->_device = [device copy];
     if (plan.videoMode != SFSegmentModeEncode) return s;
-    SFWebTranscode *other = nil;
-    @synchronized (self) {
-        other = gEncoding;
-        if (other && ![other isIdle] && ![other->_device isEqualToString:device]) {
-            SFLog(@"transcode: refused for stream %@ - stream %@ (another device) encodes", [streamID substringToIndex:6], [other->_stream substringToIndex:6]);
-            if (why) *why = SFWebTranscodeBusyMessage;
-            return nil;
-        }
-        gEncoding = s;
-    }
-    if (other) { SFLog(@"transcode: stream %@ takes over the encoder from %@", [streamID substringToIndex:6], [other->_stream substringToIndex:6]); [other close]; }
-    return s;
+    return [SFEncoderSlot take:s why:why] ? s : nil;   // one encoding session at a time
 }
+
+- (NSString *)holderDevice { return _device; }
+- (NSString *)holderStream { return _stream; }
 
 - (instancetype)init {
     if ((self = [super init])) {
@@ -351,6 +340,6 @@ static NSUInteger gJobs;                       // job threads running (tests; gu
         [self answerWaiters:^BOOL(SFTranscodeWaiter *w) { return YES; } data:nil status:410];
         [self->_gate lock]; [self->_gate broadcast]; [self->_gate unlock];
     });
-    @synchronized ([SFWebTranscode class]) { if (gEncoding == self) gEncoding = nil; }
+    [SFEncoderSlot leave:self];
 }
 @end
