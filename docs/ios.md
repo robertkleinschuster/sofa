@@ -146,8 +146,9 @@ One playback moves between the phone and the TV with its position (`TV/SFIContin
   at that spot, ready to take it back; the app shows the TV tab. Keeping the TV's video leaves the phone
   as it was (and playing again if it played).
 - **"Auf dem iPhone fortsetzen"** (TV tab, and the empty player tab while the TV plays): the phone plays
-  the TV's item from the TV's position now, and the TV **stops** (`tv/control stop`) - as MENU leaves
-  the TV's player: it keeps the position in its history. That is the mirror of the TV taking a video from
+  the TV's item from the TV's position now, and once the phone plays (its first `playing`, the readiness
+  signal) the TV **stops** (`tv/control stop`) - as MENU leaves the TV's player: it keeps the position in
+  its history. A phone that fails, or hasn't started within 90 s, leaves the TV running and says so. That is the mirror of the TV taking a video from
   the phone (whose stream ends), so a video never plays on both.
 
 ## The TV

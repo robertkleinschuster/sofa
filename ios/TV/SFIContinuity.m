@@ -3,8 +3,71 @@
 #import "SFIStatus.h"
 #import "SFITimeline.h"
 #import "SFITv.h"
+#import "SFIActions.h"
 
 NSNotificationName const SFIContinuedOnTV = @"SFIContinuedOnTV";
+
+// how long the phone may take to show the TV's video before the TV is left as it is: /play, then the
+// first segments of a converted stream (a segment may wait up to 60 s, docs/api.md "Access")
+static const NSTimeInterval kPhoneStartTimeout = 90;
+
+// "Auf dem iPhone fortsetzen" stops the TV only once the phone plays (its first `playing`): a phone that
+// can't play leaves the TV running, and the viewer hears why. One at a time.
+@interface SFIPhoneTakeover : NSObject
++ (void)watch:(SFIItem *)item from:(UIViewController *)from;
+@end
+
+@implementation SFIPhoneTakeover {
+    SFIItem *_item;               // the phone's playback of the TV's item (identity: another one ends this)
+    UIViewController *_from;
+    id _observer;
+}
+
+static SFIPhoneTakeover *current;
+
++ (void)watch:(SFIItem *)item from:(UIViewController *)from {
+    [current finish];
+    SFIPhoneTakeover *t = [self new];
+    t->_item = item;
+    t->_from = from;
+    current = t;
+    __weak SFIPhoneTakeover *weak = t;
+    t->_observer = [NSNotificationCenter.defaultCenter addObserverForName:SFIPlaybackChanged object:nil queue:NSOperationQueue.mainQueue
+                                                               usingBlock:^(NSNotification *n) { [weak check]; }];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kPhoneStartTimeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weak tell:@"Das iPhone hat das Video nicht rechtzeitig gestartet – der Fernseher spielt weiter."];
+    });
+    [t check];
+}
+
+- (void)check {
+    SFIPlayback *p = SFIPlayback.shared;
+    if (p.item != _item) { [self finish]; return; }   // closed here, or another video: the TV stays as it is
+    if (p.state == SFIPlaybackPlaying) {
+        [SFITv control:@"stop" from:_from];
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [self finish];
+    } else if (p.state == SFIPlaybackFailed) {
+        [self tell:@"Auf dem iPhone ließ sich das Video nicht starten – der Fernseher spielt weiter."];
+    }
+}
+
+// shown over whatever is in front (the player tab, where the phone's playback is)
+- (void)tell:(NSString *)message {
+    if (current != self) return;
+    UIViewController *vc = _from.tabBarController ?: _from;
+    while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc = vc.presentedViewController;
+    [SFIActions tell:message from:vc];
+    [self finish];
+}
+
+- (void)finish {
+    if (_observer) [NSNotificationCenter.defaultCenter removeObserver:_observer];
+    _observer = nil;
+    if (current == self) current = nil;
+}
+
+@end
 
 @implementation SFIContinuity
 
@@ -34,9 +97,8 @@ NSNotificationName const SFIContinuedOnTV = @"SFIContinuedOnTV";
     if (![self canContinueOnPhone]) return;
     double at = [[SFITvClock clockWithState:tv at:status.tvAt] positionAt:NSProcessInfo.processInfo.systemUptime];
     if ([tv.state isEqualToString:@"ended"]) at = 0;
-    [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     [SFIPlayback.shared play:tv.item at:tv.live ? -1 : at];
-    [SFITv control:@"stop" from:from];
+    [SFIPhoneTakeover watch:SFIPlayback.shared.item from:from];   // the TV stops once the phone plays
 }
 
 @end

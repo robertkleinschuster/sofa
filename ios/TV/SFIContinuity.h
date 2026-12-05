@@ -4,7 +4,8 @@
 //   ended (Sofa ends it too: one player per video and person) and the player here stays paused, ready
 //   to take it back. Kept as it was when the viewer keeps the TV's video.
 // - "Auf dem iPhone fortsetzen": this device plays the TV's item from the TV's position now (counted on
-//   from the last status), and the TV stops - as MENU leaves its player: the TV keeps the position in its
+//   from the last status), and once it plays (not before: a phone that fails leaves the TV running) the
+//   TV stops - as MENU leaves its player: the TV keeps the position in its
 //   history, one player per video and person (the mirror of the TV taking a video from the phone).
 #import <UIKit/UIKit.h>
 
