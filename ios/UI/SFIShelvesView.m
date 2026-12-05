@@ -1,51 +1,97 @@
 #import "SFIShelvesView.h"
 #import "SFIItemPreview.h"
 #import "SFIConnection.h"
-#import "SFIStyle.h"
+#import "SFIMetrics.h"
 #import "SFITileCell.h"
 #import "SFIShelfHeader.h"
+#import "SFIPageHeader.h"
+#import "SFIPageBackground.h"
 
-static NSString *const kTile = @"tile", *const kHeader = @"header";
+static NSString *const kTile = @"tile", *const kHeader = @"header", *const kPageHeader = @"page";
 
 @interface SFIShelvesView () <UICollectionViewDataSource, UICollectionViewDelegate>
 @end
 
 @implementation SFIShelvesView {
     NSMutableSet *_loadingMore;   // shelves (index) asking for more
+    SFIPageBackground *_ground;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
-    UICollectionViewCompositionalLayoutConfiguration *conf = [UICollectionViewCompositionalLayoutConfiguration new];
-    conf.interSectionSpacing = 22;
     __block __weak SFIShelvesView *weakSelf;
     UICollectionViewCompositionalLayout *layout = [[UICollectionViewCompositionalLayout alloc] initWithSectionProvider:^NSCollectionLayoutSection *(NSInteger i, id<NSCollectionLayoutEnvironment> env) {
         return [weakSelf sectionFor:i width:env.container.effectiveContentSize.width];
-    } configuration:conf];
+    } configuration:[UICollectionViewCompositionalLayoutConfiguration new]];
     if ((self = [super initWithFrame:frame collectionViewLayout:layout])) {
         weakSelf = self;
         _loadingMore = [NSMutableSet set];
-        self.backgroundColor = SFIStyle.background;
+        _ground = [[SFIPageBackground alloc] initWithFrame:self.bounds];
+        self.backgroundView = _ground;
+        self.theme = SFITheme.home;
         self.dataSource = self;
         self.delegate = self;
-        self.contentInset = UIEdgeInsetsMake(8, 0, 24, 0);
+        self.contentInset = UIEdgeInsetsMake(8, 0, 28, 0);
         [self registerClass:SFITileCell.class forCellWithReuseIdentifier:kTile];
         [self registerClass:SFIShelfHeader.class forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:kHeader];
+        [self registerClass:SFIPageHeader.class forSupplementaryViewOfKind:kPageHeader withReuseIdentifier:kPageHeader];
+        [self configure];
+        // Dynamic Type: captions and headers change their height
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(textSizeChanged) name:UIContentSizeCategoryDidChangeNotification object:nil];
     }
     return self;
+}
+
+- (void)textSizeChanged {
+    [self configure];
+    [self reloadData];
+}
+
+- (void)setTheme:(SFITheme *)theme {
+    _theme = theme;
+    _ground.theme = theme;
+    self.indicatorStyle = theme.light ? UIScrollViewIndicatorStyleBlack : UIScrollViewIndicatorStyleWhite;
 }
 
 - (void)setPage:(SFIPage *)page {
     _page = page;
     [_loadingMore removeAllObjects];
+    [self configure];
     [self reloadData];
+}
+
+- (void)setShowsTitle:(BOOL)showsTitle {
+    _showsTitle = showsTitle;
+    [self configure];
+}
+
+// the page's head (a global header, its height known in advance) and the space between shelves
+- (void)configure {
+    UICollectionViewCompositionalLayoutConfiguration *conf = [UICollectionViewCompositionalLayoutConfiguration new];
+    conf.interSectionSpacing = 16;   // the captions keep their two lines' room below a rail already
+    if (self.hasPageHeader) {
+        CGFloat w = self.bounds.size.width > 0 ? self.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+        CGFloat h = [SFIPageHeader heightForTitle:_page.title subtitle:_page.subtitle backdrop:_page.backdrop theme:_theme width:w];
+        conf.boundarySupplementaryItems = @[[NSCollectionLayoutBoundarySupplementaryItem boundarySupplementaryItemWithLayoutSize:
+            [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1] heightDimension:[NSCollectionLayoutDimension absoluteDimension:h]]
+            elementKind:kPageHeader alignment:NSRectAlignmentTop]];
+    }
+    ((UICollectionViewCompositionalLayout *)self.collectionViewLayout).configuration = conf;
+}
+
+- (BOOL)hasPageHeader { return _showsTitle && (_page.title.length || _page.backdrop.length); }
+
+// a new width (turning an iPad): the page's head measures its text again
+- (void)setBounds:(CGRect)bounds {
+    BOOL wider = bounds.size.width != self.bounds.size.width;
+    [super setBounds:bounds];
+    if (wider && self.hasPageHeader) [self configure];
 }
 
 - (NSCollectionLayoutSection *)sectionFor:(NSInteger)i width:(CGFloat)width {
     SFIShelf *shelf = i < (NSInteger)_page.shelves.count ? _page.shelves[i] : nil;
     SFITileStyle style = shelf.style;
-    CGSize pic = [SFIStyle tileSize:style width:width];
-    BOOL captioned = style != SFITileApp && style != SFITileButton;
-    CGFloat text = captioned ? SFITileCell.textHeight : 0, m = SFIStyle.margin, gap = SFIStyle.gap;
+    CGSize pic = [SFIMetrics tileSize:style width:width];
+    CGFloat text = [SFITileCell captionHeight:style theme:_theme], m = SFIMetrics.margin, gap = [SFIMetrics gap:style width:width];
     NSCollectionLayoutDimension *(^abs)(CGFloat) = ^(CGFloat v) { return [NSCollectionLayoutDimension absoluteDimension:v]; };
     NSCollectionLayoutSection *s;
     if (shelf.grid) {
@@ -56,7 +102,7 @@ static NSString *const kTile = @"tile", *const kHeader = @"header";
         NSCollectionLayoutGroup *row = [NSCollectionLayoutGroup horizontalGroupWithLayoutSize:[NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1] heightDimension:abs(h)] repeatingSubitem:item count:columns];
         row.interItemSpacing = [NSCollectionLayoutSpacing fixedSpacing:gap];
         s = [NSCollectionLayoutSection sectionWithGroup:row];
-        s.interGroupSpacing = 14;
+        s.interGroupSpacing = gap;
     } else {
         NSCollectionLayoutItem *item = [NSCollectionLayoutItem itemWithLayoutSize:[NSCollectionLayoutSize sizeWithWidthDimension:abs(pic.width) heightDimension:abs(pic.height + text)]];
         NSCollectionLayoutGroup *g = [NSCollectionLayoutGroup horizontalGroupWithLayoutSize:item.layoutSize subitems:@[item]];
@@ -73,7 +119,7 @@ static NSString *const kTile = @"tile", *const kHeader = @"header";
     s.contentInsets = NSDirectionalEdgeInsetsMake(0, m, 0, m);
     if (shelf.title.length) {
         s.boundarySupplementaryItems = @[[NSCollectionLayoutBoundarySupplementaryItem boundarySupplementaryItemWithLayoutSize:
-            [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1] heightDimension:abs(34)]
+            [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1] heightDimension:abs([SFIShelfHeader heightFor:_theme])]
             elementKind:UICollectionElementKindSectionHeader alignment:NSRectAlignmentTopLeading]];
     }
     return s;
@@ -112,13 +158,18 @@ static NSString *const kTile = @"tile", *const kHeader = @"header";
 - (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
     SFITileCell *c = [cv dequeueReusableCellWithReuseIdentifier:kTile forIndexPath:ip];
     SFIShelf *shelf = _page.shelves[ip.section];
-    [c setItem:shelf.items[ip.item] style:shelf.style];
+    [c setItem:shelf.items[ip.item] style:shelf.style theme:_theme];
     return c;
 }
 
 - (UICollectionReusableView *)collectionView:(UICollectionView *)cv viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)ip {
+    if ([kind isEqualToString:kPageHeader]) {
+        SFIPageHeader *p = [cv dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:kPageHeader forIndexPath:ip];
+        [p setTitle:_page.title subtitle:_page.subtitle backdrop:_page.backdrop theme:_theme];
+        return p;
+    }
     SFIShelfHeader *h = [cv dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:kHeader forIndexPath:ip];
-    h.text = ((SFIShelf *)_page.shelves[ip.section]).title;
+    [h setText:((SFIShelf *)_page.shelves[ip.section]).title theme:_theme];
     return h;
 }
 

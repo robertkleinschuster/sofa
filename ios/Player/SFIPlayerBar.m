@@ -1,7 +1,7 @@
 #import "SFIPlayerBar.h"
 #import "SFIPlayback.h"
 #import "SFIVideoSurface.h"
-#import "SFIStyle.h"
+#import "SFITheme.h"
 
 @implementation SFIPlayerBar {
     UIView *_thumb;                 // hosts the surface
@@ -21,16 +21,16 @@
         _thumb.userInteractionEnabled = NO;
         _title = [UILabel new];
         _title.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-        _title.textColor = SFIStyle.text;
+        _title.textColor = SFITheme.home.text;
         _sub = [UILabel new];
         _sub.font = [UIFont systemFontOfSize:12];
-        _sub.textColor = SFIStyle.textDim;
+        _sub.textColor = SFITheme.home.textDim;
         SFIPlayback *p = SFIPlayback.shared;
         _play = [self button:@"pause.fill" action:^{ [p toggle]; }];
         _close = [self button:@"xmark" action:^{ [p close]; }];
         _close.accessibilityLabel = @"Wiedergabe beenden";
         _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
-        _spinner.color = SFIStyle.text;
+        _spinner.color = SFITheme.home.text;
         _spinner.hidesWhenStopped = YES;
         _spinner.userInteractionEnabled = NO;
         for (UIView *v in @[_thumb, _title, _sub, _play, _close, _spinner]) [self addSubview:v];
@@ -48,7 +48,7 @@
     UIButtonConfiguration *c = [UIButtonConfiguration plainButtonConfiguration];
     c.image = [UIImage systemImageNamed:symbol];
     c.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold];
-    c.baseForegroundColor = SFIStyle.text;
+    c.baseForegroundColor = SFITheme.home.text;
     c.contentInsets = NSDirectionalEdgeInsetsZero;
     return [UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a) { action(); }]];
 }

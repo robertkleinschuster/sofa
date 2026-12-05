@@ -1,5 +1,5 @@
 #import "SFIScrubber.h"
-#import "SFIStyle.h"
+#import "SFITheme.h"
 #import "SFITimeline.h"
 
 static const CGFloat kTrack = 4, kTrackActive = 10;     // the bar's thickness, at rest and while dragging
@@ -26,7 +26,7 @@ static const double kStep = 10;                         // VoiceOver's adjustmen
         _track = [CALayer layer];
         _track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor;
         _fill = [CALayer layer];
-        _fill.backgroundColor = SFIStyle.progress.CGColor;
+        self.fillColor = SFITheme.home.seekBar;
         _fill.anchorPoint = CGPointMake(0, 0.5);
         _thumb = [CALayer layer];
         _thumb.backgroundColor = UIColor.whiteColor.CGColor;
@@ -42,7 +42,7 @@ static const double kStep = 10;                         // VoiceOver's adjustmen
         _livePill.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
         _livePill.textColor = UIColor.whiteColor;
         _livePill.textAlignment = NSTextAlignmentCenter;
-        _livePill.backgroundColor = SFIStyle.progress;
+        _livePill.backgroundColor = [UIColor colorWithRed:0xe5 / 255.0 green:0x16 / 255.0 blue:0x2a / 255.0 alpha:1];   // the TV's LIVE
         _livePill.layer.cornerRadius = 4;
         _livePill.clipsToBounds = YES;
         _livePill.hidden = YES;
@@ -53,6 +53,14 @@ static const double kStep = 10;                         // VoiceOver's adjustmen
         self.accessibilityLabel = @"Wiedergabeposition";
     }
     return self;
+}
+
+- (void)setFillColor:(UIColor *)fillColor {
+    if ([fillColor isEqual:_fillColor]) return;
+    _fillColor = fillColor;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];   // a colour change never touches the running bar's animation
+    _fill.backgroundColor = fillColor.CGColor;
+    [CATransaction commit];
 }
 
 - (UILabel *)timeLabel:(NSTextAlignment)alignment {

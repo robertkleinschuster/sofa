@@ -1,7 +1,7 @@
 #import "SFIDownloadsScreen.h"
 #import "SFIOffline.h"
 #import "SFIPlayback.h"
-#import "SFIStyle.h"
+#import "SFITheme+Bars.h"
 #import "SFIImages.h"
 #import "SFIStateView.h"
 
@@ -16,7 +16,8 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.tableView.backgroundColor = SFIStyle.background;
+    [SFITheme.home styleNavigationItem:self.navigationItem];   // Sofa's own screen: the home theme's bars
+    self.tableView.backgroundColor = SFITheme.home.background;
     self.tableView.rowHeight = 84;
     _empty = [[SFIStateView alloc] initWithFrame:self.view.bounds];
     _empty.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -49,13 +50,13 @@
     UIListContentConfiguration *t = [UIListContentConfiguration subtitleCellConfiguration];
     t.text = v.item.title;
     t.secondaryText = [self stateOf:v];
-    t.textProperties.color = SFIStyle.text;
-    t.secondaryTextProperties.color = v.state == SFIOfflineFailed ? UIColor.systemRedColor : SFIStyle.textDim;
+    t.textProperties.color = SFITheme.home.text;
+    t.secondaryTextProperties.color = v.state == SFIOfflineFailed ? UIColor.systemRedColor : SFITheme.home.textDim;
     t.imageProperties.maximumSize = CGSizeMake(112, 63);
     t.imageProperties.cornerRadius = 6;
     t.image = [self placeholder];
     c.contentConfiguration = t;
-    c.backgroundColor = SFIStyle.background;
+    c.backgroundColor = SFITheme.home.background;
     NSString *img = v.item.img ?: v.item.imgFallback;
     __weak UITableView *weakTv = tv;
     if (img) [[SFIImages shared] load:img size:CGSizeMake(112, 63) done:^(UIImage *i) {
@@ -70,7 +71,7 @@
 
 - (UIImage *)placeholder {
     UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(112, 63)];
-    return [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) { [SFIStyle.surface setFill]; UIRectFill(CGRectMake(0, 0, 112, 63)); }];
+    return [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) { [SFITheme.home.surface setFill]; UIRectFill(CGRectMake(0, 0, 112, 63)); }];
 }
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {

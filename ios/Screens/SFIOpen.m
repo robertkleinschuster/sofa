@@ -15,12 +15,12 @@
             [SFIPlayback.shared play:item fromStart:NO];
             return;
         case SFIItemFolder:
-            if (item.page) [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"page/" stringByAppendingString:item.page] query:nil title:item.title] animated:YES];
+            if (item.page) [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"page/" stringByAppendingString:item.page] query:nil title:item.title theme:item.theme] animated:YES];
             else [self show:item from:from];
             return;
         case SFIItemAction:
             if ([item.open isEqualToString:@"app"] && item.arg)
-                [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"app/" stringByAppendingString:item.arg] query:nil title:item.title] animated:YES];
+                [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"app/" stringByAppendingString:item.arg] query:nil title:item.title theme:item.arg] animated:YES];
             else if ([item.open isEqualToString:@"search"]) {
                 SFISearchScreen *s = [SFISearchScreen new];
                 s.appID = item.arg;
@@ -37,7 +37,7 @@
     NSString *title = item.kind == SFIItemFolder ? item.title : nil;
     NSMutableDictionary *q = [@{@"ref": ref} mutableCopy];
     if (title) q[@"title"] = title;
-    [from.navigationController pushViewController:[[SFIPageScreen alloc] initWithPath:@"show" query:q title:title] animated:YES];
+    [from.navigationController pushViewController:[[SFIPageScreen alloc] initWithPath:@"show" query:q title:title theme:item.theme] animated:YES];
 }
 
 @end

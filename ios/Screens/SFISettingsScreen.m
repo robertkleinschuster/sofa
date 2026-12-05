@@ -1,6 +1,6 @@
 #import "SFISettingsScreen.h"
 #import "SFIConnection.h"
-#import "SFIStyle.h"
+#import "SFITheme+Bars.h"
 
 @implementation SFISettingsScreen
 
@@ -11,7 +11,8 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.tableView.backgroundColor = SFIStyle.background;
+    [SFITheme.home styleNavigationItem:self.navigationItem];   // Sofa's own screen: the home theme's bars
+    self.tableView.backgroundColor = SFITheme.home.background;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
@@ -32,7 +33,7 @@
         c.selectionStyle = UITableViewCellSelectionStyleNone;
     } else {
         t.text = @"Anderen Mac wählen";
-        t.textProperties.color = SFIStyle.accent;
+        t.textProperties.color = SFITheme.home.accent;
     }
     c.contentConfiguration = t;
     return c;

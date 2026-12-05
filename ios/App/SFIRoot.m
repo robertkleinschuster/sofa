@@ -9,7 +9,9 @@
 #import "SFIPlayback.h"
 #import "SFIVideoSurface.h"
 #import "SFIContinuity.h"
-#import "SFIStyle.h"
+#import "SFINavigation.h"
+#import "SFITheme+Bars.h"
+#import "SFIBrand.h"
 #import "SFIInfo.h"
 
 // Newer UIKit than the deployment target (iOS 17) is checked by respondsToSelector: - `@available` needs
@@ -32,15 +34,21 @@ static const NSUInteger kPlayerTab = 2, kTVTab = 3;
 - (UIViewController *)tab:(UIViewController *)vc title:(NSString *)title icon:(NSString *)icon selected:(NSString *)selected nav:(BOOL)nav {
     vc.tabBarItem = [[UITabBarItem alloc] initWithTitle:title image:[UIImage systemImageNamed:icon] selectedImage:selected ? [UIImage systemImageNamed:selected] : nil];
     if (!nav) return vc;
-    UINavigationController *n = [[UINavigationController alloc] initWithRootViewController:vc];
-    n.navigationBar.prefersLargeTitles = YES;
+    SFINavigation *n = [[SFINavigation alloc] initWithRootViewController:vc];
+    n.navigationBar.prefersLargeTitles = YES;   // Sofa's own screens; pages show their brand instead
     n.tabBarItem = vc.tabBarItem;
+    __weak SFIRoot *me = self;
+    __weak SFINavigation *weakNav = n;
+    n.onTheme = ^(SFITheme *theme, id<UIViewControllerTransitionCoordinator> c) {
+        SFIRoot *s = me;
+        if (s && s.selectedViewController == weakNav) [s showTheme:theme coordinator:c];
+    };
     return n;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    UIViewController *home = [[SFIPageScreen alloc] initWithPath:@"home" query:nil title:@"Sofa"];
+    UIViewController *home = [[SFIPageScreen alloc] initWithPath:@"home" query:nil title:@"Sofa" theme:@"home"];
     __weak SFIRoot *me = self;
     UIBarButtonItem *gear = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] menu:nil];
     gear.primaryAction = [UIAction actionWithTitle:@"Einstellungen" image:[UIImage systemImageNamed:@"gearshape"] identifier:nil handler:^(UIAction *a) { [me showSettings]; }];
@@ -56,7 +64,8 @@ static const NSUInteger kPlayerTab = 2, kTVTab = 3;
         [self tab:[SFIDownloadsScreen new] title:@"Downloads" icon:@"arrow.down.circle" selected:@"arrow.down.circle.fill" nav:YES],
     ];
     self.delegate = self;
-    self.view.backgroundColor = SFIStyle.background;
+    self.view.backgroundColor = SFITheme.home.background;
+    [SFITheme.home styleTabBar:self.tabBar];
     _bar = [SFIPlayerBar new];
     _bar.onOpen = ^{ [me showTab:@"player"]; };
     if ([self respondsToSelector:@selector(setBottomAccessory:animated:)]) _accessory = [[UITabAccessory alloc] initWithContentView:_bar];
@@ -66,12 +75,28 @@ static const NSUInteger kPlayerTab = 2, kTVTab = 3;
     [nc addObserver:self selector:@selector(showPlayer) name:SFIPlayerRestore object:nil];
     [nc addObserver:self selector:@selector(showTV) name:SFIContinuedOnTV object:nil];
     [self updateBar];
-    [SFIInfo.shared load:^(NSError *error) {}];   // the apps (search, channels) before the first menu
+    // the apps (search, channels) before the first menu; the themes' logos, so a page never waits for its own
+    [SFIInfo.shared load:^(NSError *error) {
+        for (SFIThemeTokens *t in SFIInfo.shared.themes.allValues) [SFIBrand prepare:[SFITheme named:t.name] done:^{}];
+        // Sofa's own screens (built before the themes came) in home's faces
+        for (UIViewController *vc in me.viewControllers) {
+            UIViewController *root = [vc isKindOfClass:UINavigationController.class] ? ((UINavigationController *)vc).viewControllers.firstObject : nil;
+            if (root && ![root conformsToProtocol:@protocol(SFIThemed)]) [SFITheme.home styleNavigationItem:root.navigationItem];
+        }
+        [me showTheme:me.frontTheme coordinator:nil];
+    }];
 }
 
 - (void)showTab:(NSString *)name {
     if ([name isEqualToString:@"settings"]) { [self showSettings]; return; }
     for (NSUInteger i = 0; i < sizeof(kTabs) / sizeof(kTabs[0]); i++) if ([kTabs[i] isEqualToString:name]) [self selectTab:i];
+}
+
+- (void)showApp:(NSString *)appID {
+    [self selectTab:0];
+    UINavigationController *nav = (UINavigationController *)self.viewControllers[0];
+    [nav popToRootViewControllerAnimated:NO];
+    [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"app/" stringByAppendingString:appID] query:nil title:nil theme:appID] animated:YES];
 }
 
 - (void)showPlayer { [self selectTab:kPlayerTab]; }
@@ -100,7 +125,25 @@ static const NSUInteger kPlayerTab = 2, kTVTab = 3;
     return YES;
 }
 
+- (SFITheme *)frontTheme {
+    UIViewController *vc = self.selectedViewController;
+    return [vc isKindOfClass:SFINavigation.class] ? ((SFINavigation *)vc).theme : [SFINavigation themeOf:vc];
+}
+
+// the tab bar and the status bar in the theme of the page in front: along with a page's slide, else crossfaded
+- (void)showTheme:(SFITheme *)theme coordinator:(id<UIViewControllerTransitionCoordinator>)c {
+    UITabBar *bar = self.tabBar;
+    void (^apply)(NSTimeInterval) = ^(NSTimeInterval duration) {
+        [UIView transitionWithView:bar duration:duration options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionBeginFromCurrentState
+                        animations:^{ [theme styleTabBar:bar]; } completion:nil];
+        [UIView animateWithDuration:duration animations:^{ [self setNeedsStatusBarAppearanceUpdate]; }];
+    };
+    if (c.isAnimated) [c animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> ctx) { apply(ctx.transitionDuration); } completion:nil];
+    else apply(self.view.window ? 0.25 : 0);
+}
+
 - (void)selected {
+    [self showTheme:self.frontTheme coordinator:nil];
     [self updateBar];
     [self setNeedsUpdateOfSupportedInterfaceOrientations];
     [self setNeedsStatusBarAppearanceUpdate];
@@ -126,7 +169,7 @@ static const NSUInteger kPlayerTab = 2, kTVTab = 3;
     // before iOS 26: an own bar on the tab bar, the tabs' content inset by it
     if (show && !_bar.superview) [self.view insertSubview:_bar belowSubview:self.tabBar];
     if (!show) [_bar removeFromSuperview];
-    _bar.backgroundColor = SFIStyle.surface;
+    _bar.backgroundColor = SFITheme.home.surface;
     for (UIViewController *vc in self.viewControllers)
         if (vc != _player) vc.additionalSafeAreaInsets = UIEdgeInsetsMake(0, 0, show ? SFIPlayerBar.height : 0, 0);
     [self.view setNeedsLayout];
@@ -148,6 +191,7 @@ static const NSUInteger kPlayerTab = 2, kTVTab = 3;
 }
 
 - (UIViewController *)childViewControllerForStatusBarHidden { return self.selectedViewController; }
+- (UIViewController *)childViewControllerForStatusBarStyle { return self.selectedViewController; }
 - (UIViewController *)childViewControllerForHomeIndicatorAutoHidden { return self.selectedViewController; }
 
 @end

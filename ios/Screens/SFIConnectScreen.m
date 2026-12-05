@@ -1,6 +1,6 @@
 #import "SFIConnectScreen.h"
 #import "SFIConnection.h"
-#import "SFIStyle.h"
+#import "SFITheme.h"
 
 @interface SFIConnectScreen () <UITextFieldDelegate>
 @end
@@ -16,19 +16,19 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = SFIStyle.background;
+    self.view.backgroundColor = SFITheme.home.background;
     _scroll = [[UIScrollView alloc] initWithFrame:self.view.bounds];
     _scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     [self.view addSubview:_scroll];
-    _title = [self label:nil font:SFIStyle.titleFont color:SFIStyle.text];
+    _title = [self label:nil font:[SFITheme.home type:SFITypeTitle] color:SFITheme.home.text];
     _hint = [self label:@"Gib den Namen des Macs ein, auf dem Sofa läuft. Dieses Gerät braucht Tailscale – mit demselben Konto wie der Mac."
-                   font:SFIStyle.bodyFont color:SFIStyle.textDim];
+                   font:[SFITheme.home type:SFITypeBody] color:SFITheme.home.textDim];
     _name = [UITextField new];
-    _name.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Name des Macs (z. B. imac)" attributes:@{NSForegroundColorAttributeName: SFIStyle.textDim}];
-    _name.textColor = SFIStyle.text;
-    _name.font = SFIStyle.bodyFont;
-    _name.backgroundColor = SFIStyle.surface;
+    _name.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Name des Macs (z. B. imac)" attributes:@{NSForegroundColorAttributeName: SFITheme.home.textDim}];
+    _name.textColor = SFITheme.home.text;
+    _name.font = [SFITheme.home type:SFITypeBody];
+    _name.backgroundColor = SFITheme.home.surface;
     _name.layer.cornerRadius = 10;
     _name.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 1)];
     _name.leftViewMode = UITextFieldViewModeAlways;
@@ -41,13 +41,14 @@
     _name.text = [SFIConnection.shared.host componentsSeparatedByString:@"."].firstObject ?: @"imac";
     UIButtonConfiguration *c = [UIButtonConfiguration filledButtonConfiguration];
     c.title = @"Verbinden";
-    c.baseBackgroundColor = SFIStyle.accent;
+    c.baseBackgroundColor = SFITheme.home.accent;
+    c.baseForegroundColor = SFITheme.home.accentText;
     c.cornerStyle = UIButtonConfigurationCornerStyleLarge;
     __weak SFIConnectScreen *me = self;
     _connect = [UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a) { [me connectTyped]; }]];
-    _status = [self label:nil font:SFIStyle.bodyFont color:SFIStyle.textDim];
+    _status = [self label:nil font:[SFITheme.home type:SFITypeBody] color:SFITheme.home.textDim];
     _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
-    _spinner.color = SFIStyle.text;
+    _spinner.color = SFITheme.home.text;
     for (UIView *v in @[_title, _hint, _name, _connect, _status, _spinner]) [_scroll addSubview:v];
     [self showRefusal];
 }
@@ -63,7 +64,7 @@
     NSString *refusal = SFIConnection.shared.refusal;
     _title.text = refusal ? @"Kein Zugang" : @"Mit Sofa verbinden";
     _status.text = refusal;
-    _status.textColor = refusal ? SFIStyle.text : SFIStyle.textDim;
+    _status.textColor = refusal ? SFITheme.home.text : SFITheme.home.textDim;
     UIButtonConfiguration *c = _connect.configuration;
     c.title = refusal ? @"Erneut versuchen" : @"Verbinden";
     _connect.configuration = c;
@@ -118,7 +119,7 @@
 - (void)say:(NSString *)text busy:(BOOL)busy {
     _busy = busy;
     _status.text = text;
-    _status.textColor = SFIStyle.textDim;
+    _status.textColor = SFITheme.home.textDim;
     _connect.enabled = !busy;
     if (busy) [_spinner startAnimating]; else [_spinner stopAnimating];
     [self.view setNeedsLayout];

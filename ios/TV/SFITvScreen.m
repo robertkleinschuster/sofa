@@ -1,7 +1,8 @@
 #import "SFITvScreen.h"
 #import "SFITvNowCard.h"
 #import "SFIStatus.h"
-#import "SFIStyle.h"
+#import "SFITheme+Bars.h"
+#import "SFIMetrics.h"
 
 @implementation SFITvScreen {
     UIScrollView *_scroll;
@@ -23,15 +24,16 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = SFIStyle.background;
+    [SFITheme.home styleNavigationItem:self.navigationItem];   // Sofa's own screen: the home theme's bars
+    self.view.backgroundColor = SFITheme.home.background;
     _scroll = [[UIScrollView alloc] initWithFrame:self.view.bounds];
     _scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _scroll.alwaysBounceVertical = YES;
     [self.view addSubview:_scroll];
     _card = [[SFITvNowCard alloc] initWithHost:self];
-    _nothing = [self label:SFIStyle.bodyFont color:SFIStyle.textDim lines:0];
+    _nothing = [self label:[SFITheme.home type:SFITypeBody] color:SFITheme.home.textDim lines:0];
     _nothing.text = @"Am Fernseher läuft gerade nichts. Halte eine Kachel gedrückt und wähle „Auf dem Fernseher abspielen“ – oder setze im Player ein Video auf dem Fernseher fort.";
-    _dlHeader = [self label:SFIStyle.shelfFont color:SFIStyle.text lines:1];
+    _dlHeader = [self label:[SFITheme.home type:SFITypeShelf] color:SFITheme.home.text lines:1];
     _dlHeader.text = @"Downloads am Fernseher";
     _dlHeader.accessibilityTraits = UIAccessibilityTraitHeader;
     _downloads = [UIStackView new];
@@ -58,9 +60,9 @@
 }
 
 - (UIView *)downloadRow:(SFIItem *)i {
-    UILabel *t = [self label:SFIStyle.tileTitleFont color:SFIStyle.text lines:1];
+    UILabel *t = [self label:[SFITheme.home type:SFITypeTileTitle] color:SFITheme.home.text lines:1];
     t.text = i.title;
-    UILabel *s = [self label:SFIStyle.tileSubFont color:SFIStyle.textDim lines:1];
+    UILabel *s = [self label:[SFITheme.home type:SFITypeTileLine] color:SFITheme.home.textDim lines:1];
     NSString *st = i.dl.state;
     s.text = [st isEqualToString:@"running"] ? [NSString stringWithFormat:@"%.0f %%", i.dl.progress * 100]
            : [st isEqualToString:@"queued"] ? @"Wartet" : [st isEqualToString:@"failed"] ? (i.dl.failure ?: @"Fehlgeschlagen") : st;
@@ -72,7 +74,7 @@
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    CGFloat m = SFIStyle.margin, w = MIN(self.view.bounds.size.width - 2 * m, 560), x = (self.view.bounds.size.width - w) / 2;
+    CGFloat m = SFIMetrics.margin, w = MIN(self.view.bounds.size.width - 2 * m, 560), x = (self.view.bounds.size.width - w) / 2;
     CGFloat y = 12;
     if (!_card.hidden) {
         CGFloat h = [_card heightForWidth:w];

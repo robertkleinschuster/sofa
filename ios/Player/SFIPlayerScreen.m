@@ -6,7 +6,8 @@
 #import "SFIContinuity.h"
 #import "SFIStatus.h"
 #import "SFITimeline.h"
-#import "SFIStyle.h"
+#import "SFITheme.h"
+#import "SFIMetrics.h"
 
 // newer UIKit than iOS 17 is checked by respondsToSelector: (no @available here: SFIRoot.m says why)
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
@@ -35,7 +36,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = SFIStyle.background;
+    self.view.backgroundColor = SFITheme.home.background;
     _videoBox = [UIView new];
     _videoBox.backgroundColor = UIColor.blackColor;
     _videoBox.clipsToBounds = YES;
@@ -49,17 +50,17 @@
     _info = [UIScrollView new];
     _info.alwaysBounceVertical = YES;
     [self.view addSubview:_info];
-    _title = [self label:[UIFont systemFontOfSize:21 weight:UIFontWeightBold] color:SFIStyle.text lines:3];
+    _title = [self label:[UIFont systemFontOfSize:21 weight:UIFontWeightBold] color:SFITheme.home.text lines:3];
     _title.accessibilityTraits = UIAccessibilityTraitHeader;
-    _meta = [self label:[UIFont systemFontOfSize:14 weight:UIFontWeightRegular] color:SFIStyle.textDim lines:2];
-    _plot = [self label:SFIStyle.bodyFont color:SFIStyle.textDim lines:0];
+    _meta = [self label:[UIFont systemFontOfSize:14 weight:UIFontWeightRegular] color:SFITheme.home.textDim lines:2];
+    _plot = [self label:[SFITheme.home type:SFITypeBody] color:SFITheme.home.textDim lines:0];
     UIButtonConfiguration *c = [UIButtonConfiguration filledButtonConfiguration];
     c.title = @"Auf dem Fernseher fortsetzen";
     c.image = [UIImage systemImageNamed:@"tv"];
     c.imagePadding = 8;
     c.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    c.baseBackgroundColor = SFIStyle.surface;
-    c.baseForegroundColor = SFIStyle.text;
+    c.baseBackgroundColor = SFITheme.home.surface;
+    c.baseForegroundColor = SFITheme.home.text;
     _toTV = [UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
         SFIPlayerScreen *s = me;
         if (s) [SFIContinuity toTVFrom:s];
@@ -191,7 +192,7 @@
     CGFloat top = CGRectGetMaxY(_videoBox.frame);
     _info.frame = CGRectMake(0, top, w, b.size.height - top);
     _info.contentInset = UIEdgeInsetsMake(0, 0, safe.bottom, 0);
-    CGFloat m = SFIStyle.margin + 4, cw = MIN(w - 2 * m, 640), x = (w - cw) / 2, y = 18;
+    CGFloat m = SFIMetrics.margin + 4, cw = MIN(w - 2 * m, 640), x = (w - cw) / 2, y = 18;
     CGFloat th = [_title sizeThatFits:CGSizeMake(cw, CGFLOAT_MAX)].height;
     _title.frame = CGRectMake(x, y, cw, th); y += th + 6;
     CGFloat mh = [_meta sizeThatFits:CGSizeMake(cw, CGFLOAT_MAX)].height;

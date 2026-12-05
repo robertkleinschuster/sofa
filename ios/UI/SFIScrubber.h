@@ -16,6 +16,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) double position;       // shown now (the drag's target while dragging)
 @property (nonatomic, copy, nullable) void (^onScrub)(double position);   // while dragging
 @property (nonatomic, copy, nullable) void (^onSeek)(double position);    // released, tapped, VoiceOver
+// the bar's colour: the seek bar of the playing item's theme (the TV's player bar); home's until set
+@property (nonatomic, strong) UIColor *fillColor;
 @property (nonatomic) BOOL compact;                    // without the time texts (the bar above the tabs)
 + (CGFloat)height;                                     // with the texts
 @end

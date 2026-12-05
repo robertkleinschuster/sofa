@@ -1,5 +1,5 @@
 #import "SFIItemPreview.h"
-#import "SFIStyle.h"
+#import "SFITheme.h"
 #import "SFIImages.h"
 
 static const CGFloat kWidth = 340, kPad = 16;
@@ -30,19 +30,19 @@ static const CGFloat kWidth = 340, kPad = 16;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = SFIStyle.surface;
+    self.view.backgroundColor = SFITheme.home.surface;
     _picture = [UIImageView new];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.clipsToBounds = YES;
-    _picture.backgroundColor = SFIStyle.background;
+    _picture.backgroundColor = SFITheme.home.background;
     [self.view addSubview:_picture];
     NSMutableArray *lines = [NSMutableArray array];
-    [lines addObject:[self line:_item.title font:[UIFont systemFontOfSize:18 weight:UIFontWeightSemibold] color:SFIStyle.text lines:2]];
-    if (_item.sub) [lines addObject:[self line:_item.sub font:SFIStyle.tileSubFont color:SFIStyle.textDim lines:2]];
-    if (_item.kind == SFIItemLive && _item.now) [lines addObject:[self line:[self broadcast:_item.now prefix:@"Jetzt" withEnd:YES] font:SFIStyle.tileSubFont color:SFIStyle.text lines:2]];
-    if (_item.kind == SFIItemLive && _item.next) [lines addObject:[self line:[self broadcast:_item.next prefix:@"Danach" withEnd:NO] font:SFIStyle.tileSubFont color:SFIStyle.textDim lines:1]];
-    if (_item.drm) [lines addObject:[self line:@"Dieses Video ist kopiergeschützt (DRM) und lässt sich mit Sofa nicht abspielen." font:SFIStyle.tileSubFont color:UIColor.systemOrangeColor lines:0]];
-    if (_item.plot) [lines addObject:[self line:_item.plot font:SFIStyle.tileSubFont color:SFIStyle.textDim lines:6]];
+    [lines addObject:[self line:_item.title font:[UIFont systemFontOfSize:18 weight:UIFontWeightSemibold] color:SFITheme.home.text lines:2]];
+    if (_item.sub) [lines addObject:[self line:_item.sub font:[SFITheme.home type:SFITypeTileLine] color:SFITheme.home.textDim lines:2]];
+    if (_item.kind == SFIItemLive && _item.now) [lines addObject:[self line:[self broadcast:_item.now prefix:@"Jetzt" withEnd:YES] font:[SFITheme.home type:SFITypeTileLine] color:SFITheme.home.text lines:2]];
+    if (_item.kind == SFIItemLive && _item.next) [lines addObject:[self line:[self broadcast:_item.next prefix:@"Danach" withEnd:NO] font:[SFITheme.home type:SFITypeTileLine] color:SFITheme.home.textDim lines:1]];
+    if (_item.drm) [lines addObject:[self line:@"Dieses Video ist kopiergeschützt (DRM) und lässt sich mit Sofa nicht abspielen." font:[SFITheme.home type:SFITypeTileLine] color:UIColor.systemOrangeColor lines:0]];
+    if (_item.plot) [lines addObject:[self line:_item.plot font:[SFITheme.home type:SFITypeTileLine] color:SFITheme.home.textDim lines:6]];
     _text = [[UIStackView alloc] initWithArrangedSubviews:lines];
     _text.axis = UILayoutConstraintAxisVertical;
     _text.spacing = 4;

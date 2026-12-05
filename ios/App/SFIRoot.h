@@ -7,4 +7,6 @@
 @interface SFIRoot : UITabBarController
 // start, search, player, tv, downloads or settings (tools/test-ios: -SofaTab)
 - (void)showTab:(NSString *)name;
+// an app's start page on Start, as a tap on its tile opens it (tools/test-ios: -SofaApp)
+- (void)showApp:(NSString *)appID;
 @end

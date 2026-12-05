@@ -4,7 +4,7 @@
 #import "SFIVideoSurface.h"
 #import "SFIScrubber.h"
 #import "SFITimeline.h"
-#import "SFIStyle.h"
+#import "SFITheme.h"
 
 static const NSTimeInterval kHideAfter = 3.5;
 static const double kSkip = 10;
@@ -40,7 +40,7 @@ static const double kSkip = 10;
         _forward = [self button:@"goforward.10" size:26 label:@"10 Sekunden vor" action:^{ [me skip:kSkip]; }];
         _route = [AVRoutePickerView new];
         _route.tintColor = UIColor.whiteColor;
-        _route.activeTintColor = SFIStyle.accent;
+        _route.activeTintColor = SFITheme.home.accent;
         _route.prioritizesVideoDevices = YES;
         _route.accessibilityLabel = @"AirPlay";
         [self addSubview:_route];
@@ -53,7 +53,7 @@ static const double kSkip = 10;
         _spinner.hidesWhenStopped = YES;
         [self addSubview:_spinner];
         _failure = [UILabel new];
-        _failure.font = SFIStyle.bodyFont;
+        _failure.font = [SFITheme.home type:SFITypeBody];
         _failure.textColor = UIColor.whiteColor;
         _failure.numberOfLines = 3;
         _failure.textAlignment = NSTextAlignmentCenter;
@@ -132,6 +132,7 @@ static const double kSkip = 10;
     _failure.text = p.failure;
     _scrubber.hidden = failed;
     _scrubber.live = p.live;
+    _scrubber.fillColor = [SFITheme named:p.item.theme].seekBar;   // the TV's player bar in the item's app
     if (!_scrubber.scrubbing) [_scrubber setPosition:p.position duration:p.duration running:st == SFIPlaybackPlaying];
     BOOL playing = p.wantsToPlay;
     UIButtonConfiguration *c = _play.configuration;

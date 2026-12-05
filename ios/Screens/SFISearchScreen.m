@@ -1,7 +1,7 @@
 #import "SFISearchScreen.h"
 #import "SFIConnection.h"
 #import "SFIInfo.h"
-#import "SFIStyle.h"
+#import "SFITheme+Bars.h"
 #import "SFIShelvesView.h"
 #import "SFIStateView.h"
 #import "SFIOpen.h"
@@ -22,6 +22,32 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
     SFIApp *_app;
     NSURLSessionDataTask *_asking, *_suggest;
     NSUInteger _typed;
+    SFITheme *_shown;
+}
+
+- (SFITheme *)theme { return [SFITheme named:_app.appID ?: self.appID]; }
+- (UIStatusBarStyle)preferredStatusBarStyle { return self.theme.statusBarStyle; }
+
+// the screen in the searched app's theme (crossfaded when the viewer picks another app)
+- (void)applyTheme:(BOOL)animated {
+    SFITheme *t = self.theme;
+    if (t == _shown) return;
+    _shown = t;
+    void (^apply)(void) = ^{
+        self.view.backgroundColor = t.background;
+        self.overrideUserInterfaceStyle = t.interfaceStyle;
+        self->_results.theme = t;
+        self->_state.theme = t;
+        self->_words.backgroundColor = t.background;
+        self->_words.separatorColor = [t.text colorWithAlphaComponent:0.12];
+        [self->_words reloadData];
+        self->_search.searchBar.tintColor = t.focus;
+        [self setNeedsStatusBarAppearanceUpdate];
+    };
+    [t styleNavigationItem:self.navigationItem];   // the bar's own change (outside the view's crossfade)
+    if (animated && self.view.window) [UIView transitionWithView:self.view duration:0.25 options:UIViewAnimationOptionTransitionCrossDissolve animations:apply completion:nil];
+    else apply();
+    if ([self.navigationController isKindOfClass:SFINavigation.class]) [(SFINavigation *)self.navigationController pageChangedTheme:self];
 }
 
 - (instancetype)init {
@@ -31,7 +57,6 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = SFIStyle.background;
     _search = [[UISearchController alloc] initWithSearchResultsController:nil];
     _search.obscuresBackgroundDuringPresentation = NO;
     _search.searchResultsUpdater = self;
@@ -50,7 +75,6 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
 
     _words = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
     _words.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _words.backgroundColor = SFIStyle.background;
     _words.dataSource = self;
     _words.delegate = self;
     _words.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
@@ -60,6 +84,7 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
     _state.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _state.retry = ^{ [me start]; };
     [self.view addSubview:_state];
+    [self applyTheme:NO];
     [self start];
 }
 
@@ -87,12 +112,14 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
         [items addObject:x];
     }
     UIBarButtonItem *b = [[UIBarButtonItem alloc] initWithTitle:_app.name menu:[UIMenu menuWithTitle:@"Suchen in" children:items]];
+    b.tintColor = self.theme.controlTint;
     self.navigationItem.rightBarButtonItem = b;
 }
 
 - (void)choose:(SFIApp *)app {
     _app = app;
     _search.searchBar.placeholder = app.searchPlaceholder ?: [NSString stringWithFormat:@"In %@ suchen", app.name];
+    [self applyTheme:YES];
     NSString *q = _search.searchBar.text;
     if (q.length) [self searchFor:q]; else [self showRecent];
 }
@@ -165,9 +192,11 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
     UIListContentConfiguration *t = c.defaultContentConfiguration;
     t.text = SFIStr(_wordList[ip.row]);
     t.image = [UIImage systemImageNamed:_suggesting ? @"magnifyingglass" : @"clock.arrow.circlepath"];
-    t.imageProperties.tintColor = SFIStyle.textDim;
+    t.imageProperties.tintColor = self.theme.textDim;
+    t.textProperties.color = self.theme.text;
+    t.textProperties.font = [self.theme type:SFITypeBody];
     c.contentConfiguration = t;
-    c.backgroundColor = SFIStyle.background;
+    c.backgroundColor = UIColor.clearColor;
     return c;
 }
 

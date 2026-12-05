@@ -3,7 +3,7 @@
 #import "SFIScrubber.h"
 #import "SFIContinuity.h"
 #import "SFIImages.h"
-#import "SFIStyle.h"
+#import "SFITheme.h"
 #import "SFITv.h"
 
 static const double kSkip = 10;
@@ -33,7 +33,7 @@ static const double kSkip = 10;
     UIButtonConfiguration *c = [UIButtonConfiguration plainButtonConfiguration];
     c.image = [UIImage systemImageNamed:symbol];
     c.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightSemibold];
-    c.baseForegroundColor = SFIStyle.text;
+    c.baseForegroundColor = SFITheme.home.text;
     c.contentInsets = NSDirectionalEdgeInsetsZero;
     UIButton *b = [UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a) { action(); }]];
     b.accessibilityLabel = label;
@@ -47,8 +47,8 @@ static const double kSkip = 10;
     c.imagePadding = 8;
     c.title = title;
     c.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    c.baseBackgroundColor = filled ? SFIStyle.accent : [UIColor colorWithWhite:1 alpha:0.1];
-    c.baseForegroundColor = UIColor.whiteColor;
+    c.baseBackgroundColor = filled ? SFITheme.home.accent : [UIColor colorWithWhite:1 alpha:0.1];
+    c.baseForegroundColor = filled ? SFITheme.home.accentText : UIColor.whiteColor;
     UIButton *b = [UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a) { action(); }]];
     [self addSubview:b];
     return b;
@@ -58,17 +58,17 @@ static const double kSkip = 10;
     if ((self = [super initWithFrame:CGRectZero])) {
         _host = host;
         _tick = [UISelectionFeedbackGenerator new];
-        self.backgroundColor = SFIStyle.surface;
+        self.backgroundColor = SFITheme.home.surface;
         self.layer.cornerRadius = 16;
         self.clipsToBounds = YES;
         _picture = [UIImageView new];
         _picture.contentMode = UIViewContentModeScaleAspectFill;
         _picture.clipsToBounds = YES;
-        _picture.backgroundColor = SFIStyle.background;
+        _picture.backgroundColor = SFITheme.home.background;
         [self addSubview:_picture];
-        _state = [self label:[UIFont systemFontOfSize:12 weight:UIFontWeightBold] color:SFIStyle.accent lines:1];
-        _title = [self label:[UIFont systemFontOfSize:20 weight:UIFontWeightSemibold] color:SFIStyle.text lines:2];
-        _sub = [self label:SFIStyle.tileSubFont color:SFIStyle.textDim lines:1];
+        _state = [self label:[UIFont systemFontOfSize:12 weight:UIFontWeightBold] color:SFITheme.home.accent lines:1];
+        _title = [self label:[UIFont systemFontOfSize:20 weight:UIFontWeightSemibold] color:SFITheme.home.text lines:2];
+        _sub = [self label:[SFITheme.home type:SFITypeTileLine] color:SFITheme.home.textDim lines:1];
         _scrubber = [SFIScrubber new];
         __weak SFITvNowCard *me = self;
         _scrubber.onSeek = ^(double t) { [me seek:t]; };
@@ -110,6 +110,7 @@ static const double kSkip = 10;
     _title.text = tv.item.title;
     _sub.text = tv.item.channel ?: tv.item.sub;
     _scrubber.live = tv.live;
+    _scrubber.fillColor = [SFITheme named:tv.item.theme].seekBar;
     if (!_scrubber.scrubbing) [_scrubber setPosition:[clock positionAt:self.now] duration:tv.duration running:clock.running];
     _back.hidden = _forward.hidden = tv.live || tv.duration <= 0;
     BOOL playing = [tv.state isEqualToString:@"playing"] || [tv.state isEqualToString:@"buffering"];
