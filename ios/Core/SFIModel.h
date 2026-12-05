@@ -27,12 +27,11 @@ typedef NS_ENUM(NSInteger, SFITileStyle) { SFITileLandscape, SFITilePoster, SFIT
 + (nullable instancetype)itemWithJSON:(id)json;
 @property (nonatomic, readonly) SFIItemKind kind;
 @property (nonatomic, readonly, nullable) NSString *itemID, *title, *sub, *plot, *channel, *source, *station, *theme, *badge;
-@property (nonatomic, readonly, nullable) NSString *img, *imgFallback, *backdrop, *channelImg, *logo, *heroTitle, *heroMeta;
+@property (nonatomic, readonly, nullable) NSString *img, *imgFallback, *backdrop, *channelImg, *logoImg, *heroTitle, *heroMeta;
 @property (nonatomic, readonly, nullable) NSString *showRef, *page, *open, *arg, *chip, *tint;
 @property (nonatomic, readonly) SFITileStyle style;
 @property (nonatomic, readonly) BOOL hasStyle, drm, fit, watched, later, following, mark;
 @property (nonatomic, readonly) BOOL followable;   // `following` is present: one can follow it (or stop)
-@property (nonatomic, readonly) NSInteger logoVariant;
 @property (nonatomic, readonly) double duration, progress;   // seconds; 0...1
 @property (nonatomic, readonly, nullable) NSDate *date;
 @property (nonatomic, readonly, nullable) SFIDownload *dl;

@@ -8,6 +8,8 @@
 #import "SFITimeline.h"
 #import "SFIHello.h"
 #import "SFIBackoff.h"
+#import "SFIInfo.h"
+#import "SFIThemeTokens.h"
 
 static int failures = 0, checks = 0;
 #define CHECK(cond, ...) do { checks++; if (!(cond)) { failures++; printf("  FAIL  %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -208,6 +210,48 @@ static void testTimeline(void) {
     CHECK(answered && answered.duration > 0 && answered.item.stored, "tvControl.200: the TV's state with its stored item (to continue here)");
 }
 
+static BOOL same(SFIRGBA c, double r, double g, double b, double a) {
+    return fabs(c.r - r / 255.0) < 1e-6 && fabs(c.g - g / 255.0) < 1e-6 && fabs(c.b - b / 255.0) < 1e-6 && fabs(c.a - a) < 1e-6;
+}
+
+// the themes of /info (SFIThemeTokens): parsed as the spec writes them, gaps filled from home, home's from the TV's base
+static void testThemes(void) {
+    SFIRGBA c;
+    CHECK(SFIParseColor(@"rgba(255,128,0,0.5)", &c) && same(c, 255, 128, 0, 0.5), "rgba() colours");
+    CHECK(SFIParseColor(@"#fa7d19", &c) && same(c, 250, 125, 25, 1), "#rrggbb colours (Item.tint)");
+    CHECK(!SFIParseColor(@"rgba(300,0,0,1)", &c) && !SFIParseColor(@"rgba(1,2,3)", &c) && !SFIParseColor(@"#12345", &c)
+          && !SFIParseColor(@"red", &c) && !SFIParseColor(@"#12345g", &c) && !SFIParseColor(nil, &c), "unreadable colours are refused");
+    CHECK(SFIDarkTextOn((SFIRGBA){1, 1, 1, 1}) && !SFIDarkTextOn((SFIRGBA){0.85, 0, 0.1, 1}) && !SFIDarkTextOn((SFIRGBA){0, 0, 0, 1}),
+          "dark text on white, white on ORF red and black");
+
+    // the recorded answer: every theme parses and is complete
+    NSDictionary *themes = [SFIInfo themesWithJSON:SFIDict(example(@"info.200"))[@"themes"]];
+    SFIThemeTokens *home = themes[@"home"], *ex = themes[@"example"];
+    CHECK(home && ex, "info.200: home and the Example app's theme");
+    CHECK([home.wordmark isEqualToString:@"Sofa"] && !home.light && home.corner > 0 && home.fontBold.length, "home's tokens");
+    CHECK([ex.wordmark isEqualToString:@"Beispiel"] && ex.headerMark == SFIHeaderMarkDot && !ex.logoImg, "the Example app: wordmark and dot, no logo");
+    SFIRGBA bg = [ex color:SFIColorBackground], hbg = [home color:SFIColorBackground];
+    CHECK(bg.r != hbg.r || bg.g != hbg.g || bg.b != hbg.b, "the Example app has its own background");
+
+    // missing tokens: home's; home's missing ones: the TV's base
+    SFIThemeTokens *sparse = [SFIThemeTokens tokensWithJSON:@{@"accent": @"rgba(216,0,27,1)", @"light": @YES, @"fonts": @{@"wordmark": @"HelveticaNeue-CondensedBlack"},
+                                                             @"corner": @"6", @"headerMark": @"zigzag", @"logoImg": @"/img/x"} name:@"orf" base:home];
+    CHECK(same([sparse color:SFIColorAccent], 216, 0, 27, 1), "a theme's own accent");
+    SFIRGBA ht = [home color:SFIColorText];
+    CHECK(same([sparse color:SFIColorText], ht.r * 255, ht.g * 255, ht.b * 255, ht.a), "a missing colour is home's");
+    CHECK(sparse.light && [sparse.fontWordmark isEqualToString:@"HelveticaNeue-CondensedBlack"] && [sparse.fontRegular isEqualToString:home.fontRegular],
+          "light, its wordmark font, the rest of the fonts home's");
+    CHECK(sparse.corner == home.corner, "a corner of the wrong type is home's");
+    CHECK(sparse.headerMark == home.headerMark, "an unknown header mark is home's");
+    CHECK([sparse.logoImg isEqualToString:@"/img/x"] && [sparse.wordmark isEqualToString:home.wordmark], "its logo; the wordmark home's");
+    SFIThemeTokens *bare = [SFIInfo themesWithJSON:@{@"home": @{}, @"x": @{}}][@"x"];
+    SFIThemeTokens *base = SFIThemeTokens.fallback;
+    CHECK(bare && same([bare color:SFIColorBackground], 0x10, 0x11, 0x14, 1) && bare.corner == base.corner && [bare.wordmark isEqualToString:@"Sofa"] && !bare.logoImg,
+          "an empty home and theme: the TV's base");
+    CHECK([SFIInfo themesWithJSON:nil][@"home"] == base && [SFIInfo themesWithJSON:@{@"x": @5}][@"x"] == nil, "no themes: home is the base; a non-object is no theme");
+    CHECK([[SFIInfo.shared theme:@"nothing"].name isEqualToString:@""], "before /info: the TV's base");
+}
+
 int main(void) {
     @autoreleasepool {
         testModel();
@@ -218,6 +262,7 @@ int main(void) {
         testErrors();
         testChoices();
         testTimeline();
+        testThemes();
         printf("%d checks, %d failed\n", checks, failures);
     }
     return failures ? 1 : 0;

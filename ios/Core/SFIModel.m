@@ -52,7 +52,7 @@ static NSDate *SFIDate(id v) { NSNumber *n = SFINum(v); return n ? [NSDate dateW
     i->_channel = SFIStr(d[@"channel"]); i->_source = SFIStr(d[@"source"]); i->_station = SFIStr(d[@"station"]);
     i->_theme = SFIStr(d[@"theme"]); i->_badge = SFIStr(d[@"badge"]);
     i->_img = SFIStr(d[@"img"]); i->_imgFallback = SFIStr(d[@"imgFallback"]); i->_backdrop = SFIStr(d[@"backdrop"]);
-    i->_channelImg = SFIStr(d[@"channelImg"]); i->_logo = SFIStr(d[@"logo"]);
+    i->_channelImg = SFIStr(d[@"channelImg"]); i->_logoImg = SFIStr(d[@"logoImg"]);
     i->_heroTitle = SFIStr(d[@"heroTitle"]); i->_heroMeta = SFIStr(d[@"heroMeta"]);
     i->_showRef = SFIStr(d[@"showRef"]); i->_page = SFIStr(d[@"page"]); i->_open = SFIStr(d[@"open"]); i->_arg = SFIStr(d[@"arg"]);
     i->_chip = SFIStr(d[@"chip"]); i->_tint = SFIStr(d[@"tint"]);
@@ -61,7 +61,6 @@ static NSDate *SFIDate(id v) { NSNumber *n = SFINum(v); return n ? [NSDate dateW
     i->_hasStyle = known;
     i->_drm = SFINum(d[@"drm"]).boolValue; i->_fit = SFINum(d[@"fit"]).boolValue; i->_watched = SFINum(d[@"watched"]).boolValue;
     i->_later = SFINum(d[@"later"]).boolValue; i->_following = SFINum(d[@"following"]).boolValue; i->_followable = SFINum(d[@"following"]) != nil; i->_mark = SFINum(d[@"mark"]).boolValue;
-    i->_logoVariant = SFINum(d[@"logoVariant"]).integerValue;
     i->_duration = SFINum(d[@"duration"]).doubleValue; i->_progress = SFINum(d[@"progress"]).doubleValue;
     i->_date = SFIDate(d[@"date"]);
     i->_dl = [SFIDownload downloadWithJSON:d[@"dl"]];

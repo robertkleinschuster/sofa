@@ -41,6 +41,22 @@
     return nil;
 }
 
+- (SFIThemeTokens *)theme:(NSString *)name {
+    return (name ? _themes[name] : nil) ?: _themes[@"home"] ?: SFIThemeTokens.fallback;
+}
+
+// home first: every other theme's missing tokens are home's (the spec's Theme)
++ (NSDictionary *)themesWithJSON:(id)json {
+    NSDictionary *d = SFIDict(json);
+    SFIThemeTokens *home = [SFIThemeTokens tokensWithJSON:d[@"home"] name:@"home" base:SFIThemeTokens.fallback] ?: SFIThemeTokens.fallback;
+    NSMutableDictionary *out = [NSMutableDictionary dictionaryWithObject:home forKey:@"home"];
+    [d enumerateKeysAndObjectsUsingBlock:^(id name, id x, BOOL *stop) {
+        SFIThemeTokens *t = SFIStr(name) && ![name isEqualToString:@"home"] ? [SFIThemeTokens tokensWithJSON:x name:name base:home] : nil;
+        if (t) out[name] = t;
+    }];
+    return out;
+}
+
 - (void)load:(void (^)(NSError *))done {
     if (_loaded) { done(nil); return; }
     BOOL asking = _waiting.count > 0;
@@ -52,7 +68,7 @@
             NSMutableArray *apps = [NSMutableArray array];
             for (id x in SFIArr(json[@"apps"])) { SFIApp *a = [SFIApp appWithJSON:x]; if (a) [apps addObject:a]; }
             self->_apps = apps;
-            self->_themes = SFIDict(json[@"themes"]) ?: @{};
+            self->_themes = [SFIInfo themesWithJSON:json[@"themes"]];
             self->_device = SFIStr(json[@"device"]); self->_host = SFIStr(json[@"host"]);
             self->_loaded = YES;
         }
