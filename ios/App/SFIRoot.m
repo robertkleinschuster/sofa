@@ -3,6 +3,7 @@
 #import "SFISettingsScreen.h"
 #import "SFISearchScreen.h"
 #import "SFITvScreen.h"
+#import "SFIDownloadsScreen.h"
 #import "SFIStyle.h"
 
 @implementation SFIRoot
@@ -15,10 +16,12 @@
     search.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Suche" image:[UIImage systemImageNamed:@"magnifyingglass"] selectedImage:nil];
     UIViewController *tv = [SFITvScreen new];
     tv.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Fernseher" image:[UIImage systemImageNamed:@"tv"] selectedImage:[UIImage systemImageNamed:@"tv.fill"]];
+    UIViewController *downloads = [SFIDownloadsScreen new];
+    downloads.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Downloads" image:[UIImage systemImageNamed:@"arrow.down.circle"] selectedImage:[UIImage systemImageNamed:@"arrow.down.circle.fill"]];
     UIViewController *settings = [SFISettingsScreen new];
     settings.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Einstellungen" image:[UIImage systemImageNamed:@"gearshape"] selectedImage:[UIImage systemImageNamed:@"gearshape.fill"]];
     NSMutableArray *tabs = [NSMutableArray array];
-    for (UIViewController *vc in @[home, search, tv, settings]) {
+    for (UIViewController *vc in @[home, search, tv, downloads, settings]) {
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
         nav.navigationBar.prefersLargeTitles = YES;
         nav.tabBarItem = vc.tabBarItem;

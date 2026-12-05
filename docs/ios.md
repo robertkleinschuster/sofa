@@ -80,10 +80,17 @@ follow what it plays and the TV's downloads through `GET /status?since=` (a long
 
 ## Downloads (offline on the phone)
 
-Open: how the phone gets a file it can play without Sofa. A stream is a live conversion made for one
-viewer; the TV's stored copies may hold codecs AVPlayer can't play (VP9, Opus). Planned: an API call that
-gives a finished, iOS-playable file of an item (H.264/HEVC/AV1 + AAC in MP4), downloaded with a
-background `NSURLSession` and played from the app's container. Designed when this stage starts.
+A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no new API is needed:
+
+1. "Aufs iPhone laden" asks the TV (`POST /mark`). If it has no copy yet, it marks `download: true`. The
+   TV loads at its own pace, so the sources see no extra traffic. While the app is in front it checks
+   again every 15 s.
+2. When the TV's copy is done, the app asks for its stream (`POST /play` with the device's formats, so
+   VP9/Opus are converted to what AVPlayer plays). `AVAssetDownloadURLSession` fetches the whole HLS
+   stream in the background and the system resumes it. Afterwards the stream is closed (`closed` report).
+3. The list (Application Support/Sofa/offline.json) survives restarts. A download the system lost counts
+   as failed, and a tap retries it. The tab "Downloads" plays a finished one with no network
+   (`SFIPlayer playOffline:`), remembers the position on the device and deletes on swipe.
 
 ## Testing
 

@@ -18,6 +18,7 @@ static const NSTimeInterval kReportEvery = 10;   // while it plays, as the PWA (
     NSString *_reported;        // the last state reported
     BOOL _played, _closing, _replaying;
     AVPlayerItem *_observed;    // the item whose status is observed
+    BOOL _offline;              // a video kept on this device
 }
 
 static SFIPlayer *current;      // one playback at a time; it keeps itself alive while it plays
@@ -29,6 +30,27 @@ static SFIPlayer *current;      // one playback at a time; it keeps itself alive
     p->_item = item;
     current = p;
     [p open:from at:-1];
+}
+
++ (void)playOffline:(AVURLAsset *)asset item:(SFIItem *)item from:(UIViewController *)from {
+    [current close];
+    SFIPlayer *p = [SFIPlayer new];
+    p->_item = item;
+    p->_offline = YES;
+    current = p;
+    p->_controller = [AVPlayerViewController new];
+    p->_controller.delegate = p;
+    p->_controller.allowsPictureInPicturePlayback = YES;
+    p->_controller.canStartPictureInPictureAutomaticallyFromInline = YES;
+    p->_controller.modalPresentationStyle = UIModalPresentationFullScreen;
+    [from presentViewController:p->_controller animated:YES completion:nil];
+    AVPlayerItem *pi = [AVPlayerItem playerItemWithAsset:asset];
+    pi.externalMetadata = [p metadata];
+    p->_player = [AVPlayer playerWithPlayerItem:pi];
+    p->_controller.player = p->_player;
+    double at = [NSUserDefaults.standardUserDefaults doubleForKey:[@"sofa.offline.at." stringByAppendingString:item.itemID ?: @""]];
+    if (at > 1) [p->_player seekToTime:CMTimeMakeWithSeconds(at, 600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
+    [p->_player play];
 }
 
 + (void)tell:(NSString *)message from:(UIViewController *)from {
@@ -192,6 +214,15 @@ static SFIPlayer *current;      // one playback at a time; it keeps itself alive
 - (void)close {
     if (_closing) return;
     _closing = YES;
+    if (_offline) {
+        double at = self.position, d = self.duration;
+        NSString *key = [@"sofa.offline.at." stringByAppendingString:_item.itemID ?: @""];
+        if (d > 0 && at > d - 30) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+        else [NSUserDefaults.standardUserDefaults setDouble:at forKey:key];
+        [_player pause];
+        if (current == self) current = nil;
+        return;
+    }
     [self report:@"closed" error:nil];
     [NSNotificationCenter.defaultCenter removeObserver:self];
     if (_player) {

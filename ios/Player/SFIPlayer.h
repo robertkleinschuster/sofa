@@ -6,6 +6,10 @@
 #import <UIKit/UIKit.h>
 #import "SFIModel.h"
 
+@class AVURLAsset;
+
 @interface SFIPlayer : NSObject
 + (void)play:(SFIItem *)item from:(UIViewController *)from;
+// a video kept on this device (SFIOffline): no stream, no reports; the position is remembered here
++ (void)playOffline:(AVURLAsset *)asset item:(SFIItem *)item from:(UIViewController *)from;
 @end

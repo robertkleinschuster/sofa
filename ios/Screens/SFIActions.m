@@ -1,6 +1,7 @@
 #import "SFIActions.h"
 #import "SFIAccount.h"
 #import "SFITv.h"
+#import "SFIOffline.h"
 
 @implementation SFIActions
 
@@ -25,6 +26,13 @@
         [a addObject:item.watched ? act(@"Als nicht gesehen markieren", @"eye.slash", @{@"watched": @NO})
                                   : act(@"Als gesehen markieren", @"eye", @{@"watched": @YES})];
         if (item.progress > 0) [a addObject:act(@"Aus „Weiterschauen“ entfernen", @"xmark.circle", @{@"forget": @YES})];
+        SFIOfflineVideo *mine = [SFIOffline.shared videoFor:item];
+        if (!mine || mine.state == SFIOfflineFailed)
+            [a addObject:[UIAction actionWithTitle:@"Aufs iPhone laden" image:[UIImage systemImageNamed:@"iphone.and.arrow.forward"] identifier:nil handler:^(UIAction *x) {
+                [SFIOffline.shared add:item];
+                UIViewController *f = weakFrom;
+                if (f) [self toast:item.dl.state && [item.dl.state isEqualToString:@"done"] ? @"Wird aufs iPhone geladen." : @"Wird zuerst auf den Fernseher geladen, dann aufs iPhone." from:f];
+            }]];
         NSString *dl = item.dl.state;
         if (!dl || [dl isEqualToString:@"none"] || [dl isEqualToString:@"failed"])
             [a addObject:act(@"Auf dem Fernseher herunterladen", @"arrow.down.circle", @{@"download": @YES})];

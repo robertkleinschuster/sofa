@@ -3,6 +3,7 @@
 #import "SFIRoot.h"
 #import "SFIPairScreen.h"
 #import "SFIStatus.h"
+#import "SFIOffline.h"
 
 @implementation SFISceneDelegate
 
@@ -17,7 +18,7 @@
 }
 
 // the status long poll only while the app is in front (docs/api.md)
-- (void)sceneDidBecomeActive:(UIScene *)scene { SFIStatus.shared.active = YES; }
+- (void)sceneDidBecomeActive:(UIScene *)scene { SFIStatus.shared.active = YES; [SFIOffline.shared resume]; }
 - (void)sceneWillResignActive:(UIScene *)scene { SFIStatus.shared.active = NO; }
 
 - (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)activity { [self openURL:activity.webpageURL]; }
