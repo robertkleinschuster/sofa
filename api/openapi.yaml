@@ -1104,7 +1104,7 @@ components:
           type: string
         segmented:
           type: string
-          description: What the segmenter does (diagnostics) - "copy+copy", "h264_videotoolbox+aac", "libsvtav1+copy" (a file re-encoded into AV1 for fewer bytes), ...
+          description: What Sofa's pipeline does, video+audio (diagnostics) - "copy+copy", "h264_videotoolbox+aac", "libsvtav1+copy" (a file, an HLS presentation or a live channel re-encoded into AV1 for fewer bytes, its AAC copied), ... For a live stream (`live`) it is the pipeline at the start - an encoder too slow for real time gives way to a lower frame rate or the channel's own video behind a discontinuity.
     Report:
       type: object
       required: [state]

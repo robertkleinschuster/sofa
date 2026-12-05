@@ -94,8 +94,11 @@ Sofa uses the list twice (docs/streaming.md "Formats"). Stored items: tracks the
 served as they are (copied into HLS segments), the rest is converted to H.264/AAC (the segmenter). A
 single file (a mediathek's MP4, online or stored) for a client listing `av01`: its video is re-encoded
 into AV1 (720p at most, the audio copied - `segmented: "libsvtav1+copy"`), and so is an HLS presentation
-on demand (ORF: one variant and its audio rendition, the audio as AAC - `"libsvtav1+aac"`); else served
-as it is. Apps with a session format of their own: **YouTube** opens the online session in the client's
+on demand (ORF: one variant and its audio rendition, its AAC copied - `"libsvtav1+copy"`) and a **live
+channel** (Sofa's own live HLS: a sliding window, `live: true`, `"libsvtav1+copy"`; docs/streaming.md
+"Lives"); else served as it is. A live channel's playlist may carry `EXT-X-DISCONTINUITY` with a new
+`EXT-X-MAP` (the encoder gave way to a lower frame rate or to the channel's own H.264) - Apple's player
+follows it; a client needs nothing for it. Apps with a session format of their own: **YouTube** opens the online session in the client's
 codecs (`SFApp resolveForWebClient:formats:done:` → the engine's `vcodecs`/`acodecs`): AV1 or H.264 +
 AAC, fragmented MP4 read by byte ranges; the biggest picture first (up to 1080p), the client's order
 among equal ones. It is the same engine page, identity and pacing as every other session (NOTES.md

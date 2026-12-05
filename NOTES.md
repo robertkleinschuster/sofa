@@ -177,6 +177,15 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   manual fallback until the user releases it.
 
 ## Decision log
+- 2026-12-05: **Live channels in AV1 for the iOS app** (user: always the most efficient codec over the
+  narrow line). A live channel for a client decoding AV1 becomes Sofa's own live HLS (`SFLiveTranscode`,
+  docs/streaming.md "Lives"): the 720-line variant encoded by SVT-AV1 at its 50 fps (720p50 2.0-2.9x real
+  time here, measured on a recording of Das Erste and a synthetic worst case), the AAC copied (ADTS made
+  into the MP4 config - also for on-demand HLS now), a sliding window of six 4-s segments, a job that runs
+  only while the client asks. An encoder that falls a whole segment behind real time gives way to 25 fps,
+  then to the channel's own H.264, behind a discontinuity; anything that can't be leaves the channel's
+  playlist as before. HE-AAC measured (saves ~61 kbit/s) but not adopted: not checkable on the device here,
+  a second lossy generation. One encoder at a time is a module of its own now (`SFEncoderSlot`).
 - 2026-11-23: **A player whose engine session is gone reopens instead of "ending"** (Build 32).
   2026-11-22 19:38: a video paused for a day resumed; the engine had closed its session after
   10 min idle, mpv met 404s and reconnects for 1.5 min, a seek failed, and the player took EOF for
