@@ -6,7 +6,7 @@
 #   tools/dev-portal-mock IPA [--port N] [--answer published|not_published|not_allowed|not_ready]
 #                             [--build N] [--notes TEXT]
 #
-#   GET /api/apps/<bundle>              the answer (published: bundle, version, build from the IPA's
+#   GET /api/apps/<bundle>[?installed=N] the answer (published: bundle, version, build from the IPA's
 #                                       Info.plist or --build, the installer link, the page)
 #   GET /apps/<bundle>/install          302 to the installer link (what the app opens: Safari in front)
 #   GET /apps/<bundle>/manifest.plist   the installer's manifest;  GET|HEAD /apps/<bundle>/app.ipa  the IPA
@@ -58,7 +58,7 @@ class H(http.server.BaseHTTPRequestHandler):
     # the iOS installer asks for the package size with HEAD first; without an answer it leaves the update pending
     def do_HEAD(self): self.do_GET()
     def do_GET(self):
-        if self.path == "/api/apps/" + bundle:
+        if self.path.split("?")[0] == "/api/apps/" + bundle:   # ?installed=<build>: the device's report
             code, obj = answers[answer]; self.send(code, json.dumps(obj).encode(), "application/json")
         elif self.path == "/apps/%s/manifest.plist" % bundle:
             m = {"items": [{"assets": [{"kind": "software-package", "url": app + "app.ipa"}],

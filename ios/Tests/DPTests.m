@@ -102,7 +102,7 @@ static void testCheck(void) {
     CHECK([[DPUpdateCheck alloc] initWithPortal:[NSURL URLWithString:@"http://portal.example.ts.net/"] bundle:@"example.app" installedBuild:@"57"].state == DPUpdateOff, "only https");
     CHECK([[DPUpdateCheck alloc] initWithPortal:[NSURL URLWithString:@"https://portal.example.ts.net/x"] bundle:@"example.app" installedBuild:@"57"].state == DPUpdateOff, "a base ends in /");
     DPUpdateCheck *c = [[DPUpdateCheck alloc] initWithPortal:portal bundle:@"example.app" installedBuild:@"57"];
-    CHECK(c.state == DPUpdateUnknown && [c.requestURL.absoluteString isEqualToString:@"https://portal.example.ts.net:8443/api/apps/example.app"], "the request: %s", c.requestURL.absoluteString.UTF8String);
+    CHECK(c.state == DPUpdateUnknown && [c.requestURL.absoluteString isEqualToString:@"https://portal.example.ts.net:8443/api/apps/example.app?installed=57"], "the request: %s", c.requestURL.absoluteString.UTF8String);
     NSMutableArray *asked = [NSMutableArray array];
     NSMutableArray *answers = [@[@[@200, json(releaseJSON(@"57"))], @[@200, json(releaseJSON(@"58"))], @[@503, json(@{@"code": @"not_ready"})],
                                  @[@404, json(@{@"code": @"not_published"})]] mutableCopy];

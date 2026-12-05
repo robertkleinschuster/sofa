@@ -76,9 +76,10 @@ provisioning profile runs out. iOS can't update an app silently: iOS's installer
 - **Which portal**: `tools/ios build` writes Info.plist `DevPortalURL` from
   `~/.config/dev-portal/portal.json` (`{"url": "https://<full MagicDNS name>:<port>/"}`, local to the Mac,
   never in the repo). Without it the app asks nothing and shows nothing about updates.
-- **The contract** (fixed by the portal): `GET <portal>api/apps/<bundle id>` → 200 `{bundle, name,
+- **The contract** (fixed by the portal): `GET <portal>api/apps/<bundle id>?installed=<CFBundleVersion>` → 200 `{bundle, name,
   version, build, notes | null, install, page}`, and `GET <page>/install` answers 302 to `install`; 404 `{code: not_published}`; 403 `{code: not_allowed,
-  message}`; 503 `{code: not_ready}`. An answer that decides nothing (503, the network, an answer no
+  message}`; 503 `{code: not_ready}`. `installed` reports the build this device runs: the portal's
+  catalog (and its Portal app) shows per device which build it has - no app can see the others. An answer that decides nothing (503, the network, an answer no
   portal gives) keeps what the app knew and is asked again after 1, 2, 4 … at most 300 s, only while the
   app is in front - an update is never urgent.
 - **When**: whenever the app comes to the front, and when Settings opens. The published `build` is

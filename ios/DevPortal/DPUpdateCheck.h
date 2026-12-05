@@ -1,6 +1,8 @@
 // DPUpdateCheck - asks the dev portal whether a newer build of this app is published.
 //
-// The portal's contract (fixed): GET <portal>api/apps/<bundle id>
+// The portal's contract (fixed): GET <portal>api/apps/<bundle id>?installed=<this app's build>
+// (`installed` tells the portal which build this device runs - its catalog shows it per device; the
+// answer is the same without it)
 //   200 DPRelease's JSON          - the published build (DPRelease.h)
 //   404 {"code": "not_published"} - nothing published for this app
 //   403 {"code": "not_allowed", "message"} - this device may not (the portal's words)
@@ -55,7 +57,7 @@ typedef void (^DPFetch)(NSURLRequest *request, DPFetchDone done);
 @property (nonatomic, readonly, nullable) NSURL *portal;
 @property (nonatomic, readonly, copy) NSString *bundle;
 @property (nonatomic, readonly, copy) NSString *installedBuild;
-@property (nonatomic, readonly, nullable) NSURL *requestURL;   // <portal>api/apps/<bundle id>
+@property (nonatomic, readonly, nullable) NSURL *requestURL;   // <portal>api/apps/<bundle id>?installed=<build>
 
 @property (nonatomic, readonly) DPUpdateState state;
 // the latest published build (Current, Available); nil otherwise

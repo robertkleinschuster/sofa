@@ -63,7 +63,9 @@ static NSString *Str(id v) { return [v isKindOfClass:[NSString class]] && [v len
     if (!_portal) return nil;
     NSString *bundle = [_bundle stringByAddingPercentEncodingWithAllowedCharacters:
         [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"]];
-    return [[NSURL URLWithString:[@"api/apps/" stringByAppendingString:bundle] relativeToURL:_portal] absoluteURL];
+    // the build is digits and periods (DPIsBuild, checked in init): nothing to escape
+    NSString *path = [NSString stringWithFormat:@"api/apps/%@?installed=%@", bundle, _installedBuild];
+    return [[NSURL URLWithString:path relativeToURL:_portal] absoluteURL];
 }
 
 + (NSTimeInterval)retryDelay:(NSUInteger)n {
