@@ -1,0 +1,11 @@
+// SFIPlayer - playing an item on this device (docs/ios.md "Playing"): POST /play with the device's
+// formats, AVPlayerViewController (system controls, Picture in Picture, AirPlay, Now Playing on the
+// lock screen), starting at the stored position; reports to POST /stream/<id> (playing, paused,
+// buffering, ended, closed, failed) as the TV learns the progress; a stream that is gone (404/410)
+// is played again and sought to where it was (docs/api.md "Client rule").
+#import <UIKit/UIKit.h>
+#import "SFIModel.h"
+
+@interface SFIPlayer : NSObject
++ (void)play:(SFIItem *)item from:(UIViewController *)from;
+@end

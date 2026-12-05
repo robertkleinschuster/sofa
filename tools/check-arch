@@ -73,7 +73,7 @@ for d, _, files in os.walk(SRC):
 
 # every other code tree: the same size rule (the engine, the PWA, tests and tools; vendored and
 # generated files excluded)
-OTHER = ['res/sofa-yt/lib', 'res/sofa-yt/web', 'pwa/src', 'pwa/test', 'pwa/static', 'tests', 'tools']
+OTHER = ['res/sofa-yt/lib', 'res/sofa-yt/web', 'pwa/src', 'pwa/test', 'pwa/static', 'ios', 'tests', 'tools']
 SKIP_DIRS = {'node_modules', 'fixtures', 'dist', 'build', '__pycache__'}
 CODE_EXT = ('.ts', '.mjs', '.js', '.css', '.py', '.sh', '.m', '.h', '.swift')
 for top in OTHER:

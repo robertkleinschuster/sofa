@@ -1,0 +1,136 @@
+#!/bin/bash
+# ios -- build, sign, install, launch and screenshot Sofa for iOS on this Mac (docs/ios.md).
+#
+#   tools/ios build              compile ios/ into build/ios/Sofa.app, sign it, pack build/ios/Sofa.ipa
+#   tools/ios run [args...]      build, install on the test iPhone, launch (args go to the app)
+#   tools/ios shot NAME [args]   launch with args, wait, screenshot to build/ios/shots/NAME.png
+#   tools/ios log [secs]         the app's syslog lines (subsystem sofa) for a while
+#
+# Needs: clang-22 + ld64.lld (MacPorts), the iOS SDK (SOFA_IOS_SDK), rcodesign, go-ios + usbmuxd,
+# and the signing material in ~/.config/sofa-ios (outside the repo: the repo is public):
+#   dev-key.pem (key + Apple Development certificate), sofa-dev.mobileprovision,
+#   tls-roots/bundle.pem (Mozilla's roots + Apple's, for Apple's signing server when mounting the
+#   developer disk image), the disk image under ~/Developer/DeveloperDiskImages-*/.
+set -eu
+unset DYLD_INSERT_LIBRARIES
+
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+IOS="$SRC/ios"
+OUT="$SRC/build/ios"
+CONF="${SOFA_IOS_CONF:-$HOME/.config/sofa-ios}"
+SDK="${SOFA_IOS_SDK:-$HOME/Developer/SDKs/iPhoneOS27.2.sdk}"
+DDI="${SOFA_IOS_DDI:-$(ls -d "$HOME"/Developer/DeveloperDiskImages-*/DeveloperDiskImages/iOS_DDI/Restore 2>/dev/null | tail -1)}"
+CLANG=/opt/local/bin/clang-mp-22
+LLD=/opt/local/bin/ld64.lld-mp-22
+GOIOS="${SOFA_GO_IOS:-/opt/local/bin/go-ios}"
+MIN_IOS=17.0
+APP=Sofa
+
+die() { echo "ios: $*" >&2; exit 1; }
+need() { [ -e "$1" ] || die "missing $1${2:+ - $2}"; }
+
+# --- the profile names the app: TEAM.bundle-id, and the entitlements it allows ---
+profile_plist() { openssl smime -inform der -verify -noverify -in "$CONF/sofa-dev.mobileprovision" 2>/dev/null; }
+plist_get() { python3 -I -c 'import plistlib,sys; d=plistlib.loads(sys.stdin.buffer.read()); print(eval("d"+sys.argv[1]))' "$1"; }
+
+build() {
+  need "$SDK" "the iOS SDK (docs/ios.md)"; need "$CONF/dev-key.pem"; need "$CONF/sofa-dev.mobileprovision"
+  local appid team bundle
+  appid=$(profile_plist | plist_get "['Entitlements']['application-identifier']")
+  team=$(profile_plist | plist_get "['TeamIdentifier'][0]")
+  bundle=${appid#"$team".}
+  local app="$OUT/$APP.app" obj="$OUT/obj"
+  rm -rf "$app"; mkdir -p "$app" "$obj"
+
+  # compile every .m of the app (Core, UI, Screens, ...), one object each, only when it changed
+  local cflags=(--no-default-config -target "arm64-apple-ios$MIN_IOS" -isysroot "$SDK" -fobjc-arc -O2 -g
+                -Wall -Wextra -Wno-unused-parameter -Werror=objc-method-access -Werror=incompatible-pointer-types
+                -DSOFA_IOS=1)
+  local incs=() objs=() d
+  for d in $(find "$IOS" -type d ! -path "*/Tests*" ! -path "*/Resources*"); do incs+=(-I "$d"); done
+  local m o
+  while IFS= read -r m; do
+    o="$obj/$(echo "${m#$IOS/}" | tr / _).o"
+    if [ ! -e "$o" ] || [ -n "$(find "$IOS" -name '*.h' -newer "$o" | head -1)" ] || [ "$m" -nt "$o" ]; then
+      "$CLANG" "${cflags[@]}" "${incs[@]}" -c "$m" -o "$o"
+    fi
+    objs+=("$o")
+  done < <(find "$IOS" -name '*.m' ! -path "*/Tests/*" | sort)
+  "$CLANG" --no-default-config -target "arm64-apple-ios$MIN_IOS" -isysroot "$SDK" -fuse-ld=lld --ld-path="$LLD" \
+    -fobjc-arc -dead_strip "${objs[@]}" -o "$app/$APP" \
+    $(sed -n 's/^framework //p' "$IOS/build.conf" | sed 's/^/-framework /')
+
+  # Info.plist: the template with the bundle id and the build number (commits on master)
+  local version build
+  version=$(sed -n 's/^version //p' "$IOS/build.conf")
+  build=$(git -C "$SRC" rev-list --count HEAD 2>/dev/null || echo 1)
+  sed -e "s/__BUNDLE_ID__/$bundle/" -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" -e "s/__MIN_IOS__/$MIN_IOS/" \
+    "$IOS/Info.plist" > "$OUT/Info.plist"
+  plutil -convert binary1 -o "$app/Info.plist" "$OUT/Info.plist"
+  icons "$app"
+  [ -d "$IOS/Resources" ] && find "$IOS/Resources" -type f ! -name '.*' -exec cp {} "$app/" \;
+
+  # entitlements: exactly what the profile grants this app
+  cp "$CONF/sofa-dev.mobileprovision" "$app/embedded.mobileprovision"
+  cat > "$OUT/entitlements.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>application-identifier</key><string>$appid</string>
+  <key>com.apple.developer.team-identifier</key><string>$team</string>
+  <key>get-task-allow</key><true/>
+  <key>keychain-access-groups</key><array><string>$appid</string></array>
+</dict></plist>
+EOF
+  rcodesign sign --pem-file "$CONF/dev-key.pem" -e "$OUT/entitlements.plist" "$app" >"$OUT/sign.log" 2>&1 \
+    || { cat "$OUT/sign.log"; die "signing failed"; }
+  (cd "$OUT" && rm -rf Payload "$APP.ipa" && mkdir Payload && cp -R "$APP.app" Payload/ && zip -qr "$APP.ipa" Payload && rm -rf Payload)
+  echo "ios: build/ios/$APP.ipa ($bundle $version ($build), $(du -h "$OUT/$APP.ipa" | cut -f1))"
+}
+
+# the icon: res/icon/sofa-icon.svg as the PNGs iOS asks for (CFBundleIcons, no asset catalog)
+icons() {
+  local cache="$OUT/icons" s
+  mkdir -p "$cache"
+  for s in 120 152 167 180 1024; do
+    [ "$cache/icon$s.png" -nt "$SRC/res/icon/sofa-icon.svg" ] ||
+      /opt/local/bin/rsvg-convert -w $s -h $s -b '#14161c' "$SRC/res/icon/sofa-icon.svg" -o "$cache/icon$s.png"
+  done
+  cp "$cache/icon120.png" "$1/AppIcon60x60@2x.png"; cp "$cache/icon180.png" "$1/AppIcon60x60@3x.png"
+  cp "$cache/icon152.png" "$1/AppIcon76x76@2x~ipad.png"; cp "$cache/icon167.png" "$1/AppIcon83.5x83.5@2x~ipad.png"
+}
+
+# --- the test iPhone: tunnel, developer disk image, install, launch, screenshot ---
+goios() { SSL_CERT_FILE="$CONF/tls-roots/bundle.pem" "$GOIOS" "$@" 2>&1 | grep -v '"agent is not running\|no udid specified'; }
+device_ready() {
+  need "$GOIOS" "port go-ios"
+  if ! "$GOIOS" tunnel ls 2>/dev/null | grep -q '"udid"'; then
+    nohup "$GOIOS" tunnel start --userspace >"$OUT/tunnel.log" 2>&1 &
+    local i; for i in $(seq 1 30); do "$GOIOS" tunnel ls 2>/dev/null | grep -q '"udid"' && break; sleep 1; done
+    "$GOIOS" tunnel ls 2>/dev/null | grep -q '"udid"' || die "no developer tunnel to the iPhone (see build/ios/tunnel.log)"
+  fi
+  if "$GOIOS" image list 2>&1 | grep -q '"msg":"none"'; then
+    [ -n "$DDI" ] || die "no developer disk image (docs/ios.md)"
+    goios image mount --path="$DDI" | grep -q 'success mounting image' || die "mounting the developer disk image failed"
+  fi
+}
+bundle_id() { profile_plist | plist_get "['Entitlements']['application-identifier']" | cut -d. -f2-; }
+install_app() { goios install --path="$OUT/$APP.ipa" | grep -qi 'installation successful\|"msg":"Installed\|done' || ideviceinstaller install "$OUT/$APP.ipa" >/dev/null; }
+launch() {
+  local a=() x; for x in "$@"; do a+=(--arg="$x"); done
+  goios launch "$(bundle_id)" --kill-existing ${a[@]+"${a[@]}"} | grep -q 'Process launched' || die "launch failed"
+}
+
+cmd="${1:-build}"; shift || true
+mkdir -p "$OUT"
+case "$cmd" in
+  build) build ;;
+  run) build; device_ready; install_app; launch "$@"; echo "ios: launched" ;;
+  shot)
+    name="${1:?shot NAME}"; shift
+    device_ready; launch "$@"; sleep "${SOFA_IOS_SETTLE:-4}"
+    mkdir -p "$OUT/shots"; goios screenshot --output="$OUT/shots/$name.png" >/dev/null
+    echo "ios: build/ios/shots/$name.png" ;;
+  log) device_ready; timeout "${1:-20}" "$GOIOS" syslog 2>/dev/null | grep --line-buffered -i "$APP\[" || true ;;
+  *) die "unknown command $cmd" ;;
+esac
