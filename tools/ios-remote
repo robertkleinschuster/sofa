@@ -17,6 +17,8 @@
 #   tools/ios-remote tree               the front app's elements (WebDriverAgent's description format)
 #   tools/ios-remote shot NAME          screenshot -> build/ios/shots/NAME.png
 #   tools/ios-remote size
+#   tools/ios-remote mute               the volume buttons all the way down (tests play without sound)
+#   tools/ios-remote orient portrait|landscape   turn the device (the front app follows if it allows)
 #
 # Needs (outside the repo): ~/.config/sofa-ios/wda-dev.mobileprovision (an App ID ending in .xctrunner,
 # this device, the certificate of dev-key.pem), the tunnel and disk image of tools/ios (go-ios).
@@ -131,6 +133,12 @@ case "$cmd" in
     esac ;;
   tree) call GET "/source?format=description" | json '["value"]' ;;
   size) call GET "/session/$(session)/window/size" | json '["value"]' ;;
+  mute) s=$(session); for _ in $(seq 1 17); do call POST "/session/$s/wda/pressButton" '{"name":"volumeDown"}' >/dev/null; done ;;
+  orient)
+    case "${1:-}" in
+      portrait) o=PORTRAIT ;; landscape) o=LANDSCAPE ;; *) die "orient portrait|landscape" ;;
+    esac
+    call POST "/session/$(session)/orientation" "{\"orientation\":\"$o\"}" >/dev/null ;;
   shot)
     mkdir -p "$SRC/build/ios/shots"
     call GET /screenshot | "$PY" -I -c 'import json,sys,base64; open(sys.argv[1],"wb").write(base64.b64decode(json.load(sys.stdin)["value"]))' "$SRC/build/ios/shots/${1:?shot NAME}.png"

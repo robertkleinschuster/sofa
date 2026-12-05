@@ -10,6 +10,12 @@
 # login). The real Sofa keeps running - the dev instance has its own port. Exit 0 = let in, every screen
 # shot, no crash.
 #
+# Then the player (tools/ios-remote drives the phone, its volume all the way down): a video of the start
+# page plays in the Wiedergabe tab (the dev instance hands out its stream), its controls, landscape full
+# screen, the bar above the tabs while browsing, Picture in Picture from the home screen, and continuity:
+# "Auf dem Fernseher fortsetzen" (the dev instance's TV player opens it at the phone's position - muted,
+# offscreen), the TV remote's seek, "Auf dem iPhone fortsetzen" (the TV stops, the phone plays on).
+#
 #   tools/test-ios            build, install, connect, shoot   -> build/ios/shots/test-*.png
 #   tools/test-ios --keep     the same; the dev instance stays (Ctrl-C ends it) for manual tries
 set -u
@@ -38,6 +44,9 @@ make -C "$SRC" >/dev/null || exit 1
 . "$SRC/tools/lib/test-web-fixtures.sh"
 /opt/local/bin/ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360 -frames:v 1 "$T/picture.png" || { echo "ffmpeg failed"; exit 1; }
 serve_media
+# the player's video: 5 minutes with a running clock in the picture (positions readable on screenshots)
+/opt/local/bin/ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=f=330:d=300 -t 300 -c:v libx264 -preset ultrafast \
+  -b:v 300k -g 50 -pix_fmt yuv420p -c:a aac -b:a 48k -movflags +faststart "$T/media/x/long.mp4" || { echo "ffmpeg failed"; exit 1; }
 
 # the dev instance on the tailnet
 FULL=$("$TS" status --json 2>/dev/null | /opt/local/bin/python3.14 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
@@ -45,7 +54,7 @@ FULL=$("$TS" status --json 2>/dev/null | /opt/local/bin/python3.14 -I -c 'import
 mkdir -p "$T/data"
 LOG="$T/data/sofa.log"
 env SOFA_DATA_DIR="$T/data" SOFA_ONLY_APPS=example SOFA_WEB_PORT="$PORT" SOFA_PROXY_LOOPBACK=1 SOFA_EXAMPLE_MORE=1 \
-    SOFA_EXAMPLE_MEDIA="http://127.0.0.1:$MP/media/x/file.mp4" SOFA_EXAMPLE_IMAGE="$T/picture.png" \
+    SOFA_EXAMPLE_MEDIA="http://127.0.0.1:$MP/media/x/long.mp4" SOFA_EXAMPLE_IMAGE="$T/picture.png" \
     "$SRC/build/SofaDev.app/Contents/MacOS/Sofa" --dev --instance ios >/dev/null 2>&1 & APP=$!
 dev_wait_ready "$APP" "$LOG"
 dev_wait_log "$APP" "$LOG" 'web: listening on port'
@@ -57,7 +66,44 @@ mark=$(log_mark "$LOG")
 SETTLE=8 shot test-connected -SofaConnect "$FULL:$PORT"
 log_since "$mark" "$LOG" | grep -q 'web: a new device: ' && ok "the app connected: $(log_since "$mark" "$LOG" | grep -o 'web: a new device: .*' | head -1)" \
   || bad "the dev instance saw no device (the phone in the tailnet, the owner's?)"
-for tab in start search tv downloads settings; do shot "test-$tab" -SofaTab "$tab"; done
+for tab in start search player tv downloads settings; do shot "test-$tab" -SofaTab "$tab"; done
+
+# --- the player and continuity (tools/ios-remote: touches, turning, the home screen) ---
+R="$SRC/tools/ios-remote"
+BUNDLE=$(/opt/local/bin/python3.14 -I -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleIdentifier"])' "$SRC/build/ios/Info.plist")
+rshot() { "$R" shot "$1" >/dev/null && ok "screenshot $1" || bad "screenshot $1"; }
+seen() {   # seen WHAT REGEX [SECONDS]: the dev instance logged it since the mark
+  local i; for i in $(seq 1 "${3:-20}"); do log_since "$mark" "$LOG" | grep -qE "$2" && { ok "$1"; return 0; }; sleep 1; done
+  bad "$1 (no /$2/ in the dev instance's log)"; return 1
+}
+if "$R" start >/dev/null; then
+  "$R" mute && ok "the phone's volume all the way down" || bad "muting the phone"
+  mark=$(log_mark "$LOG")
+  SETTLE=10 shot test-player -SofaPlay example:1
+  seen "the phone plays the dev instance's stream" 'web: stream [0-9a-f]+ .*GET'
+  "$R" tap 214 160 && sleep 1 && rshot test-player-controls
+  "$R" orient landscape && sleep 3 && rshot test-player-landscape
+  "$R" orient portrait && sleep 2
+  "$R" touch Start >/dev/null && sleep 2 && rshot test-player-bar
+  "$R" home >/dev/null && sleep 3 && rshot test-pip
+  "$R" open "$BUNDLE" >/dev/null && sleep 2
+  "$R" touch Wiedergabe >/dev/null && sleep 1
+  mark=$(log_mark "$LOG")
+  "$R" touch "Auf dem Fernseher fortsetzen" >/dev/null || bad "no button Auf dem Fernseher fortsetzen"
+  seen "continued on the TV at the phone's position" 'web: example:1 sent to the TV'
+  sleep 4; rshot test-tv-playing
+  "$R" touch "10 Sekunden vor" >/dev/null || bad "no button 10 Sekunden vor (the TV remote)"
+  seen "the TV remote seeks" 'web: TV seek to [0-9]+ s'
+  sleep 2; rshot test-tv-sought
+  mark=$(log_mark "$LOG")
+  "$R" touch "Auf dem iPhone fortsetzen" >/dev/null || bad "no button Auf dem iPhone fortsetzen"
+  seen "continued on the phone: the TV stops" 'web: TV stop'
+  seen "... and the phone plays it" 'web: stream [0-9a-f]+ .*GET'
+  sleep 5; rshot test-player-continued
+  "$R" orient portrait >/dev/null
+else
+  bad "tools/ios-remote did not start (tools/ios-remote setup?)"
+fi
 
 # crash reports of Sofa written during the run
 crashes=$(SSL_CERT_FILE="$HOME/.config/sofa-ios/tls-roots/bundle.pem" "${SOFA_GO_IOS:-/opt/local/bin/go-ios}" crash ls 2>/dev/null \
