@@ -433,9 +433,10 @@ has "14: ... 8 s from 0 (+10 s), the source's keyframes (one a second), no gap" 
 A0=$(echo "$F" | sed -n 's/.*audio=[0-9]* first=\([0-9.]*\).*/\1/p')
 /opt/local/bin/python3.14 -I -c "import sys; sys.exit(0 if abs($A0 - 10.0) < 0.05 else 1)" && ok "14: ... A/V start together ($A0)" || bad "14: AV1 copy: audio starts at $A0"
 MARK=$(log_mark "$LOG")
-check "14: ... a seek to 20 s" "$(segs $SID 5)" "200 200"
-has "14: ... opens with the source's keyframe at 20 s (+10 s)" "$(probe "$T/seg.mp4" | facts 4)" "video=200 first=30.000 keys=[30.0, 31.0, 32.0, 33.0]"
-log_since $MARK "$LOG" | grep -q "job from segment 5" && ok "14: ... a new job from there" || bad "14: the AV1 seek made no job at 5"
+# a seek beyond the job's read-ahead (segments 0-1 asked: it makes up to 1 + kAhead 4 = 5 by itself)
+check "14: ... a seek to 40 s" "$(segs $SID 10)" "200 200"
+has "14: ... opens with the source's keyframe at 40 s (+10 s)" "$(probe "$T/seg.mp4" | facts 4)" "video=200 first=50.000 keys=[50.0, 51.0, 52.0, 53.0]"
+log_since $MARK "$LOG" | grep -q "job from segment 10" && ok "14: ... a new job from there" || bad "14: the AV1 seek made no job at 10"
 closed "$SID"
 # a client without an AV1 decoder: the AV1 decoded (dav1d) and encoded into H.264
 P=$(play '["hvc1","avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")'); MODE=$(echo "$P" | json 'd.get("segmented","-")')
