@@ -2,8 +2,10 @@
 # ios -- build, sign, install, launch and screenshot Sofa for iOS on this Mac (docs/ios.md).
 #
 #   tools/ios build              compile ios/ into build/ios/Sofa.app, sign it, pack build/ios/Sofa.ipa
-#   tools/ios publish [DATA]     build and hand it to Sofa (its data folder, default the real Sofa's):
-#                                its install page (https://<mac>:7443/) offers it to the devices
+#   tools/ios publish [DATA] [--notes TEXT]
+#                                build and hand it to the dev portal (its CLI; skipped while there is
+#                                none) and to Sofa (its data folder, default the real Sofa's): its
+#                                install page (https://<mac>:7443/) offers it to the devices
 #   tools/ios install            install the built app on the test iPhone
 #   tools/ios install-ipa IPA    install another app (tools/ios-remote)
 #   tools/ios ready              the developer tunnel and disk image (tools/ios-remote)
@@ -13,7 +15,8 @@
 #   tools/ios test               Core's unit tests, built for this Mac, against api/examples
 #
 # Needs: clang-22 + ld64.lld (MacPorts), the iOS SDK (SOFA_IOS_SDK), rcodesign, go-ios + usbmuxd,
-# and the signing material in ~/.config/sofa-ios (outside the repo: the repo is public):
+# and the signing material in ~/.config/sofa-ios (outside the repo: the repo is public); optional, the
+# dev portal: ~/.config/dev-portal/portal.json (its URL, built into the app) and its CLI (publish).
 #   dev-key.pem (key + Apple Development certificate), sofa-dev.mobileprovision,
 #   tls-roots/bundle.pem (Mozilla's roots + Apple's, for Apple's signing server when mounting the
 #   developer disk image), the disk image under ~/Developer/DeveloperDiskImages-*/.
@@ -24,6 +27,7 @@ SRC="$(cd "$(dirname "$0")/.." && pwd)"
 IOS="$SRC/ios"
 OUT="$SRC/build/ios"
 CONF="${SOFA_IOS_CONF:-$HOME/.config/sofa-ios}"
+PORTAL_CONF="${DEV_PORTAL_CONF:-$HOME/.config/dev-portal/portal.json}"
 SDK="${SOFA_IOS_SDK:-$HOME/Developer/SDKs/iPhoneOS27.2.sdk}"
 DDI="${SOFA_IOS_DDI:-$(ls -d "$HOME"/Developer/DeveloperDiskImages-*/DeveloperDiskImages/iOS_DDI/Restore 2>/dev/null | tail -1)}"
 CLANG=/opt/local/bin/clang-mp-22
@@ -72,6 +76,11 @@ build() {
   build=$(git -C "$SRC" rev-list --count HEAD 2>/dev/null || echo 1)
   sed -e "s/__BUNDLE_ID__/$bundle/" -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" -e "s/__MIN_IOS__/$MIN_IOS/" \
     "$IOS/Info.plist" > "$OUT/Info.plist"
+  # the dev portal the app asks for its updates (docs/ios.md "Updates"); none configured: no update checks
+  local portal
+  portal=$(portal_url) || exit 1
+  if [ -n "$portal" ]; then plutil -insert DevPortalURL -string "$portal" "$OUT/Info.plist"
+  else echo "ios: no dev portal configured ($PORTAL_CONF) - the app will not look for updates"; fi
   plutil -convert binary1 -o "$app/Info.plist" "$OUT/Info.plist"
   icons "$app"
   [ -d "$IOS/Resources" ] && find "$IOS/Resources" -type f ! -name '.*' -exec cp {} "$app/" \;
@@ -92,6 +101,20 @@ EOF
     || { cat "$OUT/sign.log"; die "signing failed"; }
   (cd "$OUT" && rm -rf Payload "$APP.ipa" && mkdir Payload && cp -R "$APP.app" Payload/ && zip -qr "$APP.ipa" Payload && rm -rf Payload)
   echo "ios: build/ios/$APP.ipa ($bundle $version ($build), $(du -h "$OUT/$APP.ipa" | cut -f1))"
+}
+
+# the dev portal's base URL from $PORTAL_CONF ({"url": "https://<full MagicDNS name>:<port>/"}, local to
+# this Mac, never in the repo); nothing when the file is absent, a failure when it is unusable
+portal_url() {
+  [ -f "$PORTAL_CONF" ] || return 0
+  python3 -I -c '
+import json, sys
+from urllib.parse import urlsplit
+u = json.load(open(sys.argv[1])).get("url")
+p = urlsplit(u) if isinstance(u, str) else None
+if not p or p.scheme != "https" or not p.hostname or not u.endswith("/") or p.query or p.fragment:
+    sys.exit("ios: %s: \"url\" must be https://<host>[:port]/ (ending in /)" % sys.argv[1])
+print(u)' "$PORTAL_CONF"
 }
 
 # the icon: res/icon/sofa-icon.svg as the PNGs iOS asks for (CFBundleIcons, no asset catalog)
@@ -127,6 +150,20 @@ launch() {
   goios launch "$(bundle_id)" --kill-existing ${a[@]+"${a[@]}"} | grep -q 'Process launched' || die "launch failed"
 }
 
+# the build to the dev portal, the distribution point of the user's iOS apps (docs/ios.md
+# "Distribution"): its CLI (DEV_PORTAL_CLI, else `dev-portal` on PATH) as `publish <ipa> [--notes TEXT]`.
+# Without the CLI the step is skipped and says so.
+publish_portal() {
+  local notes="$1" cli="${DEV_PORTAL_CLI:-$(command -v dev-portal 2>/dev/null || true)}"
+  if [ -z "$cli" ] || [ ! -x "$cli" ]; then
+    echo "ios: dev portal CLI not found (DEV_PORTAL_CLI or dev-portal on PATH) - not published to the portal"
+    return 0
+  fi
+  if [ -n "$notes" ]; then "$cli" publish "$OUT/$APP.ipa" --notes "$notes" || die "publishing to the dev portal failed"
+  else "$cli" publish "$OUT/$APP.ipa" || die "publishing to the dev portal failed"; fi
+  echo "ios: published to the dev portal"
+}
+
 # the build into Sofa's data folder (SFWebIOSApp): the package first, then app.json - the page names a
 # build only once its package is there
 publish() {
@@ -144,12 +181,19 @@ unit_tests() {
   local bin="$OUT/core-tests" dir="$OUT/core-obj" m objs=()
   mkdir -p "$dir"
   # compiled with ARC, linked without: the 10.9 runtime has ARC's entry points (no libarclite needed)
-  for m in "$IOS"/Core/*.m "$IOS"/Tests/*.m; do
-    "$CLANG" -fobjc-arc -O1 -g -Wall -Wextra -Wno-unused-parameter -I "$IOS/Core" -c "$m" -o "$dir/$(basename "$m" .m).o"
+  for m in "$IOS"/Core/*.m "$IOS"/DevPortal/*.m "$IOS"/Tests/*.m; do
+    "$CLANG" -fobjc-arc -O1 -g -Wall -Wextra -Wno-unused-parameter -I "$IOS/Core" -I "$IOS/DevPortal" -c "$m" -o "$dir/$(basename "$m" .m).o"
     objs+=("$dir/$(basename "$m" .m).o")
   done
   "$CLANG" "${objs[@]}" -framework Foundation -framework Security -o "$bin"
-  SOFA_API_EXAMPLES="$SRC/api/examples" "$bin"
+  # DevPortal's profile reader against the real profile, when it is on this Mac (never in the repo)
+  local profile="$CONF/sofa-dev.mobileprovision" expiry=
+  [ -f "$profile" ] && expiry=$(profile_plist | python3 -I -c 'import calendar,plistlib,sys; print(calendar.timegm(plistlib.loads(sys.stdin.buffer.read())["ExpirationDate"].timetuple()))')
+  if [ -n "$expiry" ]; then
+    SOFA_API_EXAMPLES="$SRC/api/examples" SOFA_PROFILE="$profile" SOFA_PROFILE_EXPIRY="$expiry" "$bin"
+  else
+    SOFA_API_EXAMPLES="$SRC/api/examples" "$bin"
+  fi
 }
 
 cmd="${1:-build}"; shift || true
@@ -158,7 +202,15 @@ case "$cmd" in
   build) build ;;
   run) build; device_ready; install_app; launch "$@"; echo "ios: launched" ;;
   install) device_ready; install_app; echo "ios: installed" ;;
-  publish) build; publish "${1:-$HOME/Library/Application Support/Sofa}" ;;
+  publish)
+    data="$HOME/Library/Application Support/Sofa" notes=
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --notes) [ $# -ge 2 ] || die "--notes needs a text"; notes="$2"; shift 2 ;;
+        *) data="$1"; shift ;;
+      esac
+    done
+    build; publish "$data"; publish_portal "$notes" ;;
   install-ipa) device_ready; goios install --path="${1:?install-ipa IPA}" | grep -q 'installation successful' ;;
   ready) device_ready ;;
   shot)

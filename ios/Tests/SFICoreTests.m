@@ -1,5 +1,6 @@
 // SFICoreTests - the Core layer on the Mac (tools/ios test): the model against the API's recorded
-// answers (api/examples, recorded by tools/test-api from a real Sofa), the install page's link, the errors.
+// answers (api/examples, recorded by tools/test-api from a real Sofa), the install page's link, the errors;
+// DevPortal/ (the app's updates) in DPTests.m.
 #import <Foundation/Foundation.h>
 #import "SFIModel.h"
 #import "SFIConnection.h"
@@ -12,6 +13,7 @@
 #import "SFIThemeTokens.h"
 
 static int failures = 0, checks = 0;
+void DPTestsRun(int *checks, int *failures);   // DPTests.m: DevPortal/
 #define CHECK(cond, ...) do { checks++; if (!(cond)) { failures++; printf("  FAIL  %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 static id example(NSString *name) {
@@ -263,6 +265,7 @@ int main(void) {
         testChoices();
         testTimeline();
         testThemes();
+        DPTestsRun(&checks, &failures);
         printf("%d checks, %d failed\n", checks, failures);
     }
     return failures ? 1 : 0;

@@ -52,6 +52,49 @@ Sofa's root page is the install page (`src/Library/SFWebIOSApp`).
   There is no pf rule and no root code of Sofa's own.
 - First install on a phone: Einstellungen → Datenschutz & Sicherheit → Entwicklermodus (it appears once
   a development-signed app is on the device).
+- **The dev portal** (a separate service on the Mac, not part of Sofa) becomes the one distribution point
+  for all of the user's iOS apps. `tools/ios publish [DATA] [--notes TEXT]` hands the build to it through
+  its CLI (`DEV_PORTAL_CLI`, else `dev-portal` on the PATH: `publish <ipa> [--notes TEXT]`) and, until the
+  portal is verified live, still to Sofa's data folder as above. Without the CLI the portal step is
+  skipped and says so.
+
+## Updates
+
+The app asks the dev portal whether a newer build is published and offers it; it also warns before its
+provisioning profile runs out. iOS can't update an app silently: the portal's `itms-services://` link
+asks the viewer, closes the app and installs over it (same bundle id: the data stays).
+
+- **Which portal**: `tools/ios build` writes Info.plist `DevPortalURL` from
+  `~/.config/dev-portal/portal.json` (`{"url": "https://<full MagicDNS name>:<port>/"}`, local to the Mac,
+  never in the repo). Without it the app asks nothing and shows nothing about updates.
+- **The contract** (fixed by the portal): `GET <portal>api/apps/<bundle id>` → 200 `{bundle, name,
+  version, build, notes | null, install, page}`; 404 `{code: not_published}`; 403 `{code: not_allowed,
+  message}`; 503 `{code: not_ready}`. An answer that decides nothing (503, the network, an answer no
+  portal gives) keeps what the app knew and is asked again after 1, 2, 4 … at most 300 s, only while the
+  app is in front - an update is never urgent.
+- **When**: whenever the app comes to the front, and when Settings opens. The published `build` is
+  compared with the app's `CFBundleVersion` (period-separated integers, part by part).
+- **The notice** (`UI/SFIUpdateBanner`): a card above the tab bar - „Neue Version verfügbar", the version,
+  „Aktualisieren" and a close button. **Never while something is in the player** (anything in the bar
+  above the tabs, also paused: installing closes the app); it appears once the player is closed and goes
+  when something starts. Closed, it stays away for that build until the next launch (a newer build is news).
+- **Settings → App**: the installed version, „Gültig bis" (the profile), a newer build with
+  „Aktualisieren" (asking first while something plays) and what the portal said (current, nothing
+  published, the portal's refusal, not reachable) and the release notes.
+- **The profile's expiry**: a development profile lasts a year at most; after its `ExpirationDate` iOS no
+  longer launches the app. The app reads its own `embedded.mobileprovision` (`DevPortal/DPProvision`): a
+  CMS (PKCS #7) SignedData message whose encapsulated content is the profile's XML property list, stored
+  as it is - its bytes run from `<?xml` to the first `</plist>` after it; nothing else is guessed (iOS
+  checked the signature at install, and has no public CMS API). From 30 days before, Settings shows it
+  in red with „Die App läuft in N Tagen ab. Auf dem Mac muss eine neue Version veröffentlicht werden.",
+  and the same notice appears (closed: again after the next launch or a day later) - unless an update is
+  published, whose notice comes first: installing it is the way out. `tools/ios test` checks the reader
+  against the real profile when it is on the Mac.
+- **Code**: `DevPortal/` is the portal's client, Foundation only and free of Sofa (other apps share it):
+  `DPRelease` (the answer, build comparison), `DPUpdateCheck` (asking, retries), `DPProvision`,
+  `DPNotice` (when a notice shows). Unit-tested on the Mac (`ios/Tests/DPTests.m`, a transport of its
+  own - no portal needed). Sofa's side: `App/SFIUpdates` (Info.plist, the playback, the banner),
+  `Screens/SFIAppSection`.
 
 ## Structure (`ios/`)
 
@@ -68,7 +111,8 @@ Layers as on the Mac (docs/architecture.md), one responsibility per file, at mos
   (the picture, Picture in Picture), `SFIPlayerControls`, `SFIPlayerScreen` (the tab), `SFIPlayerBar`
   (above the tabs), `SFINowPlaying` (lock screen); `UI/SFIScrubber` is shared with the TV remote.
 - `TV/` - the TV as a remote target (`SFITvNowCard`: the remote with its scrubber) and `SFIContinuity`.
-- `App/` - `main`, the app and scene delegates, the root navigation: the tabs Start, Suche, Wiedergabe,
+- `DevPortal/` - the dev portal's update client (Foundation only, no Sofa code: "Updates").
+- `App/` - `main`, the app and scene delegates, `SFIUpdates` (the app's own updates), the root navigation: the tabs Start, Suche, Wiedergabe,
   Fernseher, Downloads (five: an iPhone's tab bar shows no more without "Mehr"); Einstellungen behind
   the gear on Start.
 
@@ -221,8 +265,8 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
 
 ## Testing
 
-- `tools/ios test`: `Core/` is compiled for the Mac too and checked against the API's recorded answers
-  (`api/examples`, written by `tools/test-api`).
+- `tools/ios test`: `Core/` and `DevPortal/` are compiled for the Mac too and checked against the API's
+  recorded answers (`api/examples`, written by `tools/test-api`) and the portal's contract.
 - `tools/test-ios`: the app on the test iPhone. The phone is plugged into the iMac, has no passcode,
   Auto-Lock is off and it is in the tailnet. A dev instance of Sofa serves the Example app's local media
   on the tailnet. It has its own port (7444), the machine's tailnet certificate and throwaway data; the

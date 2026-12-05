@@ -7,6 +7,7 @@
 #import "SFIModel.h"
 #import "SFIPlayback.h"
 #import "SFIActions.h"
+#import "SFIUpdates.h"
 
 @implementation SFISceneDelegate {
     NSString *_shownHost;   // the Sofa the root shows (another one gets a fresh root)
@@ -17,6 +18,7 @@
     self.window.tintColor = UIColor.whiteColor;
     [self showRoot];
     [self.window makeKeyAndVisible];
+    [SFIUpdates.shared attachToWindow:self.window];   // the app's own updates (docs/ios.md "Updates")
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showRoot) name:SFIConnectionChanged object:nil];
     for (UIOpenURLContext *c in options.URLContexts) [self openURL:c.URL];
     [self testArguments];
@@ -46,10 +48,12 @@
     SFIConnection.shared.active = YES;
     [SFIOffline.shared resume];
     [SFIConnection.shared check:nil];
+    SFIUpdates.shared.active = YES;
 }
 - (void)sceneWillResignActive:(UIScene *)scene {
     SFIStatus.shared.active = NO;
     SFIConnection.shared.active = NO;
+    SFIUpdates.shared.active = NO;
 }
 
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {

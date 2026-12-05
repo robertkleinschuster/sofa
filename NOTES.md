@@ -177,6 +177,14 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   manual fallback until the user releases it.
 
 ## Decision log
+- 2026-12-05: **The iOS app updates itself through the dev portal** (user; docs/ios.md "Updates"). A
+  separate dev portal on the Mac (its own repo, not Sofa) becomes the one distribution point of the user's
+  iOS apps, so Sofa's API carries no app version: the app asks the portal (`GET <portal>api/apps/<bundle
+  id>`, base URL built in from a local config) when it comes to the front, offers a newer build with a
+  card above the tabs - never while anything is in the player, closed = not again for that build this
+  launch - and in Settings, and warns 30 days before its profile runs out (read from its own
+  embedded.mobileprovision). The client (`ios/DevPortal/`) is Foundation only and free of Sofa, for the
+  user's other apps. `tools/ios publish` hands the build to the portal's CLI (skipped while there is none).
 - 2026-12-05: **Live channels in AV1 for the iOS app** (user: always the most efficient codec over the
   narrow line). A live channel for a client decoding AV1 becomes Sofa's own live HLS (`SFLiveTranscode`,
   docs/streaming.md "Lives"): the 720-line variant encoded by SVT-AV1 at its 50 fps (720p50 2.0-2.9x real
