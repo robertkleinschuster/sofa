@@ -827,11 +827,9 @@ components:
           type: boolean
         wordmark:
           type: string
-        logo:
+        logoImg:
           type: string
-          description: The name of a logo of res/logos.
-        logoVariant:
-          type: integer
+          description: The app's logo as a picture (`/img/...`, transparent PNG) - the header shows it instead of the wordmark.
         headerMark:
           type: string
           enum: [none, playPill, bar, dot]
@@ -939,10 +937,9 @@ components:
         date:
           type: number
           description: Epoch seconds.
-        logo:
+        logoImg:
           type: string
-        logoVariant:
-          type: integer
+          description: The app's logo as a picture (`/img/...`, transparent PNG), drawn fitted and centred on `tint` (app tiles).
         tint:
           type: string
           pattern: '^#[0-9a-f]{6}$'

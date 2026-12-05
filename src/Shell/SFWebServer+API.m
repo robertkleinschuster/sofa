@@ -11,6 +11,8 @@
 #import "SFLibrary.h"
 #import "SFUpdater.h"
 #import "SFWebAccess.h"
+#import "SFLogo.h"
+#import "SFWebImages.h"
 #import "SFWebItems.h"
 #import "SFWebStreams.h"
 #import "SFWebTV.h"
@@ -49,7 +51,8 @@ static NSDictionary *ThemeJSON(SFTheme *t) {
     d[@"light"] = @(t.light);
     d[@"uppercaseHeaders"] = @(t.uppercaseHeaders);
     if (t.wordmark) d[@"wordmark"] = t.wordmark;
-    if (t.logo) { d[@"logo"] = t.logo; d[@"logoVariant"] = @(t.logoVariant); }
+    NSString *logo = [SFWebImages pathFor:SFLogoFile(t.logo, t.logoVariant)];
+    if (logo) d[@"logoImg"] = logo;
     d[@"headerMark"] = @[@"none", @"playPill", @"bar", @"dot"][MIN((NSUInteger)t.headerMark, 3u)];
     return d;
 }

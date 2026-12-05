@@ -6,8 +6,6 @@
           "arg": "example",
           "id": "app:example",
           "kind": "action",
-          "logo": "example",
-          "logoVariant": 0,
           "open": "app",
           "plot": "Vorlage für neue Apps",
           "style": "app",

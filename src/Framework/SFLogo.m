@@ -78,6 +78,27 @@ CGImageRef SFLogoImage(NSString *name, SFLogoVariant variant) {
     return img ? keep(key, img) : NULL;
 }
 
+NSString *SFLogoFile(NSString *name, SFLogoVariant variant) {
+    if (!name.length) return nil;
+    NSDate *changed = [[NSFileManager new] attributesOfItemAtPath:logoPath(name) error:nil].fileModificationDate;
+    if (!changed) return nil;
+    NSString *dir = [SFCacheDir() stringByAppendingPathComponent:@"logos"];
+    NSString *path = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-%ld-%.0f.png", name, (long)variant, changed.timeIntervalSince1970]];
+    if ([[NSFileManager new] fileExistsAtPath:path]) return path;
+    CGImageRef img = SFLogoImage(name, variant);
+    if (!img) return nil;
+    [[NSFileManager new] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    // written next to it, then moved: a reader never sees half a file
+    NSString *tmp = [path stringByAppendingFormat:@".%d.tmp", getpid()];
+    CGImageDestinationRef d = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:tmp], CFSTR("public.png"), 1, NULL);
+    if (!d) return nil;
+    CGImageDestinationAddImage(d, img, NULL);
+    BOOL ok = CGImageDestinationFinalize(d);
+    CFRelease(d);
+    if (!ok || rename(tmp.fileSystemRepresentation, path.fileSystemRepresentation) != 0) { unlink(tmp.fileSystemRepresentation); return nil; }
+    return path;
+}
+
 static NSString *markPath(NSString *name) {
     return [[logosDir() stringByAppendingPathComponent:@"marks"] stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"png"]];
 }

@@ -1,5 +1,6 @@
 #import "SFWebItems.h"
 #import "SFWebImages.h"
+#import "SFLogo.h"
 #import "SFStore.h"
 #import "SFWatchLater.h"
 #import "SFFollows.h"
@@ -138,7 +139,8 @@ static NSString *ActionKind(SFItem *i, NSString **arg) {
     if (i.drm) d[@"drm"] = @YES;
     if (i.duration > 0) d[@"duration"] = @(i.duration);
     if (i.date) d[@"date"] = @(i.date.timeIntervalSince1970);
-    if (i.logo) { d[@"logo"] = i.logo; d[@"logoVariant"] = @(i.logoVariant); }
+    NSString *logo = [SFWebImages pathFor:SFLogoFile(i.logo, i.logoVariant)];   // the app's logo, as the TV draws it
+    if (logo) d[@"logoImg"] = logo;
     if (i.tint) d[@"tint"] = HexOf(i.tint);
     if (i.imageFit) d[@"fit"] = @YES;
     if (i.heroTitle) d[@"heroTitle"] = i.heroTitle;

@@ -12,3 +12,7 @@ CGImageRef SFLogoImage(NSString *name, SFLogoVariant variant);   // cached, do n
 // round avatar; NULL when there is none. Cached, do not release; any thread.
 CGImageRef SFLogoMark(NSString *name);
 void SFLogoPrepare(void);   // renders all of them in the background (at launch)
+// The logo in its variant as a PNG file (the web API hands it out as a picture, SFWebImages): written once
+// into the cache folder, named by the source's modification time (an updated logo is a new file); nil
+// when there is none. Any thread.
+NSString *SFLogoFile(NSString *name, SFLogoVariant variant);
