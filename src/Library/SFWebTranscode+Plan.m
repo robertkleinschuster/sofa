@@ -5,6 +5,8 @@
 // pixel rate of 1080p30 - a faster source keeps its size and loses every second frame (720p60 stays 60).
 // AV1 (SVT-AV1, measured 2026-11-27 on 20 s of a 50 fps broadcast): 720p50 2.65x real time, 1080p50
 // only 1.48x with every core busy - so at most 720 lines; its rate is a ceiling (constant quality below).
+// The codec: the viewer's line is narrow, so the most efficient one the client decodes and this Mac
+// encodes - a source already as efficient (or more) is copied (docs/streaming.md "Which codec").
 #import "SFWebTranscode.h"
 #import "SFSegmentTrack.h"
 #import "SFCore.h"
@@ -15,21 +17,43 @@ static const int kMaxHeight = 1080;
 static const int kMaxHeightAV1 = 720;
 static const NSTimeInterval kProbeTimeout = 20;
 
+// How few bytes a codec needs for the same picture: AV1 < HEVC ~ VP9 < H.264 (0: unknown)
+static int Efficiency(NSString *tag) {
+    static NSDictionary *rank;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ rank = @{@"av01": @3, @"hvc1": @2, @"vp09": @2, @"avc1": @1}; });
+    return [rank[tag ?: @""] intValue];
+}
+
+// What Sofa encodes video into, the most efficient first (HEVC: no encoder here, docs/streaming.md)
+static NSArray *Encodable(void) { return @[@"av01", @"avc1"]; }
+
 @implementation SFWebTranscode (Plan)
 
++ (BOOL)encodesBetterThanH264For:(NSSet *)formats {
+    for (NSString *c in Encodable())
+        if (Efficiency(c) > Efficiency(@"avc1") && [formats containsObject:c] && [SFSegmentVideo encodersFor:c].count) return YES;
+    return NO;
+}
+
 + (SFSegmentPlan *)planVideo:(NSString *)video audio:(NSString *)audio formats:(NSSet *)formats
-                   keyframes:(NSArray *)keyframes reencode:(NSString *)reencode asIs:(BOOL *)asIs error:(NSString **)why {
+                   keyframes:(NSArray *)keyframes asIs:(BOOL *)asIs error:(NSString **)why {
     *asIs = NO;
     SFAVProbe *p = [SFAVProbe probeVideo:video audio:audio timeout:kProbeTimeout error:why];
     if (!p) return nil;
     if (!(p.duration > 0)) { if (why) *why = @"no duration"; return nil; }
     SFSegmentPlan *plan = [SFSegmentPlan new];
-    BOOL copyVideo = p.videoTag && [formats containsObject:p.videoTag];
-    // re-encoded where the client plays the source as it is: into `reencode` (fewer bytes), when the
-    // source isn't that already and Sofa has an encoder for it - else copied as before
-    BOOL into = copyVideo && reencode && ![p.videoTag isEqualToString:reencode] && [formats containsObject:reencode]
-             && [self capPlan:plan probe:p codec:reencode];
-    if (into) copyVideo = NO;
+    NSArray *keys = keyframes.count > 1 ? keyframes : p.keyframes;
+    BOOL decodes = p.videoTag && [formats containsObject:p.videoTag];
+    // encoded into the most efficient codec the client decodes and Sofa encodes, where that is more
+    // efficient than the source (or the source can't be copied: not decoded, no keyframes to cut at)
+    BOOL copyable = decodes && keys.count > 1;
+    BOOL encode = NO;
+    for (NSString *c in Encodable()) {
+        if (![formats containsObject:c] || (copyable && Efficiency(c) <= Efficiency(p.videoTag))) continue;
+        if ((encode = [self capPlan:plan probe:p codec:c])) break;
+    }
+    BOOL copyVideo = decodes && !encode;
     BOOL copyAudio = p.audioTag && p.audioCopyable && [formats containsObject:p.audioTag];
     BOOL noAudio = p.audioCodec == AV_CODEC_ID_NONE;
     if (p.mp4File && copyVideo && (noAudio || copyAudio)) { *asIs = YES; return nil; }
@@ -37,19 +61,16 @@ static const NSTimeInterval kProbeTimeout = 20;
     // copyable into MP4, but the player plays it)
     if (p.hls && copyVideo && (noAudio || [formats containsObject:p.audioTag ?: @""])) { *asIs = YES; return nil; }
     plan.videoURL = video; plan.audioURL = audio; plan.duration = p.duration; plan.originUs = p.originUs;
-    NSArray *keys = keyframes.count > 1 ? keyframes : p.keyframes;
-    if (into) {
+    if (encode) {
         plan.videoMode = SFSegmentModeEncode;
-    } else if (copyVideo && keys.count > 1) {
+    } else if (copyable) {
         plan.videoMode = SFSegmentModeCopy;
         NSMutableArray *starts = [NSMutableArray arrayWithObject:@0];
         for (NSNumber *k in keys)
             if (k.doubleValue - [starts.lastObject doubleValue] >= kSegment - 0.01 && k.doubleValue < p.duration - 0.5) [starts addObject:k];
         plan.starts = starts;
-    } else if ([formats containsObject:@"avc1"] && [self capPlan:plan probe:p codec:@"avc1"]) {
-        plan.videoMode = SFSegmentModeEncode;
     } else {
-        if (why) *why = [NSString stringWithFormat:@"%@ - the client decodes neither it nor H.264 (or no H.264 encoder here)", p.summary];
+        if (why) *why = [NSString stringWithFormat:@"%@ - the client decodes neither it nor a codec Sofa encodes (or no encoder here)", p.summary];
         return nil;
     }
     if (noAudio) plan.audioMode = SFSegmentModeNone;

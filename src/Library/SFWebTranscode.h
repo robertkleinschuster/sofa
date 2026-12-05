@@ -34,10 +34,13 @@ extern NSString *const SFWebTranscodeBusyMessage;   // the viewer's message when
 // (SFAVHLSCodec names: avc1, hvc1, av01, mp4a) plays. Blocking (a background queue):
 // reads the source's headers. nil when it needs no segmenter (*asIs: one MP4 file or an HLS media
 // playlist of codecs the client plays) or can't help (*why, for the log). `keyframes` (s): where the video's segments may start, when
-// the caller knows them (a fragmented MP4's sidx); else the container's index. `reencode` (nil: none):
-// a codec to encode the video into even where the client plays the source's (av01: fewer bytes for the
-// viewer) - when the client decodes it, the source isn't in it and Sofa has an encoder for it.
+// the caller knows them (a fragmented MP4's sidx); else the container's index. The video goes into the
+// most efficient codec the client decodes and Sofa encodes, unless the source is as efficient already
+// (then copied): the viewer's line is narrow.
 + (SFSegmentPlan *)planVideo:(NSString *)video audio:(NSString *)audio formats:(NSSet *)formats
-                   keyframes:(NSArray *)keyframes reencode:(NSString *)reencode asIs:(BOOL *)asIs error:(NSString **)why;
+                   keyframes:(NSArray *)keyframes asIs:(BOOL *)asIs error:(NSString **)why;
+// Sofa can send this client something more efficient than H.264 (it decodes AV1, an AV1 encoder works):
+// worth sending even an H.264 source the client plays as it is through the segmenter
++ (BOOL)encodesBetterThanH264For:(NSSet *)formats;
 + (int)maxHeightFor:(NSString *)codec;   // the most lines a video is encoded into (avc1 1080, av01 720)
 @end

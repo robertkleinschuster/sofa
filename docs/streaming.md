@@ -27,8 +27,17 @@ sessions, a download's file - never from the client to a source. The client gets
 Every play names the codecs the client decodes, best first (`formats`, docs/api.md "Playing: formats"):
 Apple's HLS sample entries `av01 hvc1 avc1 mp4a`. The iOS app sends the ones its chip decodes in
 hardware (`ios/Player/SFIFormats.m`): AV1 on A17 Pro / M3 and later, HEVC, then H.264 and AAC, which
-every device has. Another codec is refused (400 `bad_request`); without a list, H.264 + AAC. Sofa
-decides per source:
+every device has. Another codec is refused (400 `bad_request`); without a list, H.264 + AAC.
+
+### Which codec
+
+The viewer's line is narrow, so the video goes over it in **the most efficient codec the client decodes
+and this Mac encodes**: AV1 before H.264 (`SFWebTranscode+Plan`: AV1 < HEVC ~ VP9 < H.264 in bytes for
+the same picture; HEVC isn't encoded here, see "Encoders"). A source already as efficient as that, and
+playable by the client, is copied; a less efficient one is encoded. So an AV1 iPhone gets AV1 from every
+source on demand - YouTube's own AV1, a mediathek's H.264 file or ORF's HLS re-encoded, a stored
+YouTube video's VP9 re-encoded; an iPhone without AV1 gets HEVC/H.264 as the source has it, else H.264.
+Lives are the exception (below). Per source:
 
 - **A DASH pair of fragmented MP4 in the client's codecs** (YouTube's session, below): served as an HLS
   presentation with byte ranges (`SFWebHLS`) - no conversion.
@@ -41,8 +50,9 @@ decides per source:
   variant) and its default audio rendition through the segmenter - video into AV1, audio into AAC (an
   ADTS track isn't copyable into MP4): `"libsvtav1+aac"`. Else the playlist as it is.
 - **Anything else that is stored** (a downloaded YouTube video's VP9/AV1 + Opus WebM, a local MKV):
-  through the **segmenter** - each track **copied** where the client decodes its codec (AV1, HEVC,
-  H.264, AAC), else **encoded** (video H.264, audio AAC-LC stereo 48 kHz).
+  through the **segmenter** - each track **copied** where the client decodes its codec and no more
+  efficient one is to be had, else **encoded** (video by the rule above: a VP9 into AV1 for an AV1
+  client, else H.264; audio AAC-LC stereo 48 kHz).
 - **Lives** stay as they are (the segmenter makes VOD playlists only). DRM items are refused (403 `drm`).
 - An online file whose source answers with an error (a depublished item, a failing server) is not
   handed out: 502 `upstream` (2026-12-01: a player called the dead source a format it can't play). A

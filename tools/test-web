@@ -317,9 +317,16 @@ check "14: not downloaded: the app's client format (byte ranges)" "$(echo "$P" |
 closed "$(echo "$P" | json 'd["stream"]')"
 C -d "$(body "$ITEM" download=true)" "$U/api/v1/state" >/dev/null
 logged 'downloads: done example:1' 30 && ok "14: downloaded (the media store)" || bad "14: the download did not finish"
-# an iPhone (VP9 and Opus are none of Apple's HLS codecs): both encoded
-P=$(play '["av01","hvc1","avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")'); MODE=$(echo "$P" | json 'd.get("segmented","-")')
-case "$MODE" in h264_videotoolbox+aac|libx264+aac) ok "14: downloaded: from the store through the segmenter ($MODE)";; *) bad "14: segmented: '$MODE' ($P)";; esac
+# an iPhone decoding AV1 (VP9 and Opus are none of Apple's HLS codecs): the most efficient codec it
+# decodes - the VP9 into AV1, the Opus into AAC (the line is narrow: docs/streaming.md "Which codec")
+P=$(play '["av01","hvc1","avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")')
+check "14: downloaded, for an AV1 iPhone: the VP9 into AV1" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls libsvtav1+aac"
+check "14: ... init and segment 0 answer" "$(segs $SID 0)" "200 200"
+has "14: ... AV1 + AAC, a keyframe opening the segment" "$(probe "$T/seg.mp4" | facts 4)" "codecs=av1,aac"
+closed "$SID"
+# an iPhone without AV1: H.264 (HEVC: no encoder here)
+P=$(play '["hvc1","avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")'); MODE=$(echo "$P" | json 'd.get("segmented","-")')
+case "$MODE" in h264_videotoolbox+aac|libx264+aac) ok "14: downloaded, without AV1: from the store through the segmenter ($MODE)";; *) bad "14: segmented: '$MODE' ($P)";; esac
 if grep -q 'encoders here: h264_videotoolbox' "$LOG"; then check "14: ... with the GPU's encoder where there is one" "$MODE" h264_videotoolbox+aac
 else echo "  skip  14: no VideoToolbox encoder on this machine (x264 encodes)"; fi
 PL=$(C "$U/m/$SID/index.m3u8")
