@@ -338,6 +338,27 @@ void SFFadeOpacity(CALayer *layer, float to, CFTimeInterval dur) {
     [layer addAnimation:fade forKey:@"opacity"];
 }
 
+void SFFadeInNew(CALayer *layer, CFTimeInterval dur) {
+    if (SFReducedMotion || dur <= 0 || layer.opacity <= 0) return;
+    CABasicAnimation *in = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    in.fromValue = @0; in.toValue = @(layer.opacity); in.duration = dur;
+    in.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.25 :0.1 :0.25 :1.0];
+    [layer addAnimation:in forKey:@"appear"];
+}
+
+void SFMoveLayer(CALayer *layer, CGPoint to, CFTimeInterval dur) {
+    CALayer *shown = layer.presentationLayer;
+    CGPoint from = shown ? shown.position : layer.position;
+    SFNoAnimate(^{ layer.position = to; });
+    if (SFReducedMotion || dur <= 0 || CGPointEqualToPoint(from, to)) return;
+    CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:@"position"];
+    move.fromValue = [NSValue valueWithPoint:NSPointFromCGPoint(from)];
+    move.toValue = [NSValue valueWithPoint:NSPointFromCGPoint(to)];
+    move.duration = dur;
+    move.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.25 :0.1 :0.25 :1.0];
+    [layer addAnimation:move forKey:@"move"];
+}
+
 void SFNoAnimate(dispatch_block_t changes) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

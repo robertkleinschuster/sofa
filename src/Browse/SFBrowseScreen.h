@@ -19,12 +19,10 @@
 @property (nonatomic) NSInteger heroPlotLines;             // max. description lines in the hero (default 3)
 - (instancetype)initWithLoader:(SFPageLoader)loader theme:(SFTheme *)theme;
 - (void)reload;
+// A new page (keep: the focus stays on its item): rows and tiles whose look did not change are kept,
+// so a page rebuilt with more data builds only what changed (SFBrowseScreen+Rows).
 - (void)setPage:(SFPage *)page keepFocus:(BOOL)keep;
 - (SFItem *)focusedItem;
-// Swap the items of one shelf of the current page in place (same count: only that row's tiles are
-// rebuilt, focus stays; otherwise the page is rebuilt keeping the focus). Labels of action buttons
-// update without the other rows flickering.
-- (void)replaceItemsOfShelf:(SFShelf *)shelf with:(NSArray *)items;
 // Subclasses/hooks
 @property (nonatomic, copy) void (^onSelect)(SFItem *item, NSArray *shelfItems, NSUInteger index);
 @end

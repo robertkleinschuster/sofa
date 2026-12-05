@@ -7,7 +7,9 @@
 # here. The Example app features three channels: a normal one, a DRM one, one limited to region XX.
 #   1. DRM never appears; the region item appears while the region is unknown; badges are kept;
 #      news newest first
-#   2. a geo finding "outside XX" removes the region item at once (Home reloads), "inside" brings it back
+#   2. a geo finding "outside XX" removes the region item at once (Home reloads), "inside" brings it back;
+#      the reload keeps every row and tile that did not change and the focus where it is (2026-12-05:
+#      the focus passed the first row on every rebuild - the backdrop blinked at each Home refresh)
 #   3. after a restart the stored rows come back before any refresh (offline), with badges and the
 #      channel's programme, and the stored region finding still filters
 #   4. a followed show whose stored picture is a deleted local file (artwork of a cleaned-up download
@@ -78,19 +80,31 @@ N=$(rows news)
 case "$N" in "example:4/-/- example:3/-/-"*) ok "news newest first" ;; *) bad "news order: $N" ;; esac
 
 echo "==> 2. geo findings"
+# the focus away from the first row, where a rebuild would start it
+n=$(grep -c "browse: focus on" "$LOG"); cmd "key down"
+for i in $(seq 1 30); do [ "$(grep -c 'browse: focus on' "$LOG")" -gt "$n" ] && break; sleep 0.1; done
+[ "$(grep -c 'browse: focus on' "$LOG")" -gt "$n" ] || bad "the focus did not move down"
 m=$(log_mark "$LOG")
 cmd "region XX 0"; waitlog "geo: device outside XX" || bad "outside not logged"
 L=$(rows live)
 case "$L" in *example:live3*) bad "region channel still shown outside XX: $L" ;; *) ok "outside XX: region channel left out" ;; esac
 has "$L" "example:live1/LIVE/Testsendung" && ok "normal channel stays" || bad "normal channel gone: $L"
-# the reload rebuilds only the changed row: the others keep their layers and tiles (a page torn
-# down at every update blinked - the player's info panel, user 2026-11-07)
-rb=; for i in $(seq 1 20); do rb=$(log_since $m "$LOG" | grep -m1 'rows: rebuilt'); [ -n "$rb" ] && break; sleep 0.25; done
-kept=$(echo "$rb" | sed -n 's/.* \([0-9]*\) kept, \([0-9]*\) new.*/\1 \2/p')
-[ -n "$kept" ] && [ "${kept% *}" -ge 1 ] && [ "${kept#* }" -ge 1 ] && ok "only the changed row rebuilt (${kept% *} kept, ${kept#* } new)" || bad "rebuild kept nothing: ${rb:-no rebuild line}"
+# the reload builds nothing anew: every row keeps its layer, every tile whose look is unchanged stays
+# (a page torn down at every update blinked - the player's info panel, user 2026-11-07); the channel
+# that went leaves a gap the next ones slide into. The focus goes straight back to its tile - on its
+# way through the first row the backdrop faded out and in at every Home refresh (2026-12-05)
+rebuild_since() { local rb= i; for i in $(seq 1 20); do rb=$(log_since $1 "$LOG" | grep -m1 'rows: rebuilt'); [ -n "$rb" ] && break; sleep 0.25; done; echo "$rb"; }
+counts() { echo "$1" | sed -n 's/.* - \([0-9]*\) kept, \([0-9]*\) new (.*) - tiles \([0-9]*\) kept, \([0-9]*\) new$/\1 \2 \3 \4/p'; }   # rows kept/new, tiles kept/new
+rb=$(rebuild_since $m); c=($(counts "$rb"))
+[ "${#c[@]}" = 4 ] && [ "${c[0]}" -ge 2 ] && [ "${c[1]}" = 0 ] && [ "${c[2]}" -ge 1 ] && [ "${c[3]}" = 0 ] \
+  && ok "a channel gone: every row and tile kept (${c[0]} rows, ${c[2]} tiles), nothing built" || bad "rebuild after a channel went: ${rb:-no rebuild line}"
+log_since $m "$LOG" | grep -q "browse: focus on" && bad "the focus moved during the rebuild: $(log_since $m "$LOG" | grep 'browse: focus on' | tr '\n' '|')" || ok "the focus stayed where it was"
+m=$(log_mark "$LOG")
 cmd "region XX 1"; waitlog "geo: device inside XX" || bad "inside not logged"
 L=$(rows live)
 has "$L" "example:live3/LIVE/Testsendung" && ok "inside XX: region channel back" || bad "region channel not back: $L"
+rb=$(rebuild_since $m); c=($(counts "$rb"))
+[ "${#c[@]}" = 4 ] && [ "${c[1]}" = 0 ] && [ "${c[3]}" = 1 ] && ok "the channel back: its one tile is the only one built" || bad "rebuild after a channel came back: ${rb:-no rebuild line}"
 
 echo "==> 3. restart: stored rows, offline"
 cmd "region XX 0"; waitlog "geo: device outside XX"
@@ -175,9 +189,10 @@ keys right 1; sleep 0.5; check "not yet near the end: nothing loaded" "$(more)" 
 keys right 1; waitlog "rows: Mehr Beispiele +8$" && ok "six tiles before the end: the next 8 appended" || bad "no portion: $(grep 'rows:' "$LOG" | tail -2 | tr '\n' '|')"
 check "focus stays on its tile" "$(focus)" "example:more2"
 reb=$(awk '/rows: Mehr Beispiele \+8$/ {f=1; next} f && /rows: rebuilt/ {print; exit}' "$LOG")   # the append's own page rebuild
-# rows on screen keep their layers (rows scrolled out above had none and may be built anew)
-kept=$(echo "$reb" | sed -n 's/.* - \([0-9]*\) kept.*/\1/p')
-[ "${kept:-0}" -ge 1 ] && ok "not rebuilt from scratch ($kept rows kept)" || bad "rebuild after the append: '$reb'"
+# rows on screen keep their layers and tiles; only appended tiles near the focus are built
+c=($(counts "$reb"))
+[ "${#c[@]}" = 4 ] && [ "${c[0]}" -ge 1 ] && [ "${c[1]}" = 0 ] && [ "${c[2]}" -ge 1 ] \
+  && ok "not rebuilt from scratch (${c[0]} rows, ${c[2]} tiles kept, ${c[3]} appended tiles built)" || bad "rebuild after the append: '$reb'"
 keys right 8; waitlog "rows: Mehr Beispiele +8 (complete)" && ok "the last portion, marked complete" || bad "no second portion"
 check "focus moved on through the appended tiles" "$(focus)" "example:more10"
 keys right 14; sleep 0.5

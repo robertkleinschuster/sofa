@@ -25,6 +25,11 @@ CGFloat SFButtonTileWidth(SFItem *item, SFTheme *theme, CGFloat minWidth);
 - (instancetype)initWithItem:(SFItem *)item style:(SFTileStyle)st theme:(SFTheme *)theme;
 // width > 0: own width in points instead of the style's (content-sized button pills)
 - (instancetype)initWithItem:(SFItem *)item style:(SFTileStyle)st theme:(SFTheme *)theme width:(CGFloat)width;
+// What a tile shows of its item (SFTileLookKey): a page rebuilt with new data keeps a tile whose
+// look is the same - only its item and live state are swapped (adoptItem:) - instead of building
+// it anew (its texts drawn again, its picture shown again).
+NSString *SFTileLookKey(SFItem *item);
+- (void)adoptItem:(SFItem *)item;   // an item with the same look key
 - (void)refreshProgress;   // watched/broadcast progress and the download chip
 - (void)refreshDownload;   // the download chip only
 - (void)loadImage;

@@ -11,7 +11,6 @@
     if (_headerFocus) { _headerFocus = NO; [self updateSearchPill:anim]; }
     SFRow *old = _row < (NSInteger)_rows.count ? _rows[_row] : nil;
     SFTileLayer *ot = old.tiles[@(old.focusCol)];
-    ot.focused = NO;
 
     SFRow *r = _rows[row];
     col = MAX(0, MIN(col, (NSInteger)r.items.count - 1));
@@ -20,8 +19,29 @@
     [self updateHint];
     [self schedulePrefetch];
     [self loadMoreNear:r col:col];
+    CGFloat x0 = r.strip.position.x;
+    [self scrollToRow:r animated:anim];
+    if (anim && old != r) SFFrameMeterMeasure(@"row", 0.34);
+    else if (anim && r.strip.position.x != x0) SFFrameMeterMeasure(@"col", 0.3);   // the rail scrolls
 
-    // vertical: focused row at the top edge of the content area
+    // the focus changes hands once: a tile that keeps it (a rebuilt page, the same tile) is not let go
+    // and taken again - inside one transaction that ran its zoom from small to large again
+    SFTileLayer *nt = r.tiles[@(col)];
+    if (ot != nt) ot.focused = NO;
+    nt.focused = YES;
+    SFItem *it = [self focusedItem];
+    if (SFDevMode && ![(it.identifier ?: it.title) isEqual:_focusKey]) {
+        _focusKey = it.identifier ?: it.title;
+        SFLog(@"browse: focus on %@", _focusKey ?: @"-");
+    }
+    if (self.showsHero) [self updateHeroFor:it];
+    else [self updateBackdropFor:it];
+}
+
+// Scrolls the page to show row `r` at its focus column: vertically the row at the top edge of the
+// content area, a rail so that its focus column is visible. Rows near it get their layers.
+- (void)scrollToRow:(SFRow *)r animated:(BOOL)anim {
+    NSInteger row = (NSInteger)[_rows indexOfObjectIdenticalTo:r];
     CGFloat target = MAX(0, r.y - _contentTop);
     if (row == 0) target = 0;
     if (_pinTop && r.y + r.height <= self.size.height - U(40)) target = 0;   // row above (e.g. seasons) stays visible
@@ -30,12 +50,11 @@
 
     // horizontal (rail): focus stays in column 1 while possible
     if (r.rail) {
-        NSInteger sc = [self scrollColForRow:r col:col];
+        NSInteger sc = [self scrollColForRow:r col:r.focusCol];
         r.scrollCol = sc;
         [self updateTilesInRow:r];
         CGFloat dx = -[self scrollOffsetForRow:r col:sc];
         void (^move)(void) = ^{ r.strip.position = CGPointMake(dx, r.titleHeight); };
-        if (anim && old == r && r.strip.position.x != dx) SFFrameMeterMeasure(@"col", 0.3);   // the rail scrolls
         if (anim) SFAnimate(0.3, move); else SFNoAnimate(move);
     }
     // hide rows above the content area (they do not run under header/hero)
@@ -47,13 +66,7 @@
             x.layer.opacity = (x.y - self->_scrollY < limit) ? 0 : 1;
         }
     };
-    if (anim && old != r) SFFrameMeterMeasure(@"row", 0.34);
     if (anim) SFAnimate(0.34, vmove); else SFNoAnimate(vmove);
-
-    SFTileLayer *nt = r.tiles[@(col)];
-    nt.focused = YES;
-    if (self.showsHero) [self updateHeroFor:[self focusedItem]];
-    else [self updateBackdropFor:[self focusedItem]];
 }
 
 - (void)updateSearchPill:(BOOL)anim {

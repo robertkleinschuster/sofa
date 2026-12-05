@@ -122,19 +122,24 @@ static __weak SFNavigator *gMainNav;
     // frame in 0.32 s, frame meter 2026-11-07)
     [CATransaction flush];
     SFFrameMeterMeasure([@"open " stringByAppendingString:NSStringFromClass([s class])], 0.32);
-    SFAnimate(0.32, ^{
-        [s enter];
-        if (old && s.isOpaque) {
-            old.layer.opacity = 0;
-            old.layer.transform = CATransform3DMakeScale(0.97, 0.97, 1);
-        }
-    });
+    // Only the new screen moves: it fades in over the old one, which stays as it is underneath
+    // until it is covered. Both fading at once (the old one out, the new one in) let the black
+    // behind them through - every page change dimmed halfway, a dark blink (2026-12-05).
+    SFAnimate(0.32, ^{ [s enter]; });
     [s didAppear];
     if (old && s.isOpaque) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (self.top != old && old.layer.opacity == 0) SFNoAnimate(^{ [old.layer removeFromSuperlayer]; });
+            if ([self isCovered:old]) SFNoAnimate(^{ [old.layer removeFromSuperlayer]; });
         });
     }
+}
+
+// In the stack below an opaque screen: nothing of it shows.
+- (BOOL)isCovered:(SFScreen *)s {
+    NSUInteger i = [_stack indexOfObjectIdenticalTo:s];
+    if (i == NSNotFound) return NO;
+    for (NSUInteger k = i + 1; k < _stack.count; k++) if ([_stack[k] isOpaque]) return YES;
+    return NO;
 }
 
 - (void)pop {
@@ -144,15 +149,14 @@ static __weak SFNavigator *gMainNav;
     SFScreen *under = self.top;
     [s willDisappear];
     [under willAppear];
+    // the screen below is back whole at once, the closing one fades out over it (see push:)
     SFNoAnimate(^{
         if (!under.layer.superlayer) [self->_root insertSublayer:under.layer below:s.layer];
-    });
-    SFFrameMeterMeasure([@"close " stringByAppendingString:NSStringFromClass([s class])], 0.28);
-    SFAnimate(0.28, ^{
-        [s exit];
         under.layer.opacity = 1;
         under.layer.transform = CATransform3DIdentity;
     });
+    SFFrameMeterMeasure([@"close " stringByAppendingString:NSStringFromClass([s class])], 0.28);
+    SFAnimate(0.28, ^{ [s exit]; });
     [under didAppear];
     [self settle];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

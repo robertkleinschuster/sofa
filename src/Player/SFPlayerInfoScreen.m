@@ -125,33 +125,11 @@ static NSString *const kRunningBadge = @"Läuft";
     });
 }
 
-static NSString *SFSig(SFItem *i) {
-    return [NSString stringWithFormat:@"%@|%@|%@|%@|%lu|%d", i.identifier ?: @"", i.title ?: @"", i.badge ?: @"", i.heroMeta ?: @"",
-            (unsigned long)i.plot.length, i.tint != nil];
-}
-
-// Rebuild the page model and apply only what changed: same shelves -> changed rows in place
-// (no flicker, focus stays), otherwise a full rebuild that keeps the focus.
+// Rebuild the page model: the browse screen keeps every row and tile whose look did not change and
+// the focus where it is (SFBrowseScreen+Rows), so only what changed is built - no flicker.
 - (void)refresh {
     if (!_player || _player.item != _item || ![self isShown]) return;
-    SFPage *np = [self buildPage];
-    SFPage *cur = self.page;
-    BOOL same = cur && cur.shelves.count == np.shelves.count;
-    for (NSUInteger i = 0; same && i < np.shelves.count; i++) {
-        SFShelf *a = cur.shelves[i], *b = np.shelves[i];
-        same = [(a.title ?: @"") isEqualToString:(b.title ?: @"")] && a.items.count == b.items.count;
-    }
-    if (!same) { [self setPage:np keepFocus:YES]; return; }
-    for (NSUInteger i = 0; i < np.shelves.count; i++) {
-        SFShelf *a = cur.shelves[i], *b = np.shelves[i];
-        BOOL changed = NO;
-        for (NSUInteger k = 0; k < a.items.count && !changed; k++) changed = ![SFSig(a.items[k]) isEqualToString:SFSig(b.items[k])];
-        if (changed) [self replaceItemsOfShelf:a with:b.items];
-        else for (NSUInteger k = 0; k < a.items.count; k++) {   // same look: keep the shown tiles, take the new handlers
-            id h = [_handlers objectForKey:b.items[k]];
-            if (h) [_handlers setObject:h forKey:a.items[k]];
-        }
-    }
+    [self setPage:[self buildPage] keepFocus:YES];
 }
 
 #pragma mark Page

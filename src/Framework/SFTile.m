@@ -258,6 +258,22 @@ static id<SFTileStatusSource> gStatus;
     return [super actionForKey:event];
 }
 
+NSString *SFTileLookKey(SFItem *i) {
+    // a live channel's line is what runs now (initWithItem:): a new programme is a new look
+    NSString *now = i.kind == SFItemLive ? [i broadcastAt:[NSDate date]].title : nil;
+    return [NSString stringWithFormat:@"%@~%d~%@~%@~%@~%@~%@~%@~%@~%.0f~%@~%@~%d~%@~%@~%d~%d~%@~%@",
+            i.identifier ?: @"", (int)i.kind, i.title ?: @"", i.subtitle ?: @"", now ?: @"", i.badge ?: @"",
+            i.image ?: @"", i.imageFallback ?: @"", i.tint.description ?: @"", i.duration,
+            i.channel ?: @"", i.channelImage ?: @"", i.showsSourceMark, i.station ?: @"", i.source ?: @"",   // what decides the avatar
+            (int)i.imageFit, (int)i.logoVariant, i.logo ?: @"", i.themeName ?: @""];
+}
+
+- (void)adoptItem:(SFItem *)item {
+    if (item == _item) return;
+    _item = item;
+    [self refreshProgress];
+}
+
 - (void)loadImage {
     if (_imageRequested) return;
     _imageRequested = YES;

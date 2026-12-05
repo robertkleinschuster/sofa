@@ -1,5 +1,6 @@
 // Basic UI building blocks: text layer and asynchronously loaded image layer.
 #import "SFCore.h"
+#import "SFImageCache.h"
 
 @class SFLabelLook;
 
@@ -50,15 +51,5 @@ void SFLabelPrepare(void);
 @property (nonatomic) BOOL alwaysFadesIn;      // fades in also when cached (backdrops: a new picture, never a reload)
 @end
 
-@interface SFImageCache : NSObject
-+ (instancetype)shared;
-- (void)imageForSource:(NSString *)src maxPixel:(CGFloat)px blurred:(BOOL)blur
-            completion:(void (^)(CGImageRef img))done;   // done on the main thread
-- (void)trim;
-@end
 
 CALayer *SFGradientBackground(NSColor *top, NSColor *bottom, CGRect frame);
-// Set by the shell while Sofa rests: new pictures are kept in memory only, not written to the disk cache
-// (the disk stays quiet with the screen off; one that drops out of memory and is loaded again awake is
-// stored then).
-extern BOOL SFImageDiskWritesPaused;

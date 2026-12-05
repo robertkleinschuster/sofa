@@ -84,7 +84,7 @@ component only because it already exists.
 Layered since 2026-11-05 – contract and rules in **docs/architecture.md**, how to add an app in
 **docs/new-app.md**, rules enforced by `tools/check-arch` (part of test-all):
 - `src/Framework` UI kit + design system (SFTheme tokens, SFScreen/SFNavigator, SFTile,
-  SFMenuScreen, keyboard, SFLayers, icon art, logo).
+  SFMenuScreen, keyboard, SFLayers + SFImageCache, icon art, logo).
 - `src/Core` (+ `Library`, `Player`, `Browse`) app-agnostic media core: SFModel, SFApp contract
   + SFAppRegistry, SFHomeSection, SFStore, downloads/follows/watch later/search, player +
   engines, SFBrowseScreen + library pages (SFLibraryPages).
@@ -343,6 +343,25 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   session; a stream reported `paused` lives 4 h instead of 10 min (background play, PiP - an evening's
   interruption; longer is a forgotten one, since iOS ends suspended apps silently), holding no segments
   meanwhile, and "play again on 404/410" is the documented client rule. Not built: the apps themselves.
+- 2026-12-05: **Navigation and pictures without flicker** (user: tiles and navigation still blinked on
+  the TV). Found with the dev filmstrip (below) and the rows log, five causes: (1) a page rebuild
+  (every Home refresh, geo finding, download, info panel step) sent the focus through the first row
+  before restoring it - the backdrop faded out and back in, and rows near the top were built while the
+  focused ones deep down were torn down and built again (15-19 ms + 35-44 ms render hitches per
+  rebuild); now the focus goes straight to its item (`SFFocusMemory`, a focused tile is never let go
+  and taken again) and only rows around it exist (3-8 ms, no hitch). (2) A row whose items changed
+  was built anew as a whole; now rows keep their layer and every tile whose look is unchanged
+  (`SFTileLookKey`, `adoptItem:`) - the rest slide aside (`SFMoveLayer`), a new tile fades in
+  (`SFFadeInNew`); `replaceItemsOfShelf:` went (the info panel just sets its page). (3) A picture faded
+  in by the image layer's opacity: placeholder - nothing - picture, the progress bar, scrims and titles
+  on the picture blinked with it, a watched tile (0.6) ran to 1 and jumped back; now only the contents
+  crossfade (tests/units/imagelayer.m), a new source returns to the placeholder without an implicit
+  colour animation, a logo's adaptive background is known per picture (no colour change after it
+  appears). (4) Push/pop faded both screens at once - black showed through halfway; now the new screen
+  fades in over the old one (pop: the closing one fades out over the one below). (5) A picture on disk
+  was read inside a download slot and waited behind up to six downloads; the disk copy now has its own
+  queue (SFImageCache split from SFLayers). A page's first rows arriving after its entrance fade in;
+  the spinner fades out. Regression: test-home 2 (rebuild keeps rows, tiles and the focus) and 7.
 
 - 2026-12-05: **The web API serves the iOS app only** (user: "as if built new for the iOS app"; the PWA
   and pairing went the same day). `formats` is Apple's HLS codecs (`av01 hvc1 avc1 mp4a`, another
@@ -367,6 +386,11 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   real app: its FIFO `~/Library/Caches/Sofa/sofa.fifo` takes `key <k>`, `framemeter on|off` and `flushlog`
   (writes the lines a rest holds in memory for up to an hour - read a test's log now) only (e.g. `echo 'framemeter on' > ~/Library/Caches/Sofa/sofa.fifo`); dev instances take every
   command over theirs (`sofa-dev do ...`).
+- Transitions are invisible to `shot` (it renders the model tree: where animations end). `sofa-dev do
+  "filmstrip /path/prefix N MS" "key down"` renders what is on screen (the presentation tree) N times
+  MS apart, half size (`SFDevFilmstrip`, dev instances; the log line lists each frame's time); a contact
+  sheet: `ffmpeg -i prefix-%02d.png -vf "scale=480:-1,tile=4x3" -frames:v 1 sheet.png`. The frame meter
+  counts the main display's frames - a dev instance's offscreen window adds none to it.
 - Log `~/Library/Logs/Sofa.log`, stderr `~/Library/Caches/Sofa/dev.stderr`, crash reports
   are reported by `sofa-dev check`.
 - CA pitfall: `actionForKey:` must return nil (not NSNull).

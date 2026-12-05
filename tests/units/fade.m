@@ -23,7 +23,7 @@ int main(void) {
         CALayer *l = [CALayer layer];
         CABasicAnimation *in = [CABasicAnimation animationWithKeyPath:@"opacity"];
         in.fromValue = @0; in.toValue = @1; in.duration = 0.3;
-        [l addAnimation:in forKey:@"fadein"];   // what SFImageLayer adds for a new picture
+        [l addAnimation:in forKey:@"fadein"];   // a fade-in still running (SFFadeInNew, an earlier fade)
         SFFadeOpacity(l, 0, 0.25);               // the focus moves on mid fade-in
         NSArray *keys = opacityAnimations(l);
         CHECK(l.opacity == 0, "target is the model value");

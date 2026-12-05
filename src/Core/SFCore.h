@@ -88,6 +88,12 @@ void SFNoAnimate(dispatch_block_t changes);
 // opacity animation (a fade-in, an earlier fade) is replaced, never jumped over - a fade interrupted
 // halfway turns around where it is. dur <= 0: at once.
 void SFFadeOpacity(CALayer *layer, float to, CFTimeInterval dur);
+// A layer that comes into view (built now, possibly in this same transaction): its opacity from 0
+// to its model value. Under SFReducedMotion at once.
+void SFFadeInNew(CALayer *layer, CFTimeInterval dur);
+// Moves a layer to `to` from where it is on screen now, with SFAnimate's curve - also a layer whose
+// actionForKey: refuses implicit position changes (tiles). Under SFReducedMotion at once.
+void SFMoveLayer(CALayer *layer, CGPoint to, CFTimeInterval dur);
 // The layer's shadow shape as its rounded bounds (call after sizing it). Without a shadowPath Core
 // Animation derives every shadow from the layer's alpha, offscreen, on every frame it composites.
 void SFShadowPathFromBounds(CALayer *layer);

@@ -33,6 +33,13 @@
 @property (nonatomic, strong) NSArray *widths;       // content-sized button pills: width per column (points), else nil
 @end
 
+// Where the focus was, to find it again on the rebuilt page (SFBrowseScreen+Rows resolveFocus:).
+@interface SFFocusMemory : NSObject
+@property (nonatomic, copy) NSString *shelfTitle, *itemKey;   // the shelf's title, the item's id (or title)
+@property (nonatomic) NSInteger row, index;           // the row, the index in the shelf
+@property (nonatomic) BOOL header;                    // on "Suche"
+@end
+
 @interface SFBrowseScreen () {
     BOOL _reloadPending;          // a coalesced notification reload is queued
     NSUInteger _reloadSeq;        // the newest reload: an older one answering later is dropped
@@ -54,6 +61,7 @@
     CALayer *_content;           // vertically shifted content
     NSMutableArray *_rows;
     NSInteger _row;              // focused row
+    NSString *_focusKey;         // dev instances: the focused item, logged when it changes (tests: a rebuild never moves it)
     CGFloat _contentTop;         // y start of the shelves
     CGFloat _scrollY;
     // Hero
@@ -88,7 +96,8 @@
 - (void)reloadSoon;
 - (NSString *)shelfTitleForRow:(SFRow *)r;
 - (void)showSpinner:(BOOL)on;
-- (void)buildRows;
+- (SFFocusMemory *)focusMemory;                      // nil: no rows
+- (void)buildRowsFocusing:(SFFocusMemory *)memory;   // nil: the page's start focus
 - (void)materializeRow:(SFRow *)r;
 - (CGFloat)xForCol:(NSInteger)c inRow:(SFRow *)r;
 - (CGFloat)widthForCol:(NSInteger)c inRow:(SFRow *)r;
@@ -98,6 +107,7 @@
 - (void)loadMoreNear:(SFRow *)r col:(NSInteger)col;   // the focus nears a shelf's end: its moreLoader
 - (void)updateVisibleRows;
 - (void)focusRow:(NSInteger)row col:(NSInteger)col animated:(BOOL)anim;
+- (void)scrollToRow:(SFRow *)r animated:(BOOL)anim;
 - (void)updateSearchPill:(BOOL)anim;
 - (void)focusHeaderSearch;
 - (BOOL)handleKey:(SFKey)key;

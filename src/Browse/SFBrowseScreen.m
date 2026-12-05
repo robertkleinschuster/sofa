@@ -17,6 +17,7 @@
 #import "SFApp.h"
 
 @implementation SFRow @end
+@implementation SFFocusMemory @end
 
 @implementation SFBrowseScreen
 
@@ -94,12 +95,13 @@
         }
         self->_content.frame = CGRectMake(0, 0, size.width, size.height);
     });
+    BOOL relayout = _laidOut;
     _laidOut = YES;
-    if (_page) {
-        BOOL hdr = _headerFocus;
-        [self buildRows];
-        if (hdr && _searchPill) [self focusHeaderSearch];
-    }
+    if (!_page) return;
+    SFFocusMemory *focus = relayout ? [self focusMemory] : nil;
+    // another screen size: no row layer fits any more (widths, titles, which tiles are visible)
+    SFNoAnimate(^{ for (SFRow *r in self->_rows) { [r.layer removeFromSuperlayer]; r.layer = nil; r.strip = nil; r.tiles = nil; } });
+    [self buildRowsFocusing:focus];
 }
 
 - (void)schedulePrefetch {
@@ -198,86 +200,17 @@ static void auditImages(SFPage *page) {
 
 - (void)setPage:(SFPage *)page keepFocus:(BOOL)keep {
     auditImages(page);
-    // remember the focus (by shelf title + item ID)
-    NSString *fShelf = nil, *fItem = nil;
-    NSInteger fRow = -1, fIdx = 0;
-    if (keep && _row < (NSInteger)_rows.count) {
-        SFRow *r = _rows[_row];
-        fRow = _row; fIdx = r.firstIndex + r.focusCol;   // index in the shelf (grid: across rows)
-        fShelf = r.title ?: [self shelfTitleForRow:r];
-        SFItem *it = [self focusedItem];
-        fItem = it.identifier ?: it.title;
-    }
-    BOOL hdr = keep && _headerFocus;   // focus on "Suche" survives a reload (e.g. download finished)
-    SFRow *fr = _row < (NSInteger)_rows.count ? _rows[_row] : nil;
-    SFTileLayer *prevTile = fr.tiles[@(fr.focusCol)];   // its row may live on (buildRows keeps unchanged rows)
+    SFFocusMemory *focus = keep ? [self focusMemory] : nil;
+    BOOL hadRows = _rows.count > 0;
     _page = page;
     if (!_laidOut) return;
     _pageTitle.text = page.subtitle.length ? [NSString stringWithFormat:@"%@  ·  %@", page.title ?: @"", page.subtitle] : page.title;
-    [self buildRows];
-    BOOL found = NO;
-    if (fShelf) {
-        for (NSUInteger i = 0; i < _rows.count && !found; i++) {
-            SFRow *r = _rows[i];
-            if (![[self shelfTitleForRow:r] isEqualToString:fShelf]) continue;
-            for (NSUInteger c = 0; c < r.items.count; c++) {
-                SFItem *it = r.items[c];
-                if ([(it.identifier ?: it.title) isEqualToString:fItem]) {
-                    [self focusRow:i col:c animated:NO];
-                    found = YES;
-                    break;
-                }
-            }
-        }
-    }
-    // Focused element gone (e.g. removed from "Später ansehen"): stay in the same row at the same
-    // position (= the next element); if the row is gone entirely, the row that moved up.
-    if (!found && fRow >= 0 && _rows.count) {
-        NSInteger target = -1, col = 0;
-        for (NSUInteger i = 0; i < _rows.count && fShelf; i++) {   // grid row that now contains the old index (else the shelf's last one)
-            SFRow *r = _rows[i];
-            if (![[self shelfTitleForRow:r] isEqualToString:fShelf]) continue;
-            target = i; col = fIdx - (NSInteger)r.firstIndex;
-            if (fIdx < (NSInteger)(r.firstIndex + r.items.count)) break;
-        }
-        if (target < 0) {   // shelf gone entirely: the row that moved up, at its own position
-            target = MIN(fRow, (NSInteger)_rows.count - 1);
-            col = [_rows[target] focusCol];
-        }
-        [self focusRow:target col:MAX(0, col) animated:NO];   // focusRow clamps the column itself
-    }
-    if (hdr && _searchPill) [self focusHeaderSearch];
-    SFRow *nr = !_headerFocus && _row < (NSInteger)_rows.count ? _rows[_row] : nil;
-    if (prevTile && prevTile != nr.tiles[@(nr.focusCol)]) prevTile.focused = NO;   // the focus moved on: a kept tile lets go
-}
-
-- (void)replaceItemsOfShelf:(SFShelf *)shelf with:(NSArray *)items {
-    NSUInteger si = [_page.shelves indexOfObjectIdenticalTo:shelf];
-    if (si == NSNotFound) return;
-    SFRow *row = nil;
-    for (SFRow *r in _rows) if (r.shelf == si) { row = r; break; }
-    BOOL inPlace = row && row.rail && shelf.layout == SFShelfRail && items.count == shelf.items.count && items.count > 0;
-    shelf.items = items;
-    if (!inPlace || !_laidOut) { if (_laidOut) [self setPage:_page keepFocus:YES]; return; }
-    row.items = items;
-    if (row.widths) {
-        NSMutableArray *ws = [NSMutableArray new];
-        for (SFItem *it in items) [ws addObject:@(SFButtonTileWidth(it, self.theme, self.overlay ? U(250) : 0))];
-        row.widths = ws;
-    }
-    BOOL focusedHere = !_headerFocus && _row < (NSInteger)_rows.count && _rows[_row] == row;
-    if (row.layer) {
-        SFNoAnimate(^{ for (CALayer *l in row.tiles.allValues) [l removeFromSuperlayer]; });
-        [row.tiles removeAllObjects];
-        if (row.widths) row.scrollCol = [self scrollColForRow:row col:row.focusCol];
-        SFNoAnimate(^{ row.strip.position = CGPointMake(-[self scrollOffsetForRow:row col:row.scrollCol], row.titleHeight); });
-        [self updateTilesInRow:row];
-    }
-    if (focusedHere) {
-        SFTileLayer *tl = row.tiles[@(row.focusCol)];
-        tl.focused = YES;
-        [self updateHint];
-        if (self.showsHero) [self updateHeroFor:[self focusedItem]];
+    [self buildRowsFocusing:focus];
+    // the first rows of a page already on screen (its answer came after the entrance): they fade in
+    // instead of appearing in one frame; a page there before the entrance comes with it
+    if (!hadRows && _rows.count && self.layer.superlayer) {
+        SFFadeInNew(_content, 0.25);
+        if (_hero) SFFadeInNew(_hero, 0.25);
     }
 }
 
@@ -306,9 +239,13 @@ static void auditImages(SFPage *page) {
         rot.fromValue = @0; rot.toValue = @(2 * M_PI); rot.duration = 0.9; rot.repeatCount = HUGE_VALF;
         [_spinner addAnimation:rot forKey:@"spin"];
         [self.layer addSublayer:_spinner];
-    } else if (!on && _spinner) {
-        [_spinner removeFromSuperlayer];
+    } else if (!on && _spinner) {   // fades out while the page fades in
+        CALayer *sp = _spinner;
         _spinner = nil;
+        SFFadeOpacity(sp, 0, 0.2);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            SFNoAnimate(^{ [sp removeFromSuperlayer]; });
+        });
     }
 }
 

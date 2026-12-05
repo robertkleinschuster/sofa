@@ -6,23 +6,103 @@
 
 #pragma mark Rows
 
-// What a row looks like: rows of a rebuilt page with the same key keep their layers and tiles.
-static NSString *SFRowKey(SFRow *r) {
-    NSMutableString *k = [NSMutableString stringWithFormat:@"%@|%d|%d|%lu", r.title ?: @"", (int)r.style, r.rail, (unsigned long)r.firstIndex];
-    for (SFItem *i in r.items)
-        [k appendFormat:@"|%@~%@~%@~%@~%@~%d~%.0f~%@~%@~%d", i.identifier ?: @"", i.title ?: @"", i.subtitle ?: @"", i.badge ?: @"",
-                        i.image ?: @"", i.tint != nil, i.duration,
-                        i.channelImage ?: @"", i.station ?: @"", i.showsSourceMark];   // what decides the avatar
-    return k;
+// A row of a rebuilt page with the same identity (shelf title, style, layout, first index) is the
+// same row: it keeps its layer, its scroll position and every tile whose look did not change.
+static NSString *SFRowIdentity(SFRow *r) {
+    return [NSString stringWithFormat:@"%@|%d|%d|%lu", r.title ?: @"", (int)r.style, r.rail, (unsigned long)r.firstIndex];
 }
 
-// A page rebuilt with new data (details, recommendations or episodes arriving, a download done)
-// keeps what did not change: unchanged rows keep their layers and tiles, the hero stays. Tearing
-// everything down blinked the whole page at every update - the player's info panel builds up in
-// three steps (user 2026-11-07).
-- (void)buildRows {
-    NSMutableDictionary *keep = [NSMutableDictionary new];   // key -> materialized row of the old page
-    for (SFRow *r in _rows) if (r.layer) keep[SFRowKey(r)] = r;
+// Where the focus is: the shelf by title and the item, with the position as the fallback.
+- (SFFocusMemory *)focusMemory {
+    if (_row >= (NSInteger)_rows.count) return nil;
+    SFFocusMemory *m = [SFFocusMemory new];
+    SFRow *r = _rows[_row];
+    m.row = _row; m.index = r.firstIndex + r.focusCol;   // index in the shelf (grid: across rows)
+    m.shelfTitle = r.title ?: [self shelfTitleForRow:r];
+    SFItem *it = [self focusedItem];
+    m.itemKey = it.identifier ?: it.title;
+    m.header = _headerFocus;
+    return m;
+}
+
+// The row and column the remembered focus has on the new rows: the same item in the same shelf;
+// gone (e.g. removed from "Später ansehen"): the same position in that shelf (= the next element);
+// the shelf gone entirely: the row that moved up. No memory: the page's own start (its focusShelf).
+- (void)resolveFocus:(SFFocusMemory *)m row:(NSInteger *)row col:(NSInteger *)col {
+    *row = 0; *col = 0;
+    if (!m) {
+        for (NSUInteger i = 0; i < _rows.count && _page.focusShelf; i++) if ([_rows[i] shelf] == _page.focusShelf) { *row = i; break; }
+        return;
+    }
+    for (NSUInteger i = 0; i < _rows.count && m.shelfTitle; i++) {
+        SFRow *r = _rows[i];
+        if (![[self shelfTitleForRow:r] isEqualToString:m.shelfTitle]) continue;
+        for (NSUInteger c = 0; c < r.items.count; c++) {
+            SFItem *it = r.items[c];
+            if ([(it.identifier ?: it.title) isEqualToString:m.itemKey]) { *row = i; *col = c; return; }
+        }
+    }
+    NSInteger target = -1, c = 0;
+    for (NSUInteger i = 0; i < _rows.count && m.shelfTitle; i++) {   // grid row that now contains the old index (else the shelf's last one)
+        SFRow *r = _rows[i];
+        if (![[self shelfTitleForRow:r] isEqualToString:m.shelfTitle]) continue;
+        target = i; c = m.index - (NSInteger)r.firstIndex;
+        if (m.index < (NSInteger)(r.firstIndex + r.items.count)) break;
+    }
+    if (target < 0) {   // shelf gone entirely: the row that moved up, at its own position
+        target = MIN(m.row, (NSInteger)_rows.count - 1);
+        c = [_rows[target] focusCol];
+    }
+    *row = target; *col = MAX(0, c);   // focusRow clamps the column itself
+}
+
+// The tiles of `old` (the same row on the page before) that still show an item of `r` move to that
+// item's column; the others go. Returns the kept ones.
+- (NSArray *)adoptedTilesOf:(SFRow *)old into:(SFRow *)r {
+    NSMutableDictionary *byLook = [NSMutableDictionary new];   // look key -> tiles (an item may appear twice)
+    for (SFTileLayer *tl in old.tiles.allValues) {
+        NSString *k = SFTileLookKey(tl.item);
+        if (!byLook[k]) byLook[k] = [NSMutableArray new];
+        [byLook[k] addObject:tl];
+    }
+    r.tiles = [NSMutableDictionary new];
+    NSMutableArray *kept = [NSMutableArray new];
+    for (NSUInteger c = 0; c < r.items.count && byLook.count; c++) {
+        NSString *k = SFTileLookKey(r.items[c]);
+        NSMutableArray *same = byLook[k];
+        if (!same.count) continue;
+        SFTileLayer *tl = same.firstObject;
+        [same removeObjectAtIndex:0];
+        if (!same.count) [byLook removeObjectForKey:k];
+        [tl adoptItem:r.items[c]];
+        r.tiles[@(c)] = tl;
+        [kept addObject:tl];
+        CGPoint to = CGPointMake([self xForCol:c inRow:r] + tl.bounds.size.width / 2, 0);
+        if (!CGPointEqualToPoint(tl.position, to)) SFMoveLayer(tl, to, 0.3);   // an item before it came or went
+    }
+    SFNoAnimate(^{ for (NSArray *gone in byLook.allValues) for (CALayer *l in gone) [l removeFromSuperlayer]; });
+    return kept;
+}
+
+// A page rebuilt with new data (details, recommendations or episodes arriving, a download done, a
+// portion appended) keeps what did not change: rows keep their layers, tiles whose look did not
+// change stay (their texts are not drawn again, their pictures not shown again), the hero stays.
+// Tearing everything down blinked the whole page at every update - the player's info panel builds
+// up in three steps (user 2026-11-07). The focus goes straight to where it belongs: on the way
+// through the page's first row the backdrop faded out and back in at every Home refresh, and rows
+// near the top were built (their pictures loaded) while the focused ones deep down were torn down
+// and built again (2026-12-05).
+- (void)buildRowsFocusing:(SFFocusMemory *)memory {
+    NSTimeInterval t0 = [NSDate timeIntervalSinceReferenceDate];
+    NSMutableDictionary *keep = [NSMutableDictionary new];   // identity -> materialized rows of the old page
+    for (SFRow *r in _rows) {
+        if (!r.layer) continue;
+        NSString *k = SFRowIdentity(r);
+        if (!keep[k]) keep[k] = [NSMutableArray new];
+        [keep[k] addObject:r];
+    }
+    SFRow *was = _row < (NSInteger)_rows.count ? _rows[_row] : nil;
+    SFTileLayer *wasFocused = _headerFocus ? nil : was.tiles[@(was.focusCol)];
     CGSize size = self.size;
     BOOL heroFits = _hero && self.showsHero && _hero.bounds.size.width == size.width;
     SFNoAnimate(^{
@@ -30,6 +110,77 @@ static NSString *SFRowKey(SFRow *r) {
         [self->_empty removeFromSuperlayer]; self->_empty = nil;
         if (!heroFits) { [self->_hero removeFromSuperlayer]; self->_hero = nil; }
     });
+    [self layOutRowsForSize:size];
+    NSUInteger keptTiles = 0;
+    NSMutableSet *keptLayers = [NSMutableSet new];
+    for (SFRow *r in _rows) {
+        NSMutableArray *same = keep[SFRowIdentity(r)];
+        SFRow *old = same.firstObject;
+        if (!old) continue;
+        [same removeObjectAtIndex:0];
+        [keptLayers addObject:old.layer];
+        r.layer = old.layer; r.strip = old.strip;
+        r.focusCol = MIN(old.focusCol, (NSInteger)r.items.count - 1);
+        r.scrollCol = 0;   // the farthest it can scroll now (fewer items: not past the end)
+        r.scrollCol = MIN(old.scrollCol, [self scrollColForRow:r col:(NSInteger)r.items.count - 1]);
+        NSSet *adopted = [NSSet setWithArray:[self adoptedTilesOf:old into:r]];
+        keptTiles += adopted.count;
+        SFNoAnimate(^{
+            r.layer.position = CGPointMake(0, r.y);
+            r.strip.position = CGPointMake(-[self scrollOffsetForRow:r col:r.scrollCol], r.titleHeight);
+        });
+        [self updateTilesInRow:r];
+        // what came into a row that stays: appears softly where it belongs (the rest slides aside)
+        for (SFTileLayer *tl in r.tiles.allValues) if (![adopted containsObject:tl]) SFFadeInNew(tl, 0.3);
+    }
+    NSUInteger gone = 0;
+    for (NSArray *rows in keep.allValues) for (SFRow *r in rows) { gone++; SFNoAnimate(^{ [r.layer removeFromSuperlayer]; }); }
+    NSUInteger keptRows = keptLayers.count;
+    BOOL rebuilt = keptRows + gone > 0;   // an earlier page had built rows
+    if (!_rows.count) {
+        SFTheme *t = self.theme;
+        _empty = [SFLabel labelWithFont:[t regular:32] color:t.textDim];
+        _empty.text = _page.emptyText ?: @"Hier gibt es noch nichts.";
+        _empty.alignment = NSCenterTextAlignment;
+        _empty.maxLines = 3;
+        CGFloat h = [_empty sizeToFitWidth:U(1200)];
+        _empty.position = CGPointMake((size.width - U(1200)) / 2, (size.height - h) / 2);
+        [self.layer addSublayer:_empty];
+        if (self.showsHero) [self updateHeroFor:nil];
+        return;
+    }
+    NSInteger row, col;
+    [self resolveFocus:memory row:&row col:&col];
+    _row = row;   // the focus never passes a tile on its way: a kept focused tile stays as it is
+    if (memory.header && _searchPill) {   // "Suche" keeps the focus: the rows only take their place
+        SFRow *r = _rows[row];
+        r.focusCol = MAX(0, MIN(col, (NSInteger)r.items.count - 1));
+        [self scrollToRow:r animated:NO];
+        if (self.showsHero) [self updateHeroFor:SFSearchTile(self.searchSource)];
+    } else {   // (focusRow: takes the focus from "Suche" if it had it)
+        _pinTop = !memory && row > 0;   // start focus below the first row: that row stays visible
+        [self focusRow:row col:col animated:NO];
+        _pinTop = NO;
+    }
+    SFRow *nr = _headerFocus ? nil : _rows[_row];
+    if (wasFocused && wasFocused != nr.tiles[@(nr.focusCol)]) wasFocused.focused = NO;   // a kept tile that lost the focus
+    if (rebuilt) {   // rows on screen now: kept or built anew (rows off screen get none yet)
+        NSUInteger tiles = 0, liveKept = 0;
+        NSMutableArray *fresh = [NSMutableArray new];
+        for (SFRow *r in _rows) {
+            if (!r.layer) continue;
+            tiles += r.tiles.count;
+            if ([keptLayers containsObject:r.layer]) liveKept++;
+            else [fresh addObject:[NSString stringWithFormat:@"%@#%lu", r.title ?: @"-", (unsigned long)r.firstIndex]];
+        }
+        SFLog(@"rows: rebuilt %@ in %.0f ms - %lu kept, %lu new (%@) - tiles %lu kept, %lu new", _page.title ?: @"(Start)",
+              ([NSDate timeIntervalSinceReferenceDate] - t0) * 1000, (unsigned long)liveKept,
+              (unsigned long)fresh.count, [fresh componentsJoinedByString:@", "], (unsigned long)keptTiles, (unsigned long)(tiles - MIN(tiles, keptTiles)));
+    }
+}
+
+// The row models of the page (no layers): rails and grid lines top down.
+- (void)layOutRowsForSize:(CGSize)size {
     SFTheme *t = self.theme;
     CGFloat left = U(96), avail = size.width - 2 * left;
     CGFloat y = U(150);
@@ -78,45 +229,6 @@ static NSString *SFRowKey(SFRow *r) {
         }
         si++;
     }
-    NSUInteger reused = 0;
-    NSMutableSet *kept = [NSMutableSet new];
-    for (SFRow *r in _rows) {
-        NSString *key = SFRowKey(r);
-        SFRow *old = keep[key];
-        if (!old) continue;
-        [keep removeObjectForKey:key];
-        reused++; [kept addObject:r];
-        r.layer = old.layer; r.strip = old.strip; r.tiles = old.tiles;
-        r.focusCol = old.focusCol; r.scrollCol = old.scrollCol;
-        SFNoAnimate(^{ r.layer.position = CGPointMake(0, r.y); });
-    }
-    BOOL rebuilt = reused + keep.count > 0;   // an earlier page had built rows
-    SFNoAnimate(^{ for (SFRow *gone in keep.allValues) [gone.layer removeFromSuperlayer]; });
-    if (!_rows.count) {
-        _empty = [SFLabel labelWithFont:[t regular:32] color:t.textDim];
-        _empty.text = _page.emptyText ?: @"Hier gibt es noch nichts.";
-        _empty.alignment = NSCenterTextAlignment;
-        _empty.maxLines = 3;
-        CGFloat h = [_empty sizeToFitWidth:U(1200)];
-        _empty.position = CGPointMake((size.width - U(1200)) / 2, (size.height - h) / 2);
-        [self.layer addSublayer:_empty];
-        if (self.showsHero) [self updateHeroFor:nil];
-        return;
-    }
-    _row = 0;
-    _scrollY = 0;
-    SFNoAnimate(^{ self->_content.position = CGPointZero; });
-    [self updateVisibleRows];
-    if (rebuilt) {   // the rows built anew (layers and tiles); rows off screen get none yet
-        NSMutableArray *fresh = [NSMutableArray new];
-        for (SFRow *r in _rows) if (r.layer && ![kept containsObject:r]) [fresh addObject:[NSString stringWithFormat:@"%@#%lu", r.title ?: @"-", (unsigned long)r.firstIndex]];
-        SFLog(@"rows: rebuilt %@ - %lu kept, %lu new (%@)", _page.title ?: @"(Start)", (unsigned long)reused, (unsigned long)fresh.count, [fresh componentsJoinedByString:@", "]);
-    }
-    NSUInteger start = 0;   // start focus of the page (season choice stays reachable via Up)
-    for (NSUInteger i = 0; i < _rows.count && _page.focusShelf; i++) if ([_rows[i] shelf] == _page.focusShelf) { start = i; break; }
-    _pinTop = start > 0;
-    [self focusRow:start col:0 animated:NO];
-    _pinTop = NO;
 }
 
 - (void)materializeRow:(SFRow *)r {

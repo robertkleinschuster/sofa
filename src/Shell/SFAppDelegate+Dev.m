@@ -27,6 +27,7 @@
 #include <sys/stat.h>
 #import "SFAppDelegate.h"
 #import "SFFrameMeter.h"
+#import "SFDevFilmstrip.h"
 #import "SFApp.h"
 #import "SFWebAccessScreen.h"
 #import <ImageIO/ImageIO.h>
@@ -125,6 +126,9 @@ static BOOL realAppCommand(NSString *cmd) {
         [self devStall:arg.doubleValue / 1000];
     } else if ([cmd isEqualToString:@"shot"] && arg) {
         [self screenshot:arg];
+    } else if ([cmd isEqualToString:@"filmstrip"] && arg) {   // Dev: "filmstrip PREFIX N MS" - N renders of what is on screen, MS apart (SFDevFilmstrip.h)
+        NSArray *a = [arg componentsSeparatedByString:@" "];
+        if (a.count == 3) SFDevFilmstrip(self.nav.layer, a[0], [a[1] integerValue], [a[2] integerValue]);
     } else if ([cmd isEqualToString:@"mpvset"] && arg) {   // dev: set an mpv property, e.g. "mpvset vid no" (tests self-healing)
         id eng = [self topPlayer].engineForDiagnostics;
         NSArray *kv = [arg componentsSeparatedByString:@" "];
