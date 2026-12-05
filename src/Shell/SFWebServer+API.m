@@ -30,8 +30,11 @@ static NSArray *Features(void) {
              @"persistent-images", @"tv", @"tv-seek", @"downloads", @"status"];
 }
 
+// The components the TV draws: its tokens are device RGB (SFHex), put on the screen unconverted. A
+// calibrated conversion shifted them by the Mac's display profile (the Example app's #a68bff became
+// rgba(148,113,255)) - the phone mirrors the TV's colours, so it gets the TV's numbers.
 static NSString *CSSColor(NSColor *c) {
-    NSColor *x = [c colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+    NSColor *x = [c colorUsingColorSpaceName:NSDeviceRGBColorSpace];
     if (!x) return nil;
     return [NSString stringWithFormat:@"rgba(%d,%d,%d,%.3g)", (int)round(x.redComponent * 255), (int)round(x.greenComponent * 255),
             (int)round(x.blueComponent * 255), x.alphaComponent];

@@ -10,7 +10,7 @@
           "plot": "Vorlage für neue Apps",
           "style": "app",
           "theme": "example",
-          "tint": "#482997",
+          "tint": "#5b3fa8",
           "title": "Beispiel"
         },
         {
@@ -28,7 +28,7 @@
           "style": "app",
           "sub": "12 MB belegt · 100 GB frei",
           "theme": "home",
-          "tint": "#212f3f",
+          "tint": "#2c3e50",
           "title": "Downloads"
         },
         {
@@ -46,7 +46,7 @@
           "style": "app",
           "sub": "Zuletzt angesehen",
           "theme": "home",
-          "tint": "#28384b",
+          "tint": "#34495e",
           "title": "Verlauf"
         }
       ],

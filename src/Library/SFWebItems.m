@@ -32,7 +32,7 @@ static NSString *KindName(SFItemKind k) {
 }
 
 static NSString *HexOf(NSColor *c) {
-    NSColor *x = [c colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+    NSColor *x = [c colorUsingColorSpaceName:NSDeviceRGBColorSpace];   // the TV's own numbers (SFWebServer+API CSSColor)
     if (!x) return nil;
     return [NSString stringWithFormat:@"#%02x%02x%02x", (int)round(x.redComponent * 255), (int)round(x.greenComponent * 255), (int)round(x.blueComponent * 255)];
 }
