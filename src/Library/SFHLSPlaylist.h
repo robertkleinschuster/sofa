@@ -14,3 +14,6 @@ NSArray *SFHLSResources(NSString *text, NSString *base);   // a media playlist's
 NSArray *SFHLSChooseVariant(NSString *master, NSString *base, int maxHeight, long long *bandwidth);
 // the master with only that variant and its audio renditions (what a download keeps is what plays)
 NSString *SFHLSOneVariant(NSString *master, NSString *base, int maxHeight);
+// a media playlist's segments from its end that hold at least `seconds` (all of them when it is shorter):
+// how far before its live end a reader starts to have that much at once (FFmpeg's live_start_index); 0: none
+int SFHLSSegmentsFromEnd(NSString *media, double seconds);

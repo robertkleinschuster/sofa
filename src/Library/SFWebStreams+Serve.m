@@ -3,6 +3,7 @@
 //   hls:   l/<port>/<path> - a local route of the stream (its prefixes only); playlists rewritten
 //   file:  media[.ext] - the local route, or the file on disk (Range)
 //   segmented: index.m3u8 · init.mp4 · s/<n>.m4s (SFWebTranscode, made on demand)
+//   live:  index.m3u8 · init/<k>.mp4 · s/<n>.m4s (SFLiveTranscode, a sliding window)
 #import "SFWebStreams+Private.h"
 #import "SFLoopbackClient.h"
 #import "SFWebErrors.h"
@@ -28,6 +29,14 @@ static NSString *Rewrite(NSString *text, NSString *streamID) {
 }
 
 static const NSUInteger kLoggedRequests = 12;   // a stream's first requests in the log (its start)
+
+// "<n>.<ext>" -> n (-1: not such a name)
+static long long Numbered(NSString *name, NSString *ext) {
+    if (![name.pathExtension isEqualToString:ext]) return -1;
+    NSScanner *sc = [NSScanner scannerWithString:name.stringByDeletingPathExtension];
+    long long k;
+    return [sc scanLongLong:&k] && sc.isAtEnd && k >= 0 ? k : -1;
+}
 
 @implementation SFWebStreams (Serve)
 
@@ -58,12 +67,12 @@ static const NSUInteger kLoggedRequests = 12;   // a stream's first requests in 
         case SFWebStreamSegmented:
             if (rest.count == 1 && [what isEqualToString:@"index.m3u8"]) { [self text:s.transcode.playlist to:x]; return; }
             if (rest.count == 1 && [what isEqualToString:@"init.mp4"]) { [s.transcode serveInit:x]; return; }
-            if (rest.count == 2 && [what isEqualToString:@"s"] && [rest[1] hasSuffix:@".m4s"]) {
-                NSString *n = [rest[1] stringByDeletingPathExtension];
-                NSScanner *sc = [NSScanner scannerWithString:n];
-                long long k;
-                if ([sc scanLongLong:&k] && sc.isAtEnd && k >= 0) { [s.transcode serveSegment:(NSUInteger)k to:x]; return; }
-            }
+            if (rest.count == 2 && [what isEqualToString:@"s"] && Numbered(rest[1], @"m4s") >= 0) { [s.transcode serveSegment:(NSUInteger)Numbered(rest[1], @"m4s") to:x]; return; }
+            break;
+        case SFWebStreamLive:
+            if (rest.count == 1 && [what isEqualToString:@"index.m3u8"]) { [s.liveTranscode servePlaylist:x]; return; }
+            if (rest.count == 2 && [what isEqualToString:@"init"] && Numbered(rest[1], @"mp4") >= 0) { [s.liveTranscode serveInit:(NSUInteger)Numbered(rest[1], @"mp4") to:x]; return; }
+            if (rest.count == 2 && [what isEqualToString:@"s"] && Numbered(rest[1], @"m4s") >= 0) { [s.liveTranscode serveSegment:(NSUInteger)Numbered(rest[1], @"m4s") to:x]; return; }
             break;
     }
     [x respondJSON:404 object:SFWebError(SFWebErrNotFound, @"Nicht gefunden.")];

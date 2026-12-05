@@ -26,12 +26,21 @@ static int Interrupted(void *opaque) {
     int64_t _step;   // µs a blocking step may take
     BOOL _broken;    // a read or seek failed or was cut off
     enum AVMediaType _type;
+    int _liveStart;  // > 0: a live playlist, opened that many segments before its end
 }
 
 + (instancetype)open:(NSString *)url type:(enum AVMediaType)type timeout:(NSTimeInterval)seconds error:(NSString **)why {
+    return [self open:url type:type timeout:seconds liveStart:0 error:why];
+}
+
++ (instancetype)open:(NSString *)url type:(enum AVMediaType)type timeout:(NSTimeInterval)seconds
+           liveStart:(int)segmentsBack error:(NSString **)why {
     SFAVInput *i = [SFAVInput new];
+    i->_liveStart = MAX(0, segmentsBack);
     return [i openURL:url type:type timeout:seconds error:why] ? i : nil;
 }
+
+- (BOOL)live { return _liveStart > 0; }
 
 - (instancetype)init {
     if ((self = [super init])) _guard = calloc(1, sizeof *_guard);
@@ -56,6 +65,8 @@ static int Interrupted(void *opaque) {
         av_dict_set(&o, "seekable", "1", 0);              // the local routes all answer Range
         av_dict_set(&o, "reconnect", "0", 0);             // a failed read is the job's to handle (the deadline)
     }
+    // FFmpeg's HLS demuxer starts a live playlist this many segments before its end (its default: 3)
+    if (_liveStart) av_dict_set_int(&o, "live_start_index", -_liveStart, 0);
     [self arm];
     int r = avformat_open_input(&fc, url.UTF8String, NULL, &o);
     av_dict_free(&o);
@@ -75,7 +86,9 @@ static int Interrupted(void *opaque) {
     for (;;) {
         if (_guard->cancelled) return AVERROR_EXIT;   // not read: the demuxer stays whole
         [self arm];
+        int64_t t0 = av_gettime_relative();
         int r = av_read_frame(_format, packet);
+        _waitedUs += av_gettime_relative() - t0;
         _guard->deadline = 0;
         if (r < 0 && r != AVERROR_EOF) _broken = YES;
         if (r < 0) return _guard->cancelled ? AVERROR_EXIT : r;
@@ -90,6 +103,7 @@ static int Interrupted(void *opaque) {
 static const int64_t kHLSAudioLeadUs = 10000000;
 
 - (BOOL)seek:(int64_t)us {
+    if (_liveStart) return YES;   // a live playlist is read from where it starts (FFmpeg can't seek one)
     if (_stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO && strcmp(_format->iformat->name, "hls") == 0) us -= kHLSAudioLeadUs;
     int64_t ts = av_rescale_q(us + _originUs, AV_TIME_BASE_Q, _stream->time_base);
     if (_stream->start_time != AV_NOPTS_VALUE && ts < _stream->start_time) ts = _stream->start_time;
@@ -129,7 +143,7 @@ static NSString *PoolKey(NSString *url, enum AVMediaType type) { return [NSStrin
     SFAVInput *i;
     @synchronized (self) { i = _kept[PoolKey(url, type)]; [_kept removeObjectForKey:PoolKey(url, type)]; }
     if (i) { [i reuse]; return i; }
-    return [SFAVInput open:url type:type timeout:seconds error:why];
+    return [self fresh:url type:type timeout:seconds error:why];
 }
 
 - (void)keep:(SFAVInput *)input url:(NSString *)url {
@@ -138,6 +152,9 @@ static NSString *PoolKey(NSString *url, enum AVMediaType type) { return [NSStrin
 }
 
 - (void)drain { @synchronized (self) { [_kept removeAllObjects]; } }
+- (SFAVInput *)fresh:(NSString *)url type:(enum AVMediaType)type timeout:(NSTimeInterval)seconds error:(NSString **)why {
+    return [SFAVInput open:url type:type timeout:seconds liveStart:self.liveStart error:why];
+}
 @end
 
 @implementation SFAVProbe {
@@ -145,10 +162,16 @@ static NSString *PoolKey(NSString *url, enum AVMediaType type) { return [NSStrin
 }
 
 + (instancetype)probeVideo:(NSString *)videoURL audio:(NSString *)audioURL timeout:(NSTimeInterval)seconds error:(NSString **)why {
-    SFAVInput *v = [SFAVInput open:videoURL type:AVMEDIA_TYPE_VIDEO timeout:seconds error:why];
+    return [self probeVideo:videoURL audio:audioURL pool:nil timeout:seconds error:why];
+}
+
++ (instancetype)probeVideo:(NSString *)videoURL audio:(NSString *)audioURL pool:(SFAVInputPool *)pool
+                   timeout:(NSTimeInterval)seconds error:(NSString **)why {
+    int live = pool.liveStart;
+    SFAVInput *v = [SFAVInput open:videoURL type:AVMEDIA_TYPE_VIDEO timeout:seconds liveStart:live error:why];
     if (!v) return nil;
     NSString *ignored = nil;   // a video without sound is still a video
-    SFAVInput *a = [SFAVInput open:audioURL ?: videoURL type:AVMEDIA_TYPE_AUDIO timeout:seconds error:&ignored];
+    SFAVInput *a = [SFAVInput open:audioURL ?: videoURL type:AVMEDIA_TYPE_AUDIO timeout:seconds liveStart:live error:&ignored];
     SFAVProbe *p = [SFAVProbe new];
     [p describeVideo:v audio:a separate:audioURL != nil];
     p->_v = v; p->_a = a;
@@ -177,8 +200,9 @@ static NSString *PoolKey(NSString *url, enum AVMediaType type) { return [NSStrin
         AVCodecParameters *ap = a.stream->codecpar;
         _audioCodec = ap->codec_id;
         _audioTag = SFAVHLSCodec(ap->codec_id);
-        // AAC needs its AudioSpecificConfig (an ADTS stream from a TS has none)
-        _audioCopyable = ap->codec_id == AV_CODEC_ID_AAC && ap->extradata_size > 0;
+        // AAC: with its AudioSpecificConfig, or ADTS (a TS's, packed audio's: no config - SFSegmentCopy
+        // makes it from the headers, aac_adtstoasc). LATM is another codec id.
+        _audioCopyable = ap->codec_id == AV_CODEC_ID_AAC;
     }
     _mp4File = !separate && strstr(v.format->iformat->name, "mp4") != NULL;
     const char *fmt = v.format->iformat->name;

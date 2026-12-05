@@ -90,6 +90,52 @@ static NSArray *Encodable(void) { return @[@"av01", @"avc1"]; }
 
 + (int)maxHeightFor:(NSString *)codec { return [codec isEqualToString:@"av01"] ? kMaxHeightAV1 : kMaxHeight; }
 
++ (NSArray *)planLive:(NSString *)video audio:(NSString *)audio formats:(NSSet *)formats pool:(SFAVInputPool *)pool
+                 asIs:(BOOL *)asIs error:(NSString **)why {
+    *asIs = NO;
+    SFAVProbe *p = [SFAVProbe probeVideo:video audio:audio pool:pool timeout:kProbeTimeout error:why];
+    if (!p) return nil;
+    BOOL decodes = p.videoTag && [formats containsObject:p.videoTag];
+    NSString *codec = nil;   // the most efficient the client decodes, if more efficient than the source
+    for (NSString *c in Encodable())
+        if ([formats containsObject:c] && !(decodes && Efficiency(c) <= Efficiency(p.videoTag))) { codec = c; break; }
+    if (![codec isEqualToString:@"av01"]) { *asIs = YES; return nil; }   // live H.264 is the source's own already
+    if (p.audioCodec != AV_CODEC_ID_NONE && ![formats containsObject:@"mp4a"]) {
+        if (why) *why = [NSString stringWithFormat:@"%@ - the client decodes neither its audio nor AAC", p.summary];
+        return nil;
+    }
+    SFSegmentMode audioMode = p.audioCodec == AV_CODEC_ID_NONE ? SFSegmentModeNone : p.audioCopyable ? SFSegmentModeCopy : SFSegmentModeEncode;
+    NSMutableArray *ladder = [NSMutableArray new];
+    SFSegmentPlan *(^rendition)(void) = ^SFSegmentPlan *{
+        SFSegmentPlan *r = [SFSegmentPlan new];
+        r.videoURL = video; r.audioURL = audio; r.originUs = p.originUs; r.inputs = pool; r.audioMode = audioMode;
+        r.starts = @[@0];
+        return r;
+    };
+    SFSegmentPlan *full = rendition();
+    if (![self capPlan:full probe:p codec:codec]) { if (why) *why = [NSString stringWithFormat:@"%@ - no AV1 encoder", p.summary]; return nil; }
+    full.videoMode = SFSegmentModeEncode;
+    [ladder addObject:full];
+    if (full.fps > 31) {   // every second frame left out: 720p50 -> 720p25
+        SFSegmentPlan *half = rendition();
+        half.videoMode = SFSegmentModeEncode; half.encoder = full.encoder;
+        half.width = full.width; half.height = full.height; half.fps = full.fps / 2;
+        half.bitrate = (long long)MIN(4e6, MAX(1e6, 0.05 * half.width * half.height * half.fps));
+        half.segment = MAX(1, llround(kSegment * half.fps)) / half.fps;
+        [ladder addObject:half];
+    }
+    if (decodes && p.videoTag) {   // the source's own video, as the client would get it without Sofa
+        SFSegmentPlan *copy = rendition();
+        copy.videoMode = SFSegmentModeCopy; copy.segment = kSegment;
+        [ladder addObject:copy];
+    }
+    [p keepInputsIn:pool video:video audio:audio];   // the first job goes on with them
+    NSMutableArray *said = [NSMutableArray new];
+    for (SFSegmentPlan *r in ladder) [said addObject:[self describe:r]];
+    SFLog(@"transcode: live %@ -> %@", p.summary, [said componentsJoinedByString:@"; slower: "]);
+    return ladder;
+}
+
 // Encoder, size, rate, bit rate and segments of a video encoded into `codec` (avc1 | av01); NO without
 // an encoder for it
 + (BOOL)capPlan:(SFSegmentPlan *)plan probe:(SFAVProbe *)p codec:(NSString *)codec {

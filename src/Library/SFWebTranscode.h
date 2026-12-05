@@ -42,4 +42,11 @@
 // worth sending even an H.264 source the client plays as it is through the segmenter
 + (BOOL)encodesBetterThanH264For:(NSSet *)formats;
 + (int)maxHeightFor:(NSString *)codec;   // the most lines a video is encoded into (avc1 1080, av01 720)
+// A live source (`video` + `audio`: live HLS media playlists through the media proxy, read from
+// `pool`'s liveStart) for a client decoding `formats`: its renditions, best first (docs/streaming.md
+// "Lives") - AV1 at the source's frame rate, AV1 at half of it (a source faster than 30 fps), the
+// source's own video copied (when the client decodes it); the audio copied where it is AAC, else AAC.
+// nil when there is nothing better than the source to send (*asIs) or it can't be (*why). Blocking.
++ (NSArray *)planLive:(NSString *)video audio:(NSString *)audio formats:(NSSet *)formats pool:(SFAVInputPool *)pool
+                 asIs:(BOOL *)asIs error:(NSString **)why;
 @end

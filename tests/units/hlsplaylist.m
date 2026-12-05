@@ -49,5 +49,11 @@ int main(void) { @autoreleasepool {
     expect(v.count == 2 && [v[0] isEqual:@"https://cdn.example/vod/v720.m3u8"] && bw == 3000000, "up to 720 lines (a re-encode into 720p): the 720p variant");
     expect([SFHLSOneVariant(master, base, 720) rangeOfString:@"v1080.m3u8"].location == NSNotFound, "... and the master reduced to it");
     expect([SFHLSOneVariant(@"#EXTM3U\n#EXTINF:4,\nseg.ts\n", base, kSFHLSMaxHeight) isEqual:@"#EXTM3U\n#EXTINF:4,\nseg.ts\n"], "no variants: the playlist as it is");
+    // how far before a live end a reader starts to have so many seconds at once
+    NSString *live = @"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:2,\na.ts\n#EXTINF:2,\nb.ts\n#EXTINF:2.005,\nc.ts\n#EXTINF:1.5,\nd.ts\n";
+    expect(SFHLSSegmentsFromEnd(live, 3) == 2, "segments from the end: 3 s are the last two (1.5 + 2.005)");
+    expect(SFHLSSegmentsFromEnd(live, 3.5) == 2 && SFHLSSegmentsFromEnd(live, 3.6) == 3, "... exactly at the sum, one more past it");
+    expect(SFHLSSegmentsFromEnd(live, 60) == 4, "a shorter playlist: all of it");
+    expect(SFHLSSegmentsFromEnd(@"#EXTM3U\n", 12) == 0, "no segments: none");
     return bad ? 1 : 0;
 } }

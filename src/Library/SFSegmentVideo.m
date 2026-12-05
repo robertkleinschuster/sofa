@@ -230,6 +230,8 @@ static NSDictionary *EncoderOrder(void) {
 - (const AVCodecParameters *)parameters { return _par; }
 - (AVRational)timeBase { return kTB; }
 - (void)cancel { _cancelled = YES; [_in cancel]; }
+- (int64_t)waitedUs { return _in.waitedUs; }
+- (int64_t)startedUs { return _startUs; }
 
 - (BOOL)startAt:(int64_t)us error:(NSString **)why {
     if (!_in && ![self openWithError:why]) return NO;
@@ -293,7 +295,8 @@ static NSDictionary *EncoderOrder(void) {
 // up to it. A seek lands on the keyframe before the target where the container has an index; HLS lands
 // on a segment's start (FFmpeg's demuxer: the one before, at a boundary) - ORF's 9.6 s segments with a
 // keyframe every 4.8 s made a seek decode (and drop) 9 s of 720p50 first: 2.2 s; from the keyframe
-// 0.3 s (measured 2026-11-27).
+// 0.3 s (measured 2026-11-27). A source with no keyframe at or before the start (a live playlist read
+// from where it begins) is decoded from its first keyframe after it: never from a frame without its references.
 - (int)nextPacket:(AVPacket *)pkt {
     if (_seeking) {
         _seeking = NO;
@@ -306,10 +309,11 @@ static NSDictionary *EncoderOrder(void) {
             int64_t dts = [_in microseconds:pkt->dts != AV_NOPTS_VALUE ? pkt->dts : pkt->pts];
             BOOL key = (pkt->flags & AV_PKT_FLAG_KEY) != 0;
             BOOL atStart = dts != AV_NOPTS_VALUE && dts >= _startUs;   // no later keyframe can show at or before it
-            if (key && pts != AV_NOPTS_VALUE && pts <= _startUs + kSlackUs) gop = [NSMutableArray new];
-            if (gop || atStart) { if (!gop) gop = [NSMutableArray new]; [gop addObject:[SFAVPacket taking:pkt]]; }
+            // the last keyframe at or before the start - or, while there is none, the first one at all
+            if (key && pts != AV_NOPTS_VALUE && (pts <= _startUs + kSlackUs || !gop)) gop = [NSMutableArray new];
+            if (gop) [gop addObject:[SFAVPacket taking:pkt]];
             else av_packet_unref(pkt);
-            if (atStart) break;
+            if (gop && atStart) break;
         }
         _queued = gop;
     }

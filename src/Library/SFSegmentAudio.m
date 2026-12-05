@@ -40,6 +40,8 @@ static const int kRate = 48000;
 - (const AVCodecParameters *)parameters { return _par; }
 - (AVRational)timeBase { return (AVRational){1, kRate}; }
 - (void)cancel { _cancelled = YES; [_in cancel]; }
+- (int64_t)waitedUs { return _in.waitedUs; }
+- (int64_t)startedUs { return _startUs; }
 
 - (BOOL)startAt:(int64_t)us error:(NSString **)why {
     if (!_in && ![self openWithError:why]) return NO;

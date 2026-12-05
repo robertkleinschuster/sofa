@@ -3,6 +3,7 @@
 #import "SFApp.h"
 #import "SFWebHLS.h"
 #import "SFWebTranscode.h"
+#import "SFLiveTranscode.h"
 
 typedef NS_ENUM(NSInteger, SFWebStreamKind) {
     SFWebStreamDash,       // a video + audio pair of fragmented MP4 tracks -> HLS (SFWebHLS)
@@ -10,6 +11,7 @@ typedef NS_ENUM(NSInteger, SFWebStreamKind) {
     SFWebStreamFile,       // a local route serving one file (media proxy, the store)
     SFWebStreamLocalFile,  // a file on this disk (an old download)
     SFWebStreamSegmented,  // cut into HLS segments on demand, tracks copied or encoded (SFWebTranscode)
+    SFWebStreamLive,       // a live channel as Sofa's own live HLS, encoded as it comes (SFLiveTranscode)
 };
 
 @interface SFWebStream : NSObject
@@ -23,6 +25,7 @@ typedef NS_ENUM(NSInteger, SFWebStreamKind) {
 @property (nonatomic, copy) NSArray *prefixes;         // local URLs this stream may reach (route prefixes)
 @property (nonatomic, strong) NSURL *proxied;          // a media proxy session opened for it (released at the end)
 @property (nonatomic, strong) SFWebTranscode *transcode;   // segmented: its session (closed at the end)
+@property (nonatomic, strong) SFLiveTranscode *liveTranscode;   // live: its session (closed at the end)
 @property (nonatomic) BOOL live, saved, everSaved, everPlayed;
 @property (atomic) BOOL paused;                        // its last report said "paused" (it may stay unused longer)
 @property (atomic) NSTimeInterval lastUsed;
@@ -53,4 +56,16 @@ typedef NS_ENUM(NSInteger, SFWebStreamKind) {
 // variant the media proxy keeps (the best up to 720 lines, the AV1 cap) and its default audio rendition re-encoded by
 // the segmenter; done(NO) leaves `s` as the playlist. Main thread.
 - (void)segmentHLS:(SFWebStream *)s formats:(NSSet *)formats done:(void (^)(BOOL segmented))done;
+// An HLS upstream's tracks for a re-encode into `maxHeight` lines: the media proxy's root asked for that
+// variant; @[variant, audio rendition?] (a media playlist: itself), nil + *status when it answered no
+// playlist. Blocking.
+- (NSArray *)hlsTracksOf:(SFWebStream *)s maxHeight:(int)maxHeight status:(NSInteger *)status;
+@end
+
+@interface SFWebStreams (Live)   // SFWebStreams+Live.m
+// A live channel (`s` HLS, live) for a client Sofa can send something better than H.264: Sofa's own
+// live presentation (SFLiveTranscode) - done(YES) with `s` live-segmented once its first segment is made;
+// done(NO) leaves `s` as the channel's playlist (no encoder, another device's playback encodes, the
+// source or the encoder failed). Main thread.
+- (void)segmentLive:(SFWebStream *)s formats:(NSSet *)formats done:(void (^)(BOOL segmented))done;
 @end

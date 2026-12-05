@@ -4,6 +4,9 @@
 #include <libavutil/opt.h>
 
 static const NSTimeInterval kReadTimeout = 20;   // one blocking read of a source (a local route or file)
+// dev instances: SOFA_LIVE_THROTTLE=<s> of extra work per encoded live segment - an encoder too slow for
+// real time, for the tests of the live ladder (SFLivePace)
+static NSTimeInterval LiveThrottle(void) { return SFDevSeconds(@"SOFA_LIVE_THROTTLE", 0); }
 
 @implementation SFSegmentPlan
 - (NSUInteger)segmentAt:(double)seconds {
@@ -23,12 +26,27 @@ static int CollectBytes(void *opaque, const uint8_t *buf, int size) {
     id<SFSegmentTrack> _video, _audio;
     AVFormatContext *_mux;
     NSMutableData *_bytes;     // what the muxer wrote since it was last taken
+    BOOL _live;
+    int64_t _liveStartUs;
 }
 
 - (instancetype)initWithPlan:(SFSegmentPlan *)plan from:(NSUInteger)first {
     if ((self = [super init])) { _plan = plan; _first = first; _next = first; _bytes = [NSMutableData new]; }
     return self;
 }
+
+- (instancetype)initWithPlan:(SFSegmentPlan *)plan liveFrom:(int64_t)startUs number:(NSUInteger)first {
+    if ((self = [self initWithPlan:plan from:first])) { _live = YES; _liveStartUs = startUs; }
+    return self;
+}
+
+// Where segment n ends (µs of the timeline; INT64_MAX: at the source's end)
+- (int64_t)endOf:(NSUInteger)n start:(int64_t)startUs {
+    if (_live) return startUs + (int64_t)llround((double)(n - _first + 1) * _plan.segment * 1e6);
+    return n + 1 < _plan.starts.count ? (int64_t)([_plan.starts[n + 1] doubleValue] * 1e6) : INT64_MAX;
+}
+
+- (int64_t)waited { return _video.waitedUs + _audio.waitedUs; }
 
 - (void)dealloc {
     if (_mux) {
@@ -72,27 +90,35 @@ static int CollectBytes(void *opaque, const uint8_t *buf, int size) {
     video.inputs = p.inputs; audio.inputs = p.inputs;
     @synchronized (self) { _video = video; _audio = audio; }
     if (self.cancelled) return nil;
-    int64_t startUs = (int64_t)([p.starts[_first] doubleValue] * 1e6);
+    int64_t startUs = _live ? _liveStartUs : (int64_t)([p.starts[_first] doubleValue] * 1e6);
     NSString *why = nil;
+    if (_live && ![self liveStart:&startUs error:&why]) return [@"video: " stringByAppendingString:why ?: @"?"];
     // how long a start takes, by step (the log: what a viewer waits for)
     CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent(), tVideo, tAudio;
     if (![_video startAt:startUs error:&why]) return [@"video: " stringByAppendingString:why ?: @"?"];
+    // a live job's segments (and its audio) begin where its video does: a copied video's first keyframe
+    if (_live && _video.startedUs > startUs) startUs = _liveStartUs = _video.startedUs;
     tVideo = CFAbsoluteTimeGetCurrent();
     if (_audio && ![_audio startAt:startUs error:&why]) return [@"audio: " stringByAppendingString:why ?: @"?"];
     tAudio = CFAbsoluteTimeGetCurrent();
     if ((why = [self openMuxer])) return why;
     if (self.onInit) self.onInit([self takeBytes]);
     BOOL videoEnded = NO, audioEnded = NO;
-    for (NSUInteger n = _first; n < p.starts.count && !self.cancelled; n++) {
-        int64_t endUs = n + 1 < p.starts.count ? (int64_t)([p.starts[n + 1] doubleValue] * 1e6) : INT64_MAX;
+    for (NSUInteger n = _first; (_live || n < p.starts.count) && !self.cancelled; n++) {
+        int64_t endUs = [self endOf:n start:startUs];
+        CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+        int64_t waited = [self waited];
         NSArray *v = [_video packetsUntil:endUs eof:&videoEnded error:&why];
         if (!v) return self.cancelled ? nil : [@"video: " stringByAppendingString:why ?: @"?"];
         NSArray *a = _audio ? [_audio packetsUntil:endUs eof:&audioEnded error:&why] : @[];
         if (!a) return self.cancelled ? nil : [@"audio: " stringByAppendingString:why ?: @"?"];
+        if (_live && !v.count) break;   // the source ended
         if ((why = [self writeFragment:v audio:a])) return why;
         NSData *segment = [self takeBytes];
-        if (n == _first) SFLog(@"transcode: job from segment %lu: video open %.0f ms, audio %.0f ms, first segment %.0f ms later",
-                               (unsigned long)n, (tVideo - t0) * 1000, (tAudio - tVideo) * 1000, (CFAbsoluteTimeGetCurrent() - tAudio) * 1000);
+        if (_live && p.videoMode == SFSegmentModeEncode && LiveThrottle() > 0) [NSThread sleepForTimeInterval:LiveThrottle()];
+        [self measure:v began:began waited:waited];
+        if (n == _first) SFLog(@"transcode: job from segment %lu (%.2f s): video open %.0f ms, audio %.0f ms, first segment %.0f ms later",
+                               (unsigned long)n, startUs / 1e6, (tVideo - t0) * 1000, (tAudio - tVideo) * 1000, (CFAbsoluteTimeGetCurrent() - tAudio) * 1000);
         _next = n + 1;
         if (!self.onSegment || !self.onSegment(n, segment)) return nil;
         if (videoEnded && (!_audio || audioEnded)) break;   // the source is shorter than its stated duration
@@ -154,6 +180,31 @@ static int CollectBytes(void *opaque, const uint8_t *buf, int size) {
     if (r < 0) return [NSString stringWithFormat:@"MP4 fragment: %s", av_err2str(r)];
     avio_flush(_mux->pb);
     return nil;
+}
+
+// A live job begins where asked or, when its source begins later (opened anew: from a little before its
+// live end), there: the video's input says where it begins (it stays in the pool for the track)
+- (BOOL)liveStart:(int64_t *)startUs error:(NSString **)why {
+    SFSegmentPlan *p = _plan;
+    SFAVInput *in = [p.inputs open:p.videoURL type:AVMEDIA_TYPE_VIDEO timeout:kReadTimeout error:why];
+    if (!in) return NO;
+    in.originUs = p.originUs;
+    int64_t begins = in.stream->start_time != AV_NOPTS_VALUE ? [in microseconds:in.stream->start_time] : *startUs;
+    [p.inputs keep:in url:p.videoURL];
+    *startUs = _liveStartUs = MAX(*startUs, begins);
+    return YES;
+}
+
+// The segment just made: its length by its video packets (now in the muxer's time base), the work it
+// took (its time minus the reads' waits), where it ends on the timeline
+- (void)measure:(NSArray *)video began:(CFAbsoluteTime)began waited:(int64_t)waited {
+    if (!video.count) { _madeSeconds = 0; _madeCost = 0; return; }
+    AVRational tb = _mux->streams[0]->time_base;
+    AVPacket *first = [video.firstObject packet], *last = [video.lastObject packet];
+    int64_t end = last->dts + MAX(last->duration, 0);
+    _madeSeconds = (end - first->dts) * av_q2d(tb);
+    _madeEndUs = av_rescale_q(end, tb, AV_TIME_BASE_Q) - SFSegmentOffsetUs;
+    _madeCost = MAX(0, CFAbsoluteTimeGetCurrent() - began - ([self waited] - waited) / 1e6);
 }
 
 - (NSData *)takeBytes {

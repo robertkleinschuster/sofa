@@ -184,6 +184,12 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
         }];
         return;
     }
+    // a live channel for a client decoding AV1: Sofa's own live presentation in AV1 (docs/streaming.md
+    // "Lives"); the channel's stream as it is when that can't be
+    if (s.kind == SFWebStreamHLS && s.live && [SFWebTranscode encodesBetterThanH264For:formats]) {
+        [self segmentLive:s formats:formats done:^(BOOL segmented) { [self opened:s app:app duration:item.duration done:done]; }];
+        return;
+    }
     if (s.kind == SFWebStreamHLS || s.live) { [self opened:s app:app duration:item.duration done:done]; return; }
     if (!stored && !better) { [self source:s answers:local app:app then:^{ [self opened:s app:app duration:item.duration done:done]; } done:done]; return; }
     // a stored file: as it is where the client plays it (an MP4 of its codecs), else through the segmenter
@@ -276,16 +282,20 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     for (SFWebStream *old in ended) { [self endSession:old app:[SFAppRegistry appForItem:old.item]]; [self ended:old why:@"the device opened another"]; }
     if (!_sweep) _sweep = [NSTimer scheduledTimerWithTimeInterval:MIN(60, IdleLimit() / 2) target:self selector:@selector(sweep) userInfo:nil repeats:YES];
     [self observeSessionsOf:app];
-    NSString *kindName = s.kind == SFWebStreamDash || s.kind == SFWebStreamHLS || s.kind == SFWebStreamSegmented ? @"hls" : @"file";
+    BOOL ours = s.kind == SFWebStreamDash || s.kind == SFWebStreamSegmented || s.kind == SFWebStreamLive;   // playlists Sofa makes
+    NSString *kindName = ours || s.kind == SFWebStreamHLS ? @"hls" : @"file";
     // an HLS playlist is served at its own local path (l/<port>/<path>): relative URIs in it resolve as they do locally
-    NSString *path = s.kind == SFWebStreamDash || s.kind == SFWebStreamSegmented ? @"index.m3u8"
+    NSString *path = ours ? @"index.m3u8"
                    : s.kind == SFWebStreamHLS ? [NSString stringWithFormat:@"l/%@%@", s.upstream.port, CFBridgingRelease(CFURLCopyPath((__bridge CFURLRef)s.upstream))]
                    : [@"media" stringByAppendingString:s.upstream.path.pathExtension.length ? [@"." stringByAppendingString:s.upstream.path.pathExtension] : @""];
     SFLog(@"web: stream %@ for %@ (%@, device %@)", [s.identifier substringToIndex:6], s.item.identifier,
-          s.transcode ? [@"segments " stringByAppendingString:s.transcode.mode] : @[@"dash", @"hls", @"file", @"local file", @"segments"][s.kind], s.device);
+          s.transcode ? [@"segments " stringByAppendingString:s.transcode.mode]
+          : s.liveTranscode ? [@"live segments " stringByAppendingString:s.liveTranscode.mode]
+          : @[@"dash", @"hls", @"file", @"local file", @"segments", @"live"][s.kind], s.device);
     NSMutableDictionary *answer = [@{@"stream": s.identifier, @"kind": kindName, @"url": [NSString stringWithFormat:@"/m/%@/%@", s.identifier, path],
            @"start": @(start), @"duration": @(duration > 0 ? duration : 0), @"live": @(s.live), @"title": s.item.title ?: @""} mutableCopy];
     if (s.transcode) answer[@"segmented"] = s.transcode.mode;   // what the segmenter does (diagnostics)
+    if (s.liveTranscode) answer[@"segmented"] = s.liveTranscode.mode;
     done(answer, 200, nil, nil);
 }
 
@@ -359,7 +369,7 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
         for (SFWebStream *s in idle) [_streams removeObjectForKey:s.identifier];
         if (!_streams.count) { [_sweep invalidate]; _sweep = nil; }
     }
-    for (SFWebStream *s in waiting) [s.transcode dropSegments];   // a paused stream holds no made segments meanwhile
+    for (SFWebStream *s in waiting) { [s.transcode dropSegments]; [s.liveTranscode dropSegments]; }   // a paused stream holds no made segments meanwhile
     for (SFWebStream *s in idle) { [self endSession:s app:[SFAppRegistry appForItem:s.item]]; [self ended:s why:s.paused ? @"paused too long" : @"unused"]; }
 }
 
@@ -392,6 +402,7 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
 - (void)ended:(SFWebStream *)s why:(NSString *)why {
     if (s.proxied) [[SFMediaProxy shared] releaseURL:s.proxied];
     [s.transcode close];
+    [s.liveTranscode close];
     SFLog(@"web: stream %@ ended (%@)", [s.identifier substringToIndex:6], why);
 }
 

@@ -22,6 +22,16 @@ mkdir -p "$T/media/hls" && (cd "$T/media/hls" && /opt/local/bin/ffmpeg -v error 
   -map 0:v -map 1:a -c:v libx264 -preset ultrafast -g 50 -pix_fmt yuv420p -c:a aac -output_ts_offset 10 -f hls -hls_time 4 -hls_playlist_type vod \
   -hls_segment_filename 's_%v_%d.ts' -master_pl_name master.m3u8 -var_stream_map "v:0,agroup:aud a:0,agroup:aud,default:yes" 'p_%v.m3u8') \
   || { echo "ffmpeg failed"; exit 1; }
+# live_media SECONDS: a live channel as a broadcaster sends it (Das Erste's kind: a master, a video variant
+# and a separate audio rendition, 2-s segments, a sliding window of a minute) - here H.264 640x360 50 fps with a
+# keyframe every 2 s and AAC in MPEG-TS (ADTS), made as it plays (ffmpeg -re) for SECONDS; its PID in LIVEGEN
+live_media() {
+  mkdir -p "$T/media/live"
+  (cd "$T/media/live" && exec /opt/local/bin/ffmpeg -v error -re -f lavfi -i testsrc2=size=640x360:rate=50 -f lavfi -i sine=f=440:sample_rate=48000 \
+    -t "$1" -map 0:v -map 1:a -c:v libx264 -preset ultrafast -g 100 -keyint_min 100 -sc_threshold 0 -pix_fmt yuv420p -b:v 600k -c:a aac -b:a 128k \
+    -f hls -hls_time 2 -hls_list_size 30 -hls_flags delete_segments+independent_segments+temp_file -hls_segment_filename 'l_%v_%d.ts' \
+    -master_pl_name master.m3u8 -var_stream_map "v:0,agroup:aud a:0,agroup:aud,default:yes" 'l_%v.m3u8' 2>"$T/live.log") & LIVEGEN=$!
+}
 cat > "$T/srv.py" <<'PY'
 import http.server, sys, os
 ROOT = sys.argv[1]

@@ -17,6 +17,11 @@ NSString *SFAVHLSCodec(enum AVCodecID codec);
 // Opens `url` (a path or an http://127.0.0.1 route) and picks the best stream of `type`; nil + *why
 // when it can't. Seconds: the bound of every single blocking step (open, a read, a seek).
 + (instancetype)open:(NSString *)url type:(enum AVMediaType)type timeout:(NSTimeInterval)seconds error:(NSString **)why;
+// ... a live HLS media playlist (docs/streaming.md "Lives"): read from `segmentsBack` segments before its
+// live end on, as the source delivers - never sought (a seek is a no-op: the tracks cut where they start)
++ (instancetype)open:(NSString *)url type:(enum AVMediaType)type timeout:(NSTimeInterval)seconds
+           liveStart:(int)segmentsBack error:(NSString **)why;
+@property (nonatomic, readonly) BOOL live;
 @property (nonatomic, readonly) AVFormatContext *format;
 @property (nonatomic, readonly) AVStream *stream;
 // The next packet of the stream (the caller unrefs it): 0, AVERROR_EOF or another error
@@ -28,6 +33,9 @@ NSString *SFAVHLSCodec(enum AVCodecID codec);
 @property (nonatomic) int64_t originUs;
 - (int64_t)microseconds:(int64_t)ts;      // a timestamp of the stream as a position (µs; AV_NOPTS_VALUE stays)
 - (int64_t)durationMicroseconds:(int64_t)d;   // a duration in the stream's time base, in µs
+// µs spent blocked in reads and seeks so far (waiting for the source, not working): a live job's own
+// cost is its time minus this (SFLivePace)
+@property (nonatomic, readonly) int64_t waitedUs;
 - (void)cancel;                           // any thread: the current and every later read fails
 @property (nonatomic, readonly) BOOL cancelled;
 // No read or seek of it failed or was cut off (a cancel between reads leaves it whole): another job may
@@ -41,6 +49,8 @@ NSString *SFAVHLSCodec(enum AVCodecID codec);
 // 2026-11-27); the probe's inputs serve the first job, a cancelled job's the next (a seek). At most one
 // per source and type; any thread.
 @interface SFAVInputPool : NSObject
+// > 0: its sources are live HLS playlists, opened that many segments before their live end (SFAVInput)
+@property (atomic) int liveStart;
 // a kept input of `url` and `type` (reused), else a new one
 - (SFAVInput *)open:(NSString *)url type:(enum AVMediaType)type timeout:(NSTimeInterval)seconds error:(NSString **)why;
 - (void)keep:(SFAVInput *)input url:(NSString *)url;   // when it is reusable
@@ -50,9 +60,14 @@ NSString *SFAVHLSCodec(enum AVCodecID codec);
 // What a source is: its video and audio tracks (`audioURL` nil: the audio is in the video's input)
 @interface SFAVProbe : NSObject
 + (instancetype)probeVideo:(NSString *)videoURL audio:(NSString *)audioURL timeout:(NSTimeInterval)seconds error:(NSString **)why;
+// ... its inputs opened as `pool` opens them (a live source: its liveStart) and left there for the first job
++ (instancetype)probeVideo:(NSString *)videoURL audio:(NSString *)audioURL pool:(SFAVInputPool *)pool
+                   timeout:(NSTimeInterval)seconds error:(NSString **)why;
 @property (nonatomic, readonly) enum AVCodecID videoCodec, audioCodec;   // AV_CODEC_ID_NONE: no such track
 @property (nonatomic, readonly, copy) NSString *videoTag, *audioTag;     // SFAVHLSCodec (nil: none / not one of Apple's HLS codecs)
-@property (nonatomic, readonly) BOOL audioCopyable;   // its packets go into MP4 as they are (AAC with its config)
+// its packets go into MP4 as they are: AAC with its config, or ADTS (MPEG-TS, packed audio) - its
+// headers become the config (SFSegmentCopy: aac_adtstoasc)
+@property (nonatomic, readonly) BOOL audioCopyable;
 @property (nonatomic, readonly) int width, height, bitDepth;
 @property (nonatomic, readonly) double fps, duration;                    // frames per second, seconds
 @property (nonatomic, readonly) BOOL mp4File;                            // one MP4 file (video + audio) the client's player reads as is

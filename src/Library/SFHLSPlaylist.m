@@ -112,3 +112,23 @@ NSString *SFHLSOneVariant(NSString *master, NSString *base, int maxHeight) {
     return [out componentsJoinedByString:@"\n"];
 }
 
+
+int SFHLSSegmentsFromEnd(NSString *media, double seconds) {
+    NSMutableArray *durations = [NSMutableArray new];
+    double dur = -1;
+    for (NSString *raw in [media componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
+        NSString *l = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if ([l hasPrefix:@"#EXTINF:"]) { dur = [[l substringFromIndex:8] doubleValue]; continue; }
+        if (!l.length || [l hasPrefix:@"#"] || dur < 0) continue;
+        [durations addObject:@(dur)];
+        dur = -1;
+    }
+    double sum = 0;
+    int n = 0;
+    for (NSNumber *d in durations.reverseObjectEnumerator) {
+        if (sum >= seconds) break;
+        sum += d.doubleValue;
+        n++;
+    }
+    return n;
+}

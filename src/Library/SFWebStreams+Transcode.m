@@ -13,24 +13,29 @@ static const NSTimeInterval kMasterTimeout = 60;   // the media proxy fetches th
 
 @implementation SFWebStreams (Transcode)
 
+- (NSArray *)hlsTracksOf:(SFWebStream *)s maxHeight:(int)maxHeight status:(NSInteger *)status {
+    NSURLComponents *c = [NSURLComponents componentsWithURL:s.upstream resolvingAgainstBaseURL:NO];
+    NSString *q = [NSString stringWithFormat:@"height=%d", maxHeight];
+    c.percentEncodedQuery = c.percentEncodedQuery.length ? [c.percentEncodedQuery stringByAppendingFormat:@"&%@", q] : q;
+    SFLoopbackResponse *r = [SFLoopbackClient get:c.URL ?: s.upstream range:nil timeout:kMasterTimeout];
+    NSString *text = r.status == 200 && r.body ? [[NSString alloc] initWithData:r.body encoding:NSUTF8StringEncoding] : nil;
+    long long bandwidth = 0;
+    *status = r.status;
+    // a master: its variant + audio rendition; a media playlist: itself (audio inside)
+    return ![text hasPrefix:@"#EXTM3U"] ? nil
+         : [text rangeOfString:@"#EXT-X-STREAM-INF"].location != NSNotFound ? SFHLSChooseVariant(text, s.upstream.absoluteString, maxHeight, &bandwidth)
+         : @[s.upstream.absoluteString];
+}
+
 - (void)segmentHLS:(SFWebStream *)s formats:(NSSet *)formats done:(void (^)(BOOL))done {
     SFBackground(^{
         // the variant up to the re-encode's height (ORF: 720p instead of 1080p - 2.65x instead of 2.06x real
         // time here, a third fewer bytes from the source, measured 2026-11-27); the media proxy reduces its
         // master to it (a stored item has only its downloaded variant)
-        int maxHeight = [SFWebTranscode maxHeightFor:@"av01"];
-        NSURLComponents *c = [NSURLComponents componentsWithURL:s.upstream resolvingAgainstBaseURL:NO];
-        NSString *q = [NSString stringWithFormat:@"height=%d", maxHeight];
-        c.percentEncodedQuery = c.percentEncodedQuery.length ? [c.percentEncodedQuery stringByAppendingFormat:@"&%@", q] : q;
-        SFLoopbackResponse *r = [SFLoopbackClient get:c.URL ?: s.upstream range:nil timeout:kMasterTimeout];
-        NSString *text = r.status == 200 && r.body ? [[NSString alloc] initWithData:r.body encoding:NSUTF8StringEncoding] : nil;
-        long long bandwidth = 0;
-        // a master: its variant + audio rendition; a media playlist: itself (audio inside)
-        NSArray *tracks = ![text hasPrefix:@"#EXTM3U"] ? nil
-                        : [text rangeOfString:@"#EXT-X-STREAM-INF"].location != NSNotFound ? SFHLSChooseVariant(text, s.upstream.absoluteString, maxHeight, &bandwidth)
-                        : @[s.upstream.absoluteString];
+        NSInteger status = 0;
+        NSArray *tracks = [self hlsTracksOf:s maxHeight:[SFWebTranscode maxHeightFor:@"av01"] status:&status];
         SFMain(^{
-            if (!tracks.count) { SFLog(@"web: %@ as HLS (its playlist answered %ld)", s.item.identifier, (long)r.status); done(NO); return; }
+            if (!tracks.count) { SFLog(@"web: %@ as HLS (its playlist answered %ld)", s.item.identifier, (long)status); done(NO); return; }
             [self segment:s video:tracks[0] audio:tracks.count > 1 ? tracks[1] : nil keyframes:nil formats:formats
                      done:^(BOOL segmented, BOOL asIs, NSString *why) {
                 if (!segmented && !asIs) SFLog(@"web: %@ as HLS (%@)", s.item.identifier, why);

@@ -24,12 +24,16 @@ static const int64_t SFSegmentOffsetUs = 10000000;
 @property (nonatomic, strong) SFAVInputPool *inputs;
 // Opens the source (the first time) and goes to `us` (µs of the source): the first packet is the one at it
 - (BOOL)startAt:(int64_t)us error:(NSString **)why;
+// Where its first packet is after startAt: (µs of the source): `us` - a copied video's first keyframe at
+// or after it (a live source read from where it begins may have none at `us`)
+@property (nonatomic, readonly) int64_t startedUs;
 @property (nonatomic, readonly) const AVCodecParameters *parameters;   // the output's (after startAt:)
 @property (nonatomic, readonly) AVRational timeBase;                   // of the packets handed out
 // The packets from where the last call ended up to `endUs` (µs of the source; INT64_MAX: to the end),
 // in decode order, durations set. *eof: the source has nothing after them. nil + *why on an error.
 - (NSArray *)packetsUntil:(int64_t)endUs eof:(BOOL *)eof error:(NSString **)why;
 - (void)cancel;
+@property (nonatomic, readonly) int64_t waitedUs;   // µs blocked reading its source so far (SFAVInput)
 @end
 
 @interface SFSegmentCopy : NSObject <SFSegmentTrack>
