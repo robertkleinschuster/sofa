@@ -97,6 +97,10 @@ asks the viewer, closes the app and installs over it (same bundle id: the data s
   `DPNotice` (when a notice shows). Unit-tested on the Mac (`ios/Tests/DPTests.m`, a transport of its
   own - no portal needed). Sofa's side: `App/SFIUpdates` (Info.plist, the playback, the banner),
   `Screens/SFIAppSection`.
+- **Trying it on the phone without the portal**: `tools/dev-portal-mock IPA` serves the portal's contract
+  for that IPA on the tailnet (the machine's certificate, port 7450; `--answer not_published|not_allowed|
+  not_ready`, `--build`, `--notes`). Build the newer IPA with a portal config naming the mock, then install
+  an older one over the phone's (`SOFA_IOS_BUILD=N tools/ios run`) and tap „Aktualisieren".
 
 ## Structure (`ios/`)
 

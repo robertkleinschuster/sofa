@@ -13,6 +13,7 @@
 #   tools/ios shot NAME [args]   launch with args, wait, screenshot to build/ios/shots/NAME.png
 #   tools/ios log [secs]         the app's syslog lines for a while
 #   tools/ios test               Core's unit tests, built for this Mac, against api/examples
+#   SOFA_IOS_BUILD=N tools/ios build|run   the app as build N (an older one, to try an update over it)
 #
 # Needs: clang-22 + ld64.lld (MacPorts), the iOS SDK (SOFA_IOS_SDK), rcodesign, go-ios + usbmuxd,
 # and the signing material in ~/.config/sofa-ios (outside the repo: the repo is public); optional, the
@@ -73,7 +74,7 @@ build() {
   # Info.plist: the template with the bundle id and the build number (commits on master)
   local version build
   version=$(sed -n 's/^version //p' "$IOS/build.conf")
-  build=$(git -C "$SRC" rev-list --count HEAD 2>/dev/null || echo 1)
+  build=${SOFA_IOS_BUILD:-$(git -C "$SRC" rev-list --count HEAD 2>/dev/null || echo 1)}   # SOFA_IOS_BUILD: an older build to test updates
   sed -e "s/__BUNDLE_ID__/$bundle/" -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" -e "s/__MIN_IOS__/$MIN_IOS/" \
     "$IOS/Info.plist" > "$OUT/Info.plist"
   # the dev portal the app asks for its updates (docs/ios.md "Updates"); none configured: no update checks

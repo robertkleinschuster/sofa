@@ -1,0 +1,77 @@
+#!/bin/bash
+# dev-portal-mock -- a stand-in for the dev portal (docs/ios.md "Updates"), to try the iOS app's updates on
+# the test iPhone without the real portal: its contract only, for one app, on this machine's tailnet
+# addresses with the machine's tailnet certificate (the phone trusts it; read, never changed).
+#
+#   tools/dev-portal-mock IPA [--port N] [--answer published|not_published|not_allowed|not_ready]
+#                             [--build N] [--notes TEXT]
+#
+#   GET /api/apps/<bundle>              the answer (published: bundle, version, build from the IPA's
+#                                       Info.plist or --build, the installer link, the page)
+#   GET /apps/<bundle>/manifest.plist   the installer's manifest;  GET /apps/<bundle>/app.ipa  the IPA
+# Every request is printed. The app finds the mock when built with a portal config naming it:
+#   echo '{"url": "https://<full name>:<port>/"}' > F; DEV_PORTAL_CONF=F tools/ios run
+# Certificate: SOFA_MOCK_CERT/SOFA_MOCK_KEY, default the real Sofa's (Application Support/Sofa/web).
+set -eu
+unset DYLD_INSERT_LIBRARIES
+IPA="${1:?dev-portal-mock IPA [--port N] [--answer ...] [--build N] [--notes TEXT]}"; shift
+PORT=7450 ANSWER=published BUILD= NOTES=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --port) PORT="$2"; shift 2 ;;
+    --answer) ANSWER="$2"; shift 2 ;;
+    --build) BUILD="$2"; shift 2 ;;
+    --notes) NOTES="$2"; shift 2 ;;
+    *) echo "dev-portal-mock: unknown option $1" >&2; exit 2 ;;
+  esac
+done
+WEB="$HOME/Library/Application Support/Sofa/web"
+CERT="${SOFA_MOCK_CERT:-$WEB/tailnet.crt}" KEY="${SOFA_MOCK_KEY:-$WEB/tailnet.key}"
+STATUS=$(/opt/local/bin/tailscale status --json)
+exec /opt/local/bin/python3.14 -I -c '
+import http.server, json, plistlib, ssl, sys, threading, zipfile, re
+from urllib.parse import quote
+ipa, port, answer, build, notes, cert, key, status = sys.argv[1:9]
+port = int(port)
+me = json.loads(status)["Self"]
+host = me["DNSName"].rstrip(".")
+with zipfile.ZipFile(ipa) as z:
+    name = next(n for n in z.namelist() if re.match(r"Payload/[^/]+\.app/Info\.plist$", n))
+    info = plistlib.loads(z.read(name))
+bundle, version = info["CFBundleIdentifier"], info["CFBundleShortVersionString"]
+build = build or info["CFBundleVersion"]
+base = "https://%s:%d/" % (host, port)
+app = "%sapps/%s/" % (base, bundle)
+release = {"bundle": bundle, "name": info.get("CFBundleDisplayName", bundle), "version": version, "build": build,
+           "notes": notes or None, "install": "itms-services://?action=download-manifest&url=" + quote(app + "manifest.plist", safe=""),
+           "page": app.rstrip("/")}
+answers = {"published": (200, release), "not_published": (404, {"code": "not_published"}),
+           "not_allowed": (403, {"code": "not_allowed", "message": "Dieses Gerät darf hier nichts laden (Mock)."}),
+           "not_ready": (503, {"code": "not_ready"})}
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, f, *a): print("mock: %s %s" % (self.client_address[0], f % a), flush=True)
+    def send(self, code, body, ctype):
+        self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        if self.path == "/api/apps/" + bundle:
+            code, obj = answers[answer]; self.send(code, json.dumps(obj).encode(), "application/json")
+        elif self.path == "/apps/%s/manifest.plist" % bundle:
+            m = {"items": [{"assets": [{"kind": "software-package", "url": app + "app.ipa"}],
+                            "metadata": {"bundle-identifier": bundle, "bundle-version": version, "kind": "software", "title": release["name"]}}]}
+            self.send(200, plistlib.dumps(m), "application/xml")
+        elif self.path == "/apps/%s/app.ipa" % bundle:
+            self.send(200, open(ipa, "rb").read(), "application/octet-stream")
+        else:
+            self.send(404, json.dumps({"code": "not_found"}).encode(), "application/json")
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(cert, key)
+class S(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+servers = []
+for ip in me["TailscaleIPs"]:
+    S.address_family = __import__("socket").AF_INET6 if ":" in ip else __import__("socket").AF_INET
+    s = S((ip, port), H); s.socket = ctx.wrap_socket(s.socket, server_side=True); servers.append(s)
+print("mock: %s for %s %s (%s), answering %s" % (base, bundle, version, build, answer), flush=True)
+for s in servers[1:]: threading.Thread(target=s.serve_forever, daemon=True).start()
+servers[0].serve_forever()
+' "$IPA" "$PORT" "$ANSWER" "$BUILD" "$NOTES" "$CERT" "$KEY" "$STATUS"
