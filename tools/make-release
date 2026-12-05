@@ -5,7 +5,7 @@
 # then every runtime part goes into the bundle and is relinked @loader_path-relative.
 # The user only needs the DMG -- no MacPorts, no Xcode tools.
 #
-#   Contents/MacOS/{Sofa,SofaRemote}
+#   Contents/MacOS/{Sofa,SofaRemote,SofaPorts}
 #   Contents/Frameworks/*.dylib           all libraries (libmpv + its ffmpeg libraries, curl/OpenSSL, libc++, MLS, ...)
 #   Contents/Runtime/bin/{rsvg-convert,Xvfb,xkbcomp}
 #   Contents/Runtime/lib/{firefox/,libGL.1.dylib,libepoxy.0.dylib,dri/}   the engine's browser + Mesa

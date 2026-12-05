@@ -320,9 +320,16 @@ static const NSUInteger kTLSRecordStart = 0x16;   // a TLS handshake record: the
         close(fd);
         return NO;
     }
-    socklen_t len = sizeof sa;
-    getsockname(fd, (struct sockaddr *)&sa, &len);
-    _port = ntohs(sa.sin6_port);
+    return [self startOnSocket:fd security:security accept:filter];
+}
+
+- (BOOL)startOnSocket:(int)fd security:(id<SFHTTPSecurity>)security
+               accept:(BOOL (^)(const struct sockaddr *, const struct sockaddr *))filter {
+    if (_accept) { close(fd); return YES; }
+    struct sockaddr_storage ss = {0};
+    socklen_t len = sizeof ss;
+    if (getsockname(fd, (struct sockaddr *)&ss, &len) != 0) { close(fd); return NO; }
+    _port = ss.ss_family == AF_INET6 ? ntohs(((struct sockaddr_in6 *)&ss)->sin6_port) : ntohs(((struct sockaddr_in *)&ss)->sin_port);
     _security = security;
     _acceptFilter = [filter copy];
     [self acceptOn:fd];

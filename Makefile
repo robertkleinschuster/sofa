@@ -15,6 +15,8 @@ BUILD   := build
 APP     := $(BUILD)/Sofa.app
 BIN     := $(APP)/Contents/MacOS/Sofa
 HBIN    := $(APP)/Contents/MacOS/SofaRemote
+# the standard ports' hand-over (ports/SofaPorts.c, run by launchd: tools/standard-ports)
+PBIN    := $(APP)/Contents/MacOS/SofaPorts
 # layers (docs/architecture.md): Framework (TV UI) · Core/Library/Player (app-agnostic services) ·
 # Apps/<App> (everything source-specific) · Shell (the Sofa product, wires apps in)
 SRCDIRS := $(filter-out src/Apps/,$(wildcard src/*/)) $(wildcard src/Apps/*/)
@@ -59,7 +61,7 @@ YEFILES := $(foreach b,$(APP) $(DEVAPP),$(b)/Contents/Resources/youtube-engine/S
 # user-facing changelog: Einstellungen -> "Neu in Version …"
 NOTES_RES := $(foreach b,$(APP) $(DEVAPP),$(b)/Contents/Resources/CHANGELOG.md)
 
-all: $(BIN) $(HBIN) $(APP)/Contents/Info.plist $(DEVBIN) $(LOGOS) $(KEYFILES) $(YEFILES) $(NOTES_RES) compile_commands.json
+all: $(BIN) $(HBIN) $(PBIN) $(APP)/Contents/Info.plist $(DEVBIN) $(LOGOS) $(KEYFILES) $(YEFILES) $(NOTES_RES) compile_commands.json
 
 # clangd (editor / Claude Code LSP) compilation database from the build's own CC + CFLAGS
 # (tools/gen-compile-commands). Machine-local absolute paths -> git-ignored. Depends on the
@@ -121,6 +123,10 @@ $(BIN): $(OBJ)
 $(HBIN): $(HOBJ)
 	@mkdir -p $(APP)/Contents/MacOS
 	$(CC) $(HOBJ) -mmacosx-version-min=10.9 -headerpad_max_install_names -framework Cocoa -framework IOKit -o $@
+
+$(PBIN): ports/SofaPorts.c
+	@mkdir -p $(APP)/Contents/MacOS
+	$(CC) -mmacosx-version-min=10.9 -O2 -Wall -Wno-deprecated-declarations $< -o $@
 
 $(APP)/Contents/Info.plist: res/Info.plist
 	@mkdir -p $(APP)/Contents/Resources

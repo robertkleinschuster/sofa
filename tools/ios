@@ -2,6 +2,8 @@
 # ios -- build, sign, install, launch and screenshot Sofa for iOS on this Mac (docs/ios.md).
 #
 #   tools/ios build              compile ios/ into build/ios/Sofa.app, sign it, pack build/ios/Sofa.ipa
+#   tools/ios publish [DATA]     build and hand it to Sofa (its data folder, default the real Sofa's):
+#                                its install page (https://<mac>:7443/) offers it to the devices
 #   tools/ios install            install the built app on the test iPhone
 #   tools/ios install-ipa IPA    install another app (tools/ios-remote)
 #   tools/ios ready              the developer tunnel and disk image (tools/ios-remote)
@@ -125,6 +127,18 @@ launch() {
   goios launch "$(bundle_id)" --kill-existing ${a[@]+"${a[@]}"} | grep -q 'Process launched' || die "launch failed"
 }
 
+# the build into Sofa's data folder (SFWebIOSApp): the package first, then app.json - the page names a
+# build only once its package is there
+publish() {
+  local dir="$1/ios" version build
+  version=$(sed -n 's/^version //p' "$IOS/build.conf")
+  build=$(git -C "$SRC" rev-list --count HEAD 2>/dev/null || echo 1)
+  mkdir -p "$dir"
+  cp "$OUT/$APP.ipa" "$dir/.Sofa.ipa.tmp" && mv "$dir/.Sofa.ipa.tmp" "$dir/Sofa.ipa" || die "publishing failed"
+  printf '{"bundle":"%s","version":"%s","build":"%s"}\n' "$(bundle_id)" "$version" "$build" > "$dir/.app.json.tmp" && mv "$dir/.app.json.tmp" "$dir/app.json"
+  echo "ios: published $version ($build) to $dir"
+}
+
 # Core is Foundation only: it builds for the Mac too and runs here against the API's recorded answers
 unit_tests() {
   local bin="$OUT/core-tests" dir="$OUT/core-obj" m objs=()
@@ -144,6 +158,7 @@ case "$cmd" in
   build) build ;;
   run) build; device_ready; install_app; launch "$@"; echo "ios: launched" ;;
   install) device_ready; install_app; echo "ios: installed" ;;
+  publish) build; publish "${1:-$HOME/Library/Application Support/Sofa}" ;;
   install-ipa) device_ready; goios install --path="${1:?install-ipa IPA}" | grep -q 'installation successful' ;;
   ready) device_ready ;;
   shot)

@@ -1,7 +1,7 @@
 // What tools/test-api does with the dev instance, step by step - every operation of the contract as a
 // client uses it, and the wrong uses that have a documented answer (their error codes).
 
-import { statSync } from 'node:fs';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Answer, Call } from './client.ts';
 
@@ -72,6 +72,32 @@ export async function scenario(t: Tools): Promise<State> {
   check('hello with the token: paired', (await api(`${V1}/hello`, { token })).json?.paired === true);
   const unknown = await api(`${V1}/nothing-here`, { token, offContract: true });
   check('an unknown route: 404 not_found (with a token - without one every route is 401)', unknown.status === 404 && codeOf(unknown) === 'not_found', unknown.json);
+
+  console.log('==> the iOS app\'s install page (not the API: open in the tailnet, docs/ios.md "Distribution")');
+  const typed = await api('/', { plain: true, offContract: true });
+  check('"imac:7443" in Safari: plain HTTP goes to the install page on https', typed.status === 308 && typed.headers.location === `https://${t.name}:${t.port}/`, typed.headers.location);
+  const std = await api('/', { plain: true, offContract: true, headers: { Host: 'imac' } });
+  check('"imac/" (port 80 through tools/standard-ports): to https on the standard port', std.status === 308 && std.headers.location === `https://${t.name}/`, std.headers.location);
+  const stdPage = (await api('/', { offContract: true, headers: { Host: t.name } })).body.toString();
+  check('install page on the standard port: its links without a port', !stdPage.includes(`${t.name}:${t.port}`));
+  const none = await api('/', { offContract: true });
+  check('install page: none published yet says so', none.status === 200 && none.headers['content-type'] === 'text/html; charset=utf-8' && none.body.toString().includes('noch keine iOS-App'));
+  check('install page: no manifest while none is published', (await api('/ios/manifest.plist', { offContract: true })).status === 404);
+  mkdirSync(join(t.data, 'ios'), { recursive: true });
+  writeFileSync(join(t.data, 'ios', 'Sofa.ipa'), 'PK-not-really');
+  writeFileSync(join(t.data, 'ios', 'app.json'), JSON.stringify({ bundle: 'example.sofa', version: '0.1', build: '42' }));
+  const installPage = (await api('/', { offContract: true })).body.toString();
+  const manifestURL = `https://${t.name}:${t.port}/ios/manifest.plist`;
+  check('install page: the installer link to the manifest', installPage.includes(`itms-services://?action=download-manifest&amp;url=${encodeURIComponent(manifestURL)}`) || installPage.includes(`itms-services://?action=download-manifest&url=${encodeURIComponent(manifestURL)}`) , installPage.slice(0, 200));
+  check('install page: the version', installPage.includes('Version 0.1 (42)'));
+  const manifest = await api('/ios/manifest.plist', { offContract: true });
+  const mtext = manifest.body.toString();
+  check('manifest: XML naming the package, the bundle id and version', manifest.status === 200 && manifest.headers['content-type'] === 'application/xml'
+    && mtext.includes(`https://${t.name}:${t.port}/ios/Sofa-42.ipa`) && mtext.includes('<string>example.sofa</string>') && mtext.includes('<string>0.1</string>'), mtext.slice(0, 300));
+  const pkg = await api('/ios/Sofa-42.ipa', { offContract: true });
+  check('package: the published .ipa', pkg.status === 200 && pkg.body.toString() === 'PK-not-really' && pkg.headers['content-type'] === 'application/octet-stream');
+  check('package: another build\'s name is none (no stale package)', (await api('/ios/Sofa-41.ipa', { offContract: true })).status === 404);
+  check('install page: only GET', (await api('/', { method: 'POST', text: 'x', offContract: true })).status === 405);
 
   console.log('==> browse');
   const info = await api(`${V1}/info`, { token });

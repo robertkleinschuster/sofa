@@ -69,6 +69,9 @@ BOOL SFHTTPParseRange(NSString *header, long long total, long long *start, long 
 // at once. NO when the port can't be bound.
 - (BOOL)startOnAllAddresses:(uint16_t)port security:(id<SFHTTPSecurity>)security
                      accept:(BOOL (^)(const struct sockaddr *local, const struct sockaddr *peer))accept;
+// The same on a socket that already listens (one handed over: the standard ports, SofaPorts); takes it
+- (BOOL)startOnSocket:(int)fd security:(id<SFHTTPSecurity>)security
+               accept:(BOOL (^)(const struct sockaddr *local, const struct sockaddr *peer))accept;
 @property (nonatomic, readonly) uint16_t port;      // 0 until started
 - (void)stop;                                       // no new connections; open ones run out
 @end

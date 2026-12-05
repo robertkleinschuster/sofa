@@ -32,10 +32,23 @@ named screens (`shot`); see "Testing".
 ## Distribution
 
 Development-signed, for the devices in the profile (the user's iPhones and iPad). Sofa itself offers the
-newest build as an install link in the tailnet: a page with an `itms-services://` link to a manifest plist
-and the `.ipa`, both served by Sofa over its TLS port (the tailnet certificate is a public one, as iOS
-requires). The installer fetches without the app's token, so the manifest and `.ipa` URLs are capability
-URLs, like `/m/<stream>/...`. Installing again updates the app in place.
+newest build: `tools/ios publish` puts it into Sofa's data folder (`ios/Sofa.ipa`, `ios/app.json`), and
+Sofa's root page is the install page (`src/Library/SFWebIOSApp`).
+
+- Typing `imac/` in Safari reaches port 80. Sofa redirects to `https://<full name>/`, because the tailnet
+  certificate is for the full name. `imac:7443` works the same way, keeping the port.
+- The page's `itms-services://` link hands iOS's installer `/ios/manifest.plist`. The manifest names
+  the package `/ios/Sofa-<build>.ipa`; the build is in the name so no stale copy is served.
+- Installing again updates the app in place.
+- Nothing here needs a token. Sofa answers only on its tailnet addresses, so the tailnet is the
+  boundary. Links and redirects keep the port the client addressed (its `Host` header).
+- Standard ports: on 10.9 only root may listen below 1024. `tools/standard-ports install` sets up the
+  LaunchDaemon `de.sofa.ports`: launchd opens 443 and 80 and runs `SofaPorts` (`ports/SofaPorts.c`) as
+  Sofa's user. `SofaPorts` passes the listening sockets to Sofa over `~/Library/Caches/Sofa/ports.sock`
+  (0600). Sofa serves them like its own port 7443, with the tailnet filter and TLS or the redirect.
+  There is no pf rule and no root code of Sofa's own.
+- First install on a phone: Einstellungen → Datenschutz & Sicherheit → Entwicklermodus (it appears once
+  a development-signed app is on the device).
 
 ## Structure (`ios/`)
 
@@ -115,8 +128,11 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
 ## API after the PWA
 
 Kept here while the app is built: what serves only browsers today and goes or changes once the PWA does.
-- the pairing link via GitHub Pages (`/sofa/pair`, `pair.html`) - the QR code can carry the host and code
-  for the app directly;
+- the pairing link via GitHub Pages (`/sofa/pair`, `pair.html`) - the QR code points at Sofa's own page
+  (`https://<full name>/pair#code=`): the phone's camera opens the install page, the app's scanner
+  pairs. GitHub Pages goes away with the PWA;
+- what the TV's options menu offers for its own library and the API doesn't reach yet: Platz schaffen,
+  Alle Downloads löschen (a show's);
 - `/connect` (the redirect for pages that can't fetch plain HTTP), CORS headers, `reportBeacon`
   (`sendBeacon` from a closing tab);
 - `formats` negotiation for browsers (hls.js, MSE) - the app's set is Apple's HLS codecs;

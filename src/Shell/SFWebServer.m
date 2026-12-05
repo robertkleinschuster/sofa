@@ -1,4 +1,6 @@
 #import "SFWebServer+Private.h"
+#import "SFWebIOSApp.h"
+#include <sys/un.h>
 #import "SFTLS.h"
 #import "SFTailnet.h"
 #import "SFWebDevices.h"
@@ -17,6 +19,7 @@ static NSString *const kAppURL = @"https://robertkleinschuster.github.io/sofa/";
 static const NSTimeInterval kCertCheck = 86400;
 static const NSTimeInterval kRenewBefore = 30 * 86400;
 static const NSTimeInterval kListenRetry = 10;
+static const NSTimeInterval kStandardRetry = 60;   // SofaPorts not (yet) there: asked again
 static const NSTimeInterval kCertRetry = 600;   // Tailscale not up yet, a failed issue
 
 void SFWebReply(SFHTTPExchange *x, NSInteger status, id object) {
@@ -32,6 +35,7 @@ static NSString *Origin(NSString *url) {
 @implementation SFWebServer {
     dispatch_queue_t _q;
     SFLocalHTTP *_http;
+    NSArray *_standard;      // SFLocalHTTP on the standard ports (443, 80), when SofaPorts handed them over
     SFTLS *_tls;
     NSArray *_origins;
     BOOL _loopback, _ownCert, _started;
@@ -77,6 +81,52 @@ static NSString *Origin(NSString *url) {
     [[NSNotificationCenter defaultCenter] postNotificationName:SFWebServerStatusDidChangeNotification object:self];
 }
 
+// The standard ports (443, 80): sockets launchd opened as root for SofaPorts (tools/standard-ports),
+// handed over through its Unix socket; none when it isn't installed. Each is served as the own port.
+static NSArray *StandardSockets(void) {
+    NSString *path = [SFSharedCacheDir() stringByAppendingPathComponent:@"ports.sock"];
+    struct sockaddr_un sa = {0};
+    if (path.length >= sizeof sa.sun_path) return @[];
+    sa.sun_family = AF_UNIX;
+    strlcpy(sa.sun_path, path.fileSystemRepresentation, sizeof sa.sun_path);
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (s < 0) return @[];
+    if (connect(s, (struct sockaddr *)&sa, sizeof sa) != 0) { close(s); return @[]; }
+    char count = 0, control[CMSG_SPACE(sizeof(int) * 8)];
+    struct iovec iov = { &count, 1 };
+    struct msghdr m = {0};
+    m.msg_iov = &iov; m.msg_iovlen = 1; m.msg_control = control; m.msg_controllen = sizeof control;
+    ssize_t got = recvmsg(s, &m, 0);
+    close(s);
+    NSMutableArray *fds = [NSMutableArray array];
+    for (struct cmsghdr *c = got > 0 ? CMSG_FIRSTHDR(&m) : NULL; c; c = CMSG_NXTHDR(&m, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+        size_t n = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+        int *p = (int *)CMSG_DATA(c);
+        for (size_t i = 0; i < n; i++) [fds addObject:@(p[i])];
+    }
+    return fds;
+}
+
+- (void)listenOnStandardPorts {
+    if (SFDevMode || _standard.count) return;   // a dev instance has its own port only
+    NSMutableArray *servers = [NSMutableArray array];
+    NSMutableArray *ports = [NSMutableArray array];
+    __weak SFWebServer *ws = self;
+    BOOL loopback = _loopback;
+    for (NSNumber *fd in StandardSockets()) {
+        SFLocalHTTP *h = [[SFLocalHTTP alloc] initWithName:@"web" queue:_q maxBody:256 * 1024 handler:^(SFHTTPExchange *x) { [ws handle:x]; }];
+        if (![h startOnSocket:fd.intValue security:_tls accept:^BOOL(const struct sockaddr *local, const struct sockaddr *peer) {
+            return SFIsTailnetAddress(local) || (loopback && SFIsLoopbackAddress(local));
+        }]) continue;
+        [servers addObject:h];
+        if (![ports containsObject:@(h.port)]) [ports addObject:@(h.port)];
+    }
+    _standard = servers;
+    if (servers.count) SFLog(@"web: listening on the standard ports %@ too (SofaPorts)", [ports componentsJoinedByString:@", "]);
+    else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kStandardRetry * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ws listenOnStandardPorts]; });
+}
+
 - (void)listen {
     __weak SFWebServer *ws = self;
     _http = [[SFLocalHTTP alloc] initWithName:@"web" queue:_q maxBody:256 * 1024 handler:^(SFHTTPExchange *x) { [ws handle:x]; }];
@@ -84,7 +134,7 @@ static NSString *Origin(NSString *url) {
     BOOL ok = [_http startOnAllAddresses:_port security:_tls accept:^BOOL(const struct sockaddr *local, const struct sockaddr *peer) {
         return SFIsTailnetAddress(local) || (loopback && SFIsLoopbackAddress(local));
     }];
-    if (ok) { SFLog(@"web: listening on port %u (tailnet%@)", _http.port, loopback ? @" + loopback" : @""); return; }
+    if (ok) { SFLog(@"web: listening on port %u (tailnet%@)", _http.port, loopback ? @" + loopback" : @""); [self listenOnStandardPorts]; return; }
     _http = nil;   // the port is still taken (the Sofa before an update): again shortly
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kListenRetry * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ws listen]; });
 }
@@ -158,6 +208,15 @@ static NSString *Origin(NSString *url) {
         return;
     }
     if ([first isEqualToString:@"img"] && parts.count == 2) { [self image:x signature:parts[1]]; return; }
+    if (parts.count == 0 || [first isEqualToString:@"ios"]) {   // the install page of the iOS app, its manifest, its package
+        if (![r.method isEqualToString:@"GET"] && ![r.method isEqualToString:@"HEAD"]) { [x respondJSON:405 object:SFWebError(SFWebErrMethodNotAllowed, @"Nur GET.")]; return; }
+        NSString *type = nil;
+        NSString *origin = _fullName ? [NSString stringWithFormat:@"https://%@%@", _fullName, AddressedPort(r)] : nil;
+        NSData *d = [SFWebIOSApp file:[parts componentsJoinedByString:@"/"] origin:origin type:&type];
+        if (d) [x respond:200 type:type body:d];
+        else [x respondJSON:404 object:SFWebError(SFWebErrNotFound, @"Nicht gefunden.")];
+        return;
+    }
     if ([first isEqualToString:@"api"]) {
         NSArray *rest = [parts subarrayWithRange:NSMakeRange(1, parts.count - 1)];
         // /api/v1/<route> is /api/<route> (docs/api.md "Versions"): the unversioned paths stay for the PWA
@@ -176,6 +235,19 @@ static NSString *Origin(NSString *url) {
         return;
     }
     [x respondJSON:404 object:SFWebError(SFWebErrNotFound, @"Nicht gefunden.")];
+}
+
+// The port the client addressed, from its Host header: the standard ports reach Sofa through the
+// system's redirect (tools/standard-ports: tailnet 443/80 -> 7443), and a browser leaves a standard
+// port out of Host. Links and redirects keep what the client typed: ":7443" or nothing.
+static NSString *AddressedPort(SFHTTPRequest *r) {
+    NSString *host = [r header:@"host"] ?: @"";
+    NSRange colon = [host rangeOfString:@":" options:NSBackwardsSearch];
+    if (colon.location == NSNotFound || [host hasSuffix:@"]"]) return @"";   // none (an IPv6 literal's colons are inside [])
+    NSString *p = [host substringFromIndex:colon.location + 1];
+    NSInteger n = p.integerValue;
+    if (n <= 0 || n > 65535 || [p rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location != NSNotFound) return @"";
+    return n == 443 || n == 80 ? @"" : [NSString stringWithFormat:@":%ld", (long)n];
 }
 
 - (void)preflight:(SFHTTPExchange *)x allowed:(BOOL)allowed {
@@ -216,7 +288,7 @@ static NSString *Origin(NSString *url) {
     }
     if (!full) { [x respond:400 type:@"text/plain; charset=utf-8" body:[@"Nur über HTTPS erreichbar." dataUsingEncoding:NSUTF8StringEncoding]]; return; }
     NSString *path = [@"/" stringByAppendingString:[r.pathParts componentsJoinedByString:@"/"]];
-    [x begin:308 headers:@{@"Location": [NSString stringWithFormat:@"https://%@:%u%@", full, port, path], @"Content-Length": @"0"}];
+    [x begin:308 headers:@{@"Location": [NSString stringWithFormat:@"https://%@%@%@", full, AddressedPort(r), path], @"Content-Length": @"0"}];
     [x finish];
 }
 

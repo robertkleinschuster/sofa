@@ -1,0 +1,54 @@
+#!/bin/bash
+# standard-ports -- Sofa on the standard ports 443 and 80 too (docs/ios.md "Distribution"): "imac/" in
+# Safari instead of "imac:7443". On macOS 10.9 only root may listen below 1024; launchd opens the two
+# ports for the LaunchDaemon de.sofa.ports, which runs SofaPorts (Sofa.app/Contents/MacOS) as Sofa's
+# user and hands the sockets to Sofa. No pf, no root code of Sofa's own. Sofa takes them within a
+# minute (or at its next start); it keeps its own port 7443 as well.
+#
+#   tools/standard-ports install [APP]   the LaunchDaemon for APP (default: the running Sofa.app,
+#                                        else /Applications/Sofa.app) - asks for the admin password
+#   tools/standard-ports uninstall
+#   tools/standard-ports status
+set -u
+LABEL=de.sofa.ports
+PLIST=/Library/LaunchDaemons/$LABEL.plist
+SUDO=(sudo)
+[ -n "${SOFA_SUDO_PASS:-}" ] && SUDO=(sh -c 'printf "%s\n" "$SOFA_SUDO_PASS" | sudo -S -k -p "" "$@"' sudo)
+
+running_app() { ps -axo command | sed -n 's|^\(/.*/Sofa\.app\)/Contents/MacOS/Sofa$|\1|p' | head -1; }
+
+case "${1:-status}" in
+  install)
+    APP="${2:-$(running_app)}"; APP="${APP:-/Applications/Sofa.app}"
+    BIN="$APP/Contents/MacOS/SofaPorts"
+    [ -x "$BIN" ] || { echo "standard-ports: no $BIN (a Sofa with SofaPorts)" >&2; exit 1; }
+    T=$(mktemp -t sofa-ports)
+    cat > "$T" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>Program</key><string>$BIN</string>
+  <key>UserName</key><string>$(id -un)</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>/tmp/SofaPorts.log</string>
+  <key>Sockets</key><dict>
+    <key>https</key><dict><key>SockServiceName</key><string>443</string></dict>
+    <key>http</key><dict><key>SockServiceName</key><string>80</string></dict>
+  </dict>
+</dict></plist>
+EOF
+    "${SUDO[@]}" launchctl unload "$PLIST" 2>/dev/null
+    "${SUDO[@]}" install -m 0644 -o root -g wheel "$T" "$PLIST" && rm -f "$T" || exit 1
+    "${SUDO[@]}" launchctl load -w "$PLIST" || exit 1
+    echo "standard-ports: installed ($BIN); Sofa takes the ports within a minute" ;;
+  uninstall)
+    "${SUDO[@]}" launchctl unload -w "$PLIST" 2>/dev/null
+    "${SUDO[@]}" rm -f "$PLIST"
+    echo "standard-ports: removed (Sofa keeps them until its next start)" ;;
+  status)
+    [ -f "$PLIST" ] && echo "installed: $(sed -n 's|.*<key>Program</key><string>\(.*\)</string>|\1|p' "$PLIST")" || { echo "not installed"; exit 1; }
+    tail -2 /tmp/SofaPorts.log 2>/dev/null ;;
+  *) echo "usage: standard-ports install [APP] | uninstall | status" >&2; exit 2 ;;
+esac
