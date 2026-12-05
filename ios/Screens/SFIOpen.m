@@ -1,6 +1,7 @@
 #import "SFIOpen.h"
 #import "SFIPageScreen.h"
 #import "SFIPlayer.h"
+#import "SFISearchScreen.h"
 
 @implementation SFIOpen
 
@@ -22,6 +23,11 @@
         case SFIItemAction:
             if ([item.open isEqualToString:@"app"] && item.arg)
                 [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"app/" stringByAppendingString:item.arg] query:nil title:item.title] animated:YES];
+            else if ([item.open isEqualToString:@"search"]) {
+                SFISearchScreen *s = [SFISearchScreen new];
+                s.appID = item.arg;
+                [nav pushViewController:s animated:YES];
+            }
             return;
     }
 }

@@ -1,0 +1,20 @@
+// SFIShelvesView - a page's shelves of tiles: one section per shelf, a rail scrolls sideways, a grid
+// wraps; a rail near its end appends what GET /more/{handle} has (appended at the end - nothing jumps).
+// Used by every screen that shows a Page (start page, app pages, folders, shows, search results).
+#import <UIKit/UIKit.h>
+#import "SFIModel.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface SFIShelvesView : UICollectionView
+- (instancetype)initWithFrame:(CGRect)frame NS_DESIGNATED_INITIALIZER;
+- (instancetype)initWithFrame:(CGRect)frame collectionViewLayout:(UICollectionViewLayout *)layout NS_UNAVAILABLE;
+- (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
+
+@property (nonatomic, strong, nullable) SFIPage *page;           // setting it reloads
+@property (nonatomic, copy, nullable) void (^select)(SFIItem *item, UIView *tile);
+// a long press: the item's actions (Später ansehen, gesehen, ...) as a menu
+@property (nonatomic, copy, nullable) UIMenu *_Nullable (^menu)(SFIItem *item);
+@end
+
+NS_ASSUME_NONNULL_END

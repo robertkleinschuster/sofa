@@ -12,6 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setItem:(SFIItem *)item style:(SFITileStyle)style;
 // the caption's height below the picture (0 for app and button tiles)
 + (CGFloat)textHeight;
+// a duration as the TV writes it (1:02:03, 4:05)
++ (NSString *)clock:(double)seconds;
 @end
 
 NS_ASSUME_NONNULL_END

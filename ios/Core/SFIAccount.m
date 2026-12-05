@@ -11,13 +11,8 @@ static const NSInteger kDiscoverPort = 7443;
 
 + (instancetype)linkFromURL:(NSURL *)url {
     if (![url.scheme isEqualToString:@"https"] || ![url.path hasSuffix:@"/pair"] || !url.fragment.length) return nil;
-    NSURLComponents *f = [NSURLComponents new];
-    f.percentEncodedQuery = url.fragment;   // the fragment is query-shaped: host=...&code=...
-    NSString *host = nil, *code = nil;
-    for (NSURLQueryItem *q in f.queryItems) {
-        if ([q.name isEqualToString:@"host"]) host = q.value;
-        if ([q.name isEqualToString:@"code"]) code = q.value;
-    }
+    NSDictionary *f = SFIQueryParse(url.fragment);   // the fragment is query-shaped: host=...&code=...
+    NSString *host = f[@"host"], *code = f[@"code"];
     if (!host.length || !code.length) return nil;
     SFIPairingLink *l = [self new];
     l->_host = host;

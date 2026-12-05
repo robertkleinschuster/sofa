@@ -34,13 +34,9 @@ static const NSTimeInterval kPollTimeout = 45;      // the status long poll answ
 }
 
 - (NSURL *)apiURL:(NSString *)path query:(NSDictionary *)query {
-    NSURLComponents *u = [NSURLComponents componentsWithURL:[self urlForPath:[@"/api/v1/" stringByAppendingString:path]] resolvingAgainstBaseURL:NO];
-    if (query.count) {
-        NSMutableArray *items = [NSMutableArray array];
-        for (NSString *k in [query.allKeys sortedArrayUsingSelector:@selector(compare:)]) [items addObject:[NSURLQueryItem queryItemWithName:k value:query[k]]];
-        u.queryItems = items;
-    }
-    return u.URL;
+    NSString *p = [@"/api/v1/" stringByAppendingString:path];
+    if (query.count) p = [NSString stringWithFormat:@"%@?%@", p, SFIQueryString(query)];
+    return [self urlForPath:p];
 }
 
 - (NSMutableURLRequest *)request:(NSURL *)url timeout:(NSTimeInterval)timeout {

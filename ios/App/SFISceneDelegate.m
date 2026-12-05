@@ -2,6 +2,7 @@
 #import "SFIAccount.h"
 #import "SFIRoot.h"
 #import "SFIPairScreen.h"
+#import "SFIStatus.h"
 
 @implementation SFISceneDelegate
 
@@ -14,6 +15,10 @@
     for (NSUserActivity *a in options.userActivities) [self openURL:a.webpageURL];
     for (UIOpenURLContext *c in options.URLContexts) [self openURL:c.URL];
 }
+
+// the status long poll only while the app is in front (docs/api.md)
+- (void)sceneDidBecomeActive:(UIScene *)scene { SFIStatus.shared.active = YES; }
+- (void)sceneWillResignActive:(UIScene *)scene { SFIStatus.shared.active = NO; }
 
 - (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)activity { [self openURL:activity.webpageURL]; }
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
