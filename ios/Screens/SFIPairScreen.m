@@ -12,6 +12,7 @@
     UIView *_camera;
     AVCaptureSession *_capture;
     AVCaptureVideoPreviewLayer *_preview;
+    BOOL _noCamera;   // refused or missing: the typed way only
     UITextField *_name, *_code;
     UIButton *_connect;
     UIActivityIndicatorView *_spinner;
@@ -50,7 +51,6 @@
     _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     _spinner.color = SFIStyle.text;
     for (UIView *v in @[_title, _hint, _camera, _name, _code, _connect, _status, _spinner]) [_scroll addSubview:v];
-    [self startCamera];
 }
 
 - (UILabel *)label:(NSString *)text font:(UIFont *)font color:(UIColor *)color {
@@ -97,6 +97,20 @@
 
 // --- the QR code ---
 
+// the camera (and the question for it) only when the person is to scan: not while a link pairs (the TV's
+// QR code opened by the system camera, tools/test-ios)
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (!_busy) [self scan];
+}
+
+- (void)scan {
+    if (_noCamera) return;
+    if (!_capture) { [self startCamera]; return; }
+    AVCaptureSession *s = _capture;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ [s startRunning]; });
+}
+
 - (void)startCamera {
     AVAuthorizationStatus st = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
     if (st == AVAuthorizationStatusNotDetermined) {
@@ -124,6 +138,8 @@
 }
 
 - (void)cameraUnavailable {
+    if (_noCamera) return;
+    _noCamera = YES;
     UILabel *l = [self label:@"Die Kamera ist nicht verfügbar – gib den Namen des Macs und den Code unten ein." font:SFIStyle.bodyFont color:SFIStyle.textDim];
     l.textAlignment = NSTextAlignmentCenter;
     l.frame = CGRectInset(_camera.bounds, 20, 20);
@@ -166,8 +182,7 @@
     [SFIAccount.shared pairWithHost:host code:code name:UIDevice.currentDevice.name done:^(NSError *error) {
         if (!error) return;   // paired: the scene shows Sofa (SFIAccountChanged)
         [self say:[SFIAPI messageOf:error] busy:NO];
-        AVCaptureSession *s = self->_capture;
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ [s startRunning]; });
+        [self scan];
     }];
 }
 

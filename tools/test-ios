@@ -29,7 +29,7 @@ ok()  { echo "  ok    $*"; }
 bad() { echo "  FAIL  $*"; fails=$((fails + 1)); }
 
 make -C "$SRC" >/dev/null || exit 1
-"$SRC/tools/ios" build || exit 1
+"$SRC/tools/ios" build && "$SRC/tools/ios" install || exit 1
 
 # the Example app's media from a local source (the fixtures of test-web), a picture for the tiles
 . "$SRC/tools/lib/test-web-fixtures.sh"

@@ -2,6 +2,7 @@
 # ios -- build, sign, install, launch and screenshot Sofa for iOS on this Mac (docs/ios.md).
 #
 #   tools/ios build              compile ios/ into build/ios/Sofa.app, sign it, pack build/ios/Sofa.ipa
+#   tools/ios install            install the built app on the test iPhone
 #   tools/ios run [args...]      build, install on the test iPhone, launch (args go to the app)
 #   tools/ios shot NAME [args]   launch with args, wait, screenshot to build/ios/shots/NAME.png
 #   tools/ios log [secs]         the app's syslog lines for a while
@@ -140,6 +141,7 @@ mkdir -p "$OUT"
 case "$cmd" in
   build) build ;;
   run) build; device_ready; install_app; launch "$@"; echo "ios: launched" ;;
+  install) device_ready; install_app; echo "ios: installed" ;;
   shot)
     name="${1:?shot NAME}"; shift
     device_ready; launch "$@"; sleep "${SOFA_IOS_SETTLE:-4}"
