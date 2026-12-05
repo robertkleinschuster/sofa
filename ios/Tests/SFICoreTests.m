@@ -1,8 +1,8 @@
 // SFICoreTests - the Core layer on the Mac (tools/ios test): the model against the API's recorded
-// answers (api/examples, recorded by tools/test-api from a real Sofa), the pairing link, the errors.
+// answers (api/examples, recorded by tools/test-api from a real Sofa), the install page's link, the errors.
 #import <Foundation/Foundation.h>
 #import "SFIModel.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIAPI.h"
 #import "SFIChoices.h"
 
@@ -50,12 +50,14 @@ static void testModel(void) {
     CHECK([SFIPage pageWithJSON:@{@"title": @"x"}] == nil, "a page needs shelves");
 }
 
-static void testPairingLink(void) {
-    SFIPairingLink *l = [SFIPairingLink linkFromURL:[NSURL URLWithString:@"https://example.github.io/sofa/pair#host=tv.example.ts.net:7443&code=123456"]];
-    CHECK([l.host isEqualToString:@"tv.example.ts.net:7443"] && [l.code isEqualToString:@"123456"], "the TV's QR link gives host and code");
-    CHECK([SFIPairingLink linkFromURL:[NSURL URLWithString:@"https://example.github.io/sofa/pair#host=x"]] == nil, "a link without a code is none");
-    CHECK([SFIPairingLink linkFromURL:[NSURL URLWithString:@"http://example.github.io/sofa/pair#host=x&code=1"]] == nil, "only https");
-    CHECK([SFIPairingLink linkFromURL:[NSURL URLWithString:@"https://example.org/other#host=x&code=1"]] == nil, "only the pairing path");
+static void testConnectLink(void) {
+    SFIConnectLink *l = [SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=TV.example.ts.net&port=443"]];
+    CHECK([l.host isEqualToString:@"tv.example.ts.net:443"], "the install page's link gives the host");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net"]] == nil, "a link without a port is none");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net&port=44a"]] == nil, "the port is digits");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://connect?host=x.ts.net%2Fevil&port=443"]] == nil, "the host is a name");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"https://connect?host=x&port=1"]] == nil, "only sofa:");
+    CHECK([SFIConnectLink linkFromURL:[NSURL URLWithString:@"sofa://other?host=x&port=1"]] == nil, "only connect");
 }
 
 static void testQuery(void) {
@@ -71,10 +73,11 @@ static void testErrors(void) {
     CHECK([[SFIAPI codeOf:e] isEqualToString:SFITvBusy] && [[SFIAPI messageOf:e] isEqualToString:body[@"error"]], "an API error keeps its code and words");
     NSError *net = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCannotFindHost userInfo:nil];
     CHECK([SFIAPI codeOf:net] == nil && [[SFIAPI messageOf:net] rangeOfString:@"Tailscale"].location != NSNotFound, "a network error names Tailscale");
-    for (NSString *n in @[@"home.401", @"page.410", @"media.410"]) {
+    for (NSString *n in @[@"home.403", @"page.410", @"media.410"]) {
         NSDictionary *b = example(n);
         CHECK(SFIStr(b[@"error"]) && SFIStr(b[@"code"]), "%s is {error, code}", n.UTF8String);
     }
+    CHECK([example(@"home.403")[@"code"] isEqualToString:SFINotAllowed], "a stranger's device hears not_allowed");
 }
 
 static NSString *labels(NSArray *choices) {
@@ -127,7 +130,7 @@ static void testChoices(void) {
 int main(void) {
     @autoreleasepool {
         testModel();
-        testPairingLink();
+        testConnectLink();
         testQuery();
         testErrors();
         testChoices();

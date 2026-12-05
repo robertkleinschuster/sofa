@@ -1,4 +1,4 @@
 {
-  "code": "drm",
-  "error": "Kopiergeschützt (DRM) – auf diesem Mac nicht abspielbar"
+  "code": "not_allowed",
+  "error": "„fremd“ gehört nicht me@test – Sofa ist nur für dessen Geräte."
 }

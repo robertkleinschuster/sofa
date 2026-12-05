@@ -1,5 +1,5 @@
 #import "SFISearchScreen.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIInfo.h"
 #import "SFIStyle.h"
 #import "SFIShelvesView.h"
@@ -103,7 +103,7 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
     _suggesting = NO;
     _words.hidden = NO;
     [_asking cancel];
-    _asking = [SFIAccount.shared.api get:@"search" query:@{@"app": _app.appID} done:^(NSDictionary *json, NSError *error) {
+    _asking = [SFIConnection.shared.api get:@"search" query:@{@"app": _app.appID} done:^(NSDictionary *json, NSError *error) {
         self->_wordList = SFIArr(json[@"recent"]) ?: @[];
         [self->_words reloadData];
     }];
@@ -119,7 +119,7 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSuggestDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (typed != self->_typed) return;
         [self->_suggest cancel];
-        self->_suggest = [SFIAccount.shared.api get:@"suggest" query:@{@"app": self->_app.appID, @"q": q} done:^(NSDictionary *json, NSError *error) {
+        self->_suggest = [SFIConnection.shared.api get:@"suggest" query:@{@"app": self->_app.appID, @"q": q} done:^(NSDictionary *json, NSError *error) {
             if (typed != self->_typed || error) return;
             self->_suggesting = YES;
             self->_wordList = SFIArr(json[@"list"]) ?: @[];
@@ -143,7 +143,7 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
     _results.page = nil;
     [_state showLoading];
     [_asking cancel];
-    _asking = [SFIAccount.shared.api get:@"search" query:@{@"app": _app.appID, @"q": q} done:^(id json, NSError *error) {
+    _asking = [SFIConnection.shared.api get:@"search" query:@{@"app": _app.appID, @"q": q} done:^(id json, NSError *error) {
         if ([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) return;
         SFIPage *page = error ? nil : [SFIPage pageWithJSON:json];
         if (!page) { [self->_state showError:error ? [SFIAPI messageOf:error] : @"Die Suche hat nicht geklappt."]; return; }

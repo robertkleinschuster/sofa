@@ -1,6 +1,6 @@
 #import "SFIShelvesView.h"
 #import "SFIItemPreview.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIStyle.h"
 #import "SFITileCell.h"
 #import "SFIShelfHeader.h"
@@ -86,7 +86,7 @@ static NSString *const kTile = @"tile", *const kHeader = @"header";
     [_loadingMore addObject:@(i)];
     SFIPage *page = _page;
     __weak SFIShelvesView *me = self;
-    [SFIAccount.shared.api get:[@"more/" stringByAppendingString:shelf.more] query:nil done:^(NSDictionary *json, NSError *error) {
+    [SFIConnection.shared.api get:[@"more/" stringByAppendingString:shelf.more] query:nil done:^(NSDictionary *json, NSError *error) {
         SFIShelvesView *v = me;
         if (!v || v->_page != page) return;
         if (error) {

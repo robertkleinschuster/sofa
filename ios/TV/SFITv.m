@@ -1,5 +1,5 @@
 #import "SFITv.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIStatus.h"
 #import "SFIActions.h"
 
@@ -15,7 +15,7 @@
     if (at >= 0) body[@"at"] = @(at);
     if (replace) body[@"replace"] = @YES;
     __weak UIViewController *weakFrom = from;
-    [SFIAccount.shared.api post:@"tv/play" body:body done:^(NSDictionary *json, NSError *error) {
+    [SFIConnection.shared.api post:@"tv/play" body:body done:^(NSDictionary *json, NSError *error) {
         UIViewController *f = weakFrom;
         if (!f) return;
         if ([[SFIAPI codeOf:error] isEqualToString:SFITvBusy]) {
@@ -35,7 +35,7 @@
 
 + (void)control:(NSString *)action from:(UIViewController *)from {
     __weak UIViewController *weakFrom = from;
-    [SFIAccount.shared.api post:@"tv/control" body:@{@"action": action} done:^(id json, NSError *error) {
+    [SFIConnection.shared.api post:@"tv/control" body:@{@"action": action} done:^(id json, NSError *error) {
         UIViewController *f = weakFrom;
         if (error && f) [SFIActions toast:[SFIAPI messageOf:error] from:f];
         [SFIStatus.shared refresh];

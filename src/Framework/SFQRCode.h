@@ -1,7 +1,7 @@
 // SFQRCode - a QR Code (ISO/IEC 18004) made on this Mac, no service asked: byte mode, versions 1-40,
 // the smallest version that holds the text at the wanted error correction, raised while the version
 // stays the same (more correction for free), the mask with the lowest penalty (the standard's four
-// rules). The TV shows it to pair a phone (SFWebPairScreen: the pairing link). Pure; checked against
+// rules). The TV shows it for the iOS app's install page (SFWebAccessScreen). Pure; checked against
 // libqrencode's matrices (tests/units/qrcode.m).
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>

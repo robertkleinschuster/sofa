@@ -9,7 +9,8 @@ import type { Exchange } from './openapi.ts';
 export interface Answer { status: number; headers: Record<string, string>; body: Buffer; json: any }   // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface Call {
-  method?: string; path: string; token?: string; json?: unknown; text?: string; headers?: Record<string, string>; plain?: boolean;
+  method?: string; path: string; json?: unknown; text?: string; headers?: Record<string, string>; plain?: boolean;
+  from?: string;           // the client's address (default 127.0.0.1, the owner's device; tools/test-api names ::1 a stranger's)
   timeoutMs?: number;
   offContract?: boolean;   // a request outside the contract on purpose (an unknown route): not checked
   invalid?: boolean;       // a request body the contract refuses, on purpose: only the answer is checked
@@ -27,12 +28,11 @@ export class Client {
   async call(c: Call): Promise<Answer> {
     const method = c.method ?? (c.json !== undefined || c.text !== undefined ? 'POST' : 'GET');
     const headers: Record<string, string> = { Host: `${this.name}:${this.port}`, ...(c.headers ?? {}) };
-    if (c.token) headers['Authorization'] = `Bearer ${c.token}`;
     let payload: Buffer | undefined;
     if (c.json !== undefined) { payload = Buffer.from(JSON.stringify(c.json)); headers['Content-Type'] = 'application/json'; }
     if (c.text !== undefined) { payload = Buffer.from(c.text); headers['Content-Type'] = 'text/plain'; }
     if (payload) headers['Content-Length'] = String(payload.length);
-    const opts = { host: '127.0.0.1', port: this.port, method, path: c.path, headers, timeout: c.timeoutMs ?? 60_000 };
+    const opts = { host: c.from ?? '127.0.0.1', port: this.port, method, path: c.path, headers, timeout: c.timeoutMs ?? 60_000 };
     const answer = await new Promise<Answer>((resolve, reject) => {
       const done = (res: { statusCode?: number; headers: IncomingHttpHeaders; on: (e: string, f: (x?: unknown) => void) => void }): void => {
         const chunks: Buffer[] = [];

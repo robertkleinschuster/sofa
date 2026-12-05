@@ -1,4 +1,4 @@
-# Sofa's web API - the one contract of every client: Sofa im Browser (pwa/) and the native apps.
+# Sofa's web API - the contract of the iOS app (ios/, docs/ios.md).
 # Prose: docs/api.md. Checked against a running dev instance by tools/test-api (every operation,
 # request and answer), which also records scrubbed answers into api/examples/.
 # Process: an API change is made here first, then in the server, then in the clients. Additive
@@ -10,19 +10,21 @@ openapi: 3.1.0
 info:
   title: Sofa
   version: '1'
-  summary: The API of Sofa, the TV media center - for Sofa im Browser and the native apps.
+  summary: The API of Sofa, the TV media center - for its iOS app.
   description: |
     Sofa runs on the TV (a Mac) and serves this API on port 7443 of its tailnet addresses only,
     with TLS for its MagicDNS name (a Let's Encrypt certificate: no client exception needed).
 
-    Versions: every route below lives under `/api/v1/`; the same routes answer under `/api/` (what the
-    PWA uses). `GET /api/v1/hello` names the API versions this Sofa speaks (`api.version`, `api.min`)
-    and its `features`; a client built for version N works while `api.min <= N <= api.version` and asks
-    for features, never for a Sofa version. An unknown version answers 404 `unsupported_version`.
+    Versions: every route below lives under `/api/v1/`. `GET /api/v1/hello` names the API versions this
+    Sofa speaks (`api.version`, `api.min`) and its `features`; a client built for version N works while
+    `api.min <= N <= api.version` and asks for features, never for a Sofa version. An unknown version
+    answers 404 `unsupported_version`.
 
-    Authentication: a device pairs once with the code the TV shows (`POST /pair`) and sends its token
-    as `Authorization: Bearer <token>` with every call. Media and pictures are capability URLs that
-    need no header (players can't send one): the play answer's `url` and every `img`-like field.
+    Access: no pairing, no token, no header. Sofa answers only in the tailnet, and the tailnet names
+    every client's device and owner (`tailscale whois`); Sofa admits the untagged devices of one person
+    (docs/api.md "Access"). Any other device gets 403 `not_allowed` - `hello` says why. Media and
+    pictures are capability URLs, handed out only in allowed answers: the play answer's `url` and every
+    `img`-like field.
 
     Errors: every error answer is an `Error` - `code` (stable, machine-readable: branch on it) and
     `error` (German, for the viewer). Two transport-level refusals have no body: 400 for a request
@@ -40,14 +42,12 @@ servers:
     variables:
       host:
         default: sofa.tailnet.example
-        description: The full MagicDNS name (learn it through /discover or the pairing link).
+        description: The full MagicDNS name (learn it through /discover).
       port:
         default: '7443'
-security:
-  - bearer: []
 tags:
   - name: connect
-    description: Finding Sofa and pairing with it.
+    description: Finding Sofa and whether this device may use it.
   - name: browse
     description: Pages, items and search - as the TV shows them.
   - name: play
@@ -77,7 +77,6 @@ paths:
         `http://<short name>:7443/discover` once (the tailnet's search domain resolves the short name)
         and uses `https://<host>:<port>` from then on. Only the name is told - the same that a redirect
         to https would tell. Plain HTTP answers nothing else (other paths: 308 to https).
-      security: []
       responses:
         '200':
           description: Sofa's full name and its API versions.
@@ -87,51 +86,11 @@ paths:
                 $ref: '#/components/schemas/Discover'
         '503':
           $ref: '#/components/responses/Error'
-  /connect:
-    servers:
-      - url: 'http://{host}:{port}'
-        variables:
-          host:
-            default: imac
-          port:
-            default: '7443'
-    get:
-      operationId: connect
-      tags: [connect]
-      summary: The PWA's connect redirect (plain HTTP, a top-level navigation).
-      description: |
-        For Sofa im Browser only: a page on https can't fetch plain HTTP, but it can navigate there.
-        Answers 303 back to `return` (only the PWA's own origins) with `#host=<full name>:<port>`.
-      security: []
-      parameters:
-        - name: return
-          in: query
-          required: true
-          description: The PWA's URL to come back to (no fragment).
-          schema:
-            type: string
-      responses:
-        '303':
-          description: Back to the PWA, the full name in the fragment.
-          headers:
-            Location:
-              required: true
-              schema:
-                type: string
-        '400':
-          description: An unknown return address (plain text, German).
-          content:
-            text/plain:
-              schema:
-                type: string
   /api/v1/hello:
     get:
       operationId: hello
       tags: [connect]
-      summary: Reachability, versions, features - and whether the token is (still) valid.
-      security:
-        - {}
-        - bearer: []
+      summary: Reachability, versions, features - and whether this device may use Sofa (else why not).
       responses:
         '200':
           description: Sofa answers.
@@ -140,50 +99,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Hello'
         '404':
-          $ref: '#/components/responses/Error'
-  /api/v1/pair:
-    post:
-      operationId: pair
-      tags: [connect]
-      summary: Pair this device with the code the TV shows.
-      description: |
-        The TV shows a 6-digit code while Einstellungen → Sofa im Browser is open (renewed every 5
-        minutes and after three wrong entries; 10 wrong entries per minute at most), and a QR code with
-        the pairing link `https://robertkleinschuster.github.io/sofa/pair#host=<full name>:<port>&code=<code>`
-        (docs/api.md "Pairing by QR code"). A right code pairs once and answers the device's token -
-        keep it in the platform's secure storage. `client` says what pairs; the TV lists it.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PairRequest'
-      responses:
-        '200':
-          description: Paired.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Paired'
-        '400':
-          $ref: '#/components/responses/Error'
-        '403':
-          $ref: '#/components/responses/Error'
-        '410':
-          $ref: '#/components/responses/Error'
-        '429':
-          $ref: '#/components/responses/Error'
-        '500':
-          $ref: '#/components/responses/Error'
-    delete:
-      operationId: unpair
-      tags: [connect]
-      summary: This device unpairs itself (its token stops working).
-      responses:
-        '200':
-          $ref: '#/components/responses/Ok'
-        '401':
           $ref: '#/components/responses/Error'
   /api/v1/info:
     get:
@@ -197,7 +112,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Info'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
   /api/v1/home:
     get:
@@ -207,7 +122,7 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Page'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
         '502':
           $ref: '#/components/responses/Error'
@@ -228,7 +143,7 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Page'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
@@ -249,7 +164,7 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Page'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
         '410':
           $ref: '#/components/responses/Error'
@@ -272,7 +187,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/More'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
         '410':
           $ref: '#/components/responses/Error'
@@ -298,7 +213,7 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Page'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
@@ -332,7 +247,7 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/Page'
                   - $ref: '#/components/schemas/RecentSearches'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
@@ -363,7 +278,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Suggestions'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
   /api/v1/play:
     post:
@@ -399,8 +314,6 @@ paths:
                 $ref: '#/components/schemas/Stream'
         '400':
           $ref: '#/components/responses/Error'
-        '401':
-          $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
         '415':
@@ -431,7 +344,7 @@ paths:
           $ref: '#/components/responses/Ok'
         '400':
           $ref: '#/components/responses/Error'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
@@ -460,7 +373,7 @@ paths:
                 $ref: '#/components/schemas/Marked'
         '400':
           $ref: '#/components/responses/Error'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
   /api/v1/status:
     get:
@@ -485,7 +398,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Status'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
   /api/v1/tv/play:
     post:
@@ -511,8 +424,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/TvAnswer'
         '400':
-          $ref: '#/components/responses/Error'
-        '401':
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
@@ -544,7 +455,7 @@ paths:
                 $ref: '#/components/schemas/TvAnswer'
         '400':
           $ref: '#/components/responses/Error'
-        '401':
+        '403':
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
@@ -558,7 +469,6 @@ paths:
         (it may contain slashes): HLS playlists, init and media segments, track byte ranges, a file.
         Clients never build these paths. An ended stream answers 410 `stream_gone`: play the item again.
         Error bodies of relayed requests may come from Sofa's local services; the status is the contract.
-      security: []
       parameters:
         - $ref: '#/components/parameters/StreamID'
         - name: resource
@@ -591,31 +501,6 @@ paths:
           $ref: '#/components/responses/MediaError'
         '504':
           $ref: '#/components/responses/MediaError'
-  /m/{stream}/state:
-    post:
-      operationId: reportBeacon
-      tags: [media]
-      summary: The last report as the client goes away - the same as `POST /stream/{stream}`, no header.
-      description: For a browser's `sendBeacon` (text/plain body); the capability path is the proof.
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/StreamID'
-      requestBody:
-        required: true
-        content:
-          text/plain:
-            schema:
-              type: string
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Report'
-      responses:
-        '200':
-          $ref: '#/components/responses/Ok'
-        '400':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
   /img/{signature}:
     get:
       operationId: image
@@ -625,7 +510,6 @@ paths:
         Signed by Sofa with a key kept in its data folder: the URLs stay valid across restarts and
         updates (cache them); append `&w=<pixels>` for the size shown (64-1920, in steps of 64).
         JPEG, or PNG where the picture has transparency (logos). Cache-Control: private, 1 day.
-      security: []
       parameters:
         - name: signature
           in: path
@@ -661,11 +545,6 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
 components:
-  securitySchemes:
-    bearer:
-      type: http
-      scheme: bearer
-      description: The token from `POST /pair` (64 hex digits).
   parameters:
     Handle:
       name: handle
@@ -760,8 +639,7 @@ components:
         - not_downloadable
         - bad_action
         - bad_state
-        - not_paired
-        - wrong_code
+        - not_allowed
         - drm
         - bad_signature
         - forbidden
@@ -772,12 +650,10 @@ components:
         - unsupported_version
         - method_not_allowed
         - tv_busy
-        - no_pairing_open
         - page_gone
         - stream_gone
         - not_playable
         - encoder_busy
-        - rate_limited
         - internal
         - upstream
         - not_ready
@@ -821,11 +697,11 @@ components:
       type: string
       description: |
         What this Sofa offers within the API version - ask for the feature. Unknown ones are ignored.
-        error-codes (`Error.code`), client-identity (`PairRequest.client`), discover (`/discover`),
+        error-codes (`Error.code`), discover (`/discover`),
         formats (`PlayRequest.formats`, the segmenter), session-formats (the formats' order chooses an
         app session's codecs), paused-streams (4 h after `paused`), persistent-images (picture URLs
         survive restarts), tv (`/tv/*`), downloads (`MarkRequest.download`/`keep`), status (`/status`).
-      enum: [error-codes, client-identity, discover, formats, session-formats, paused-streams, persistent-images, tv, downloads, status]
+      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, downloads, status]
     Discover:
       type: object
       required: [name, host, port, api]
@@ -841,63 +717,28 @@ components:
           $ref: '#/components/schemas/ApiVersions'
     Hello:
       type: object
-      required: [name, version, paired, api, features]
+      required: [name, version, allowed, api, features]
       properties:
         name:
           const: Sofa
         version:
           type: string
           description: Sofa's version (for display - ask for features, not versions).
-        paired:
+        allowed:
           type: boolean
-          description: The request's token is a paired device's.
+          description: This device may use Sofa (the owner's, untagged - docs/api.md "Access").
+        device:
+          type: string
+          description: This device's name in the tailnet (when allowed).
+        refusal:
+          type: string
+          description: Why it may not (German, for the viewer; when not allowed).
         api:
           $ref: '#/components/schemas/ApiVersions'
         features:
           type: array
           items:
             $ref: '#/components/schemas/Feature'
-    Client:
-      type: object
-      description: What pairs - the TV lists it ("iOS-App 1.2").
-      required: [kind]
-      properties:
-        kind:
-          type: string
-          enum: [web, ios, android]
-        app:
-          type: string
-          maxLength: 40
-          description: The app's name.
-        version:
-          type: string
-          maxLength: 40
-          description: The app's version as the user sees it.
-    PairRequest:
-      type: object
-      required: [code]
-      properties:
-        code:
-          type: string
-          description: The six digits the TV shows (spaces are ignored).
-        name:
-          type: string
-          description: This device's name as the TV lists it (60 characters at most; default "Browser").
-        client:
-          $ref: '#/components/schemas/Client'
-    Paired:
-      type: object
-      required: [token, device, name]
-      properties:
-        token:
-          type: string
-          pattern: '^[0-9a-f]{64}$'
-          description: The device's token - Sofa keeps only its hash.
-        device:
-          type: string
-          pattern: '^[0-9a-f]{16}$'
-        name:
-          type: string
     App:
       type: object
       required: [id, name, summary, search, channels]

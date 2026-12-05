@@ -3,7 +3,6 @@
 #include <sys/un.h>
 #import "SFTLS.h"
 #import "SFTailnet.h"
-#import "SFWebDevices.h"
 #import "SFWebStreams.h"
 #import "SFWebImages.h"
 #import "SFWebTV.h"
@@ -15,7 +14,6 @@ const NSInteger SFWebAPIVersion = 1;
 const NSInteger SFWebAPIMinVersion = 1;
 
 static const uint16_t kPort = 7443;
-static NSString *const kAppURL = @"https://robertkleinschuster.github.io/sofa/";   // the Pages site (.github/workflows/pwa.yml)
 static const NSTimeInterval kCertCheck = 86400;
 static const NSTimeInterval kRenewBefore = 30 * 86400;
 static const NSTimeInterval kListenRetry = 10;
@@ -26,18 +24,11 @@ void SFWebReply(SFHTTPExchange *x, NSInteger status, id object) {
     dispatch_async(x.queue, ^{ [x respondJSON:status object:object]; });
 }
 
-static NSString *Origin(NSString *url) {
-    NSURL *u = [NSURL URLWithString:url];
-    if (!u.scheme || !u.host) return nil;
-    return u.port ? [NSString stringWithFormat:@"%@://%@:%@", u.scheme, u.host, u.port] : [NSString stringWithFormat:@"%@://%@", u.scheme, u.host];
-}
-
 @implementation SFWebServer {
     dispatch_queue_t _q;
     SFLocalHTTP *_http;
     NSArray *_standard;      // SFLocalHTTP on the standard ports (443, 80), when SofaPorts handed them over
     SFTLS *_tls;
-    NSArray *_origins;
     BOOL _loopback, _ownCert, _started;
     NSTimer *_certTimer;
 }
@@ -48,8 +39,6 @@ static NSString *Origin(NSString *url) {
     return s;
 }
 
-+ (NSString *)appURL { return SFDevEnv(@"SOFA_WEB_APP_URL") ?: kAppURL; }
-
 - (void)startWithHost:(id<SFPlayerHost>)host {
     if (_started || (SFDevMode && !SFDevEnv(@"SOFA_WEB_PORT"))) return;
     _started = YES;
@@ -57,9 +46,6 @@ static NSString *Origin(NSString *url) {
     _q = dispatch_queue_create("sofa.web", DISPATCH_QUEUE_SERIAL);
     _tls = [SFTLS new];
     _port = SFDevMode ? (uint16_t)SFDevEnv(@"SOFA_WEB_PORT").intValue : kPort;
-    NSMutableArray *origins = [NSMutableArray arrayWithObject:Origin(kAppURL)];
-    for (NSString *o in [SFDevEnv(@"SOFA_WEB_ORIGINS") componentsSeparatedByString:@","]) if (o.length) [origins addObject:o];
-    _origins = origins;
     _loopback = SFDevEnv(@"SOFA_WEB_LOOPBACK") != nil;
     NSString *cert = SFDevEnv(@"SOFA_WEB_CERT"), *key = SFDevEnv(@"SOFA_WEB_KEY");
     if (cert && key) {   // a dev instance's own certificate: no tailnet
@@ -108,6 +94,12 @@ static NSArray *StandardSockets(void) {
     return fds;
 }
 
+- (BOOL)standardPorts { return _standard.count > 0; }
+- (NSString *)installURL {
+    if (!_fullName) return nil;
+    return self.standardPorts ? [NSString stringWithFormat:@"https://%@/", _fullName] : [NSString stringWithFormat:@"https://%@:%u/", _fullName, _http.port];
+}
+
 - (void)listenOnStandardPorts {
     if (SFDevMode || _standard.count) return;   // a dev instance has its own port only
     NSMutableArray *servers = [NSMutableArray array];
@@ -123,7 +115,10 @@ static NSArray *StandardSockets(void) {
         if (![ports containsObject:@(h.port)]) [ports addObject:@(h.port)];
     }
     _standard = servers;
-    if (servers.count) SFLog(@"web: listening on the standard ports %@ too (SofaPorts)", [ports componentsJoinedByString:@", "]);
+    if (servers.count) {
+        SFLog(@"web: listening on the standard ports %@ too (SofaPorts)", [ports componentsJoinedByString:@", "]);
+        [[NSNotificationCenter defaultCenter] postNotificationName:SFWebServerStatusDidChangeNotification object:self];
+    }
     else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kStandardRetry * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ws listenOnStandardPorts]; });
 }
 
@@ -182,29 +177,12 @@ static NSArray *StandardSockets(void) {
 
 - (void)handle:(SFHTTPExchange *)x {
     SFHTTPRequest *r = x.request;
-    NSString *origin = [r header:@"origin"];
-    NSMutableDictionary *h = [@{@"X-Content-Type-Options": @"nosniff", @"Referrer-Policy": @"no-referrer"} mutableCopy];
-    if (origin && [_origins containsObject:origin]) {
-        h[@"Access-Control-Allow-Origin"] = origin;
-        h[@"Vary"] = @"Origin";
-        h[@"Access-Control-Expose-Headers"] = @"Content-Length, Content-Range, Accept-Ranges";
-    }
-    x.extraHeaders = h;
+    x.extraHeaders = @{@"X-Content-Type-Options": @"nosniff", @"Referrer-Policy": @"no-referrer"};
     NSArray *parts = r.pathParts;
     NSString *first = parts.firstObject ?: @"";
     if (!r.secure) { [self plain:x]; return; }
-    if ([r.method isEqualToString:@"OPTIONS"]) { [self preflight:x allowed:h[@"Access-Control-Allow-Origin"] != nil]; return; }
     if ([first isEqualToString:@"m"] && parts.count >= 3) {   // a stream's capability path
-        NSString *sid = parts[1];
-        if ([r.method isEqualToString:@"POST"] && parts.count == 3 && [parts[2] isEqualToString:@"state"]) {   // also from sendBeacon
-            NSDictionary *state = dict([NSJSONSerialization JSONObjectWithData:r.body options:0 error:nil]);
-            dispatch_async(dispatch_get_main_queue(), ^{
-                NSInteger st = [[SFWebStreams shared] report:sid device:nil state:state ?: @{}];
-                SFWebReply(x, st, st == 200 ? @{@"ok": @YES} : SFWebStreamReportError(st));
-            });
-            return;
-        }
-        [[SFWebStreams shared] serve:x stream:sid rest:[parts subarrayWithRange:NSMakeRange(2, parts.count - 2)]];
+        [[SFWebStreams shared] serve:x stream:parts[1] rest:[parts subarrayWithRange:NSMakeRange(2, parts.count - 2)]];
         return;
     }
     if ([first isEqualToString:@"img"] && parts.count == 2) { [self image:x signature:parts[1]]; return; }
@@ -219,19 +197,17 @@ static NSArray *StandardSockets(void) {
     }
     if ([first isEqualToString:@"api"]) {
         NSArray *rest = [parts subarrayWithRange:NSMakeRange(1, parts.count - 1)];
-        // /api/v1/<route> is /api/<route> (docs/api.md "Versions"): the unversioned paths stay for the PWA
+        // every route lives under /api/v<n>/ (docs/api.md "Versions")
         NSString *v = rest.firstObject;
-        if (v.length > 1 && [v hasPrefix:@"v"] && [[v substringFromIndex:1] rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location == NSNotFound) {
-            NSInteger n = [v substringFromIndex:1].integerValue;
-            if (n < SFWebAPIMinVersion || n > SFWebAPIVersion) {
-                [x respondJSON:404 object:SFWebError(SFWebErrUnsupportedVersion, @"Diese Sofa-Version kennt diese Schnittstelle nicht – bitte Sofa oder die App aktualisieren.")];
-                return;
-            }
-            rest = [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)];
+        BOOL versioned = v.length > 1 && [v hasPrefix:@"v"] && [[v substringFromIndex:1] rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location == NSNotFound;
+        NSInteger n = versioned ? [v substringFromIndex:1].integerValue : 0;
+        if (!versioned) { [x respondJSON:404 object:SFWebError(SFWebErrNotFound, @"Nicht gefunden.")]; return; }
+        if (n < SFWebAPIMinVersion || n > SFWebAPIVersion) {
+            [x respondJSON:404 object:SFWebError(SFWebErrUnsupportedVersion, @"Diese Sofa-Version kennt diese Schnittstelle nicht – bitte Sofa oder die App aktualisieren.")];
+            return;
         }
-        NSString *auth = [r header:@"authorization"];
-        NSString *device = [auth hasPrefix:@"Bearer "] ? [[SFWebDevices shared] deviceForToken:[auth substringFromIndex:7]] : nil;
-        dispatch_async(dispatch_get_main_queue(), ^{ [self api:x parts:rest device:device]; });
+        rest = [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)];
+        [[SFWebAccess shared] identify:r.peer done:^(SFWebPeer *peer, NSString *refusal) { [self api:x parts:rest peer:peer refusal:refusal]; }];
         return;
     }
     [x respondJSON:404 object:SFWebError(SFWebErrNotFound, @"Nicht gefunden.")];
@@ -250,40 +226,18 @@ static NSString *AddressedPort(SFHTTPRequest *r) {
     return n == 443 || n == 80 ? @"" : [NSString stringWithFormat:@":%ld", (long)n];
 }
 
-- (void)preflight:(SFHTTPExchange *)x allowed:(BOOL)allowed {
-    if (!allowed) { [x respond:403 type:nil body:nil]; return; }
-    NSMutableDictionary *h = [@{@"Access-Control-Allow-Methods": @"GET, POST, DELETE, OPTIONS",
-                                @"Access-Control-Allow-Headers": @"Authorization, Content-Type, Range",
-                                @"Access-Control-Max-Age": @"600", @"Content-Length": @"0"} mutableCopy];
-    // Chrome's Private Network Access: a public page asking for a private address
-    if ([[x.request header:@"access-control-request-private-network"] isEqualToString:@"true"]) h[@"Access-Control-Allow-Private-Network"] = @"true";
-    [x begin:204 headers:h];
-    [x finish];
-}
-
 // Plain HTTP: what teaches a client this machine's full name (the certificate's) after the user typed
-// the short one - the PWA's connect redirect (a top-level navigation) and a native app's discover
-// (JSON); anything else goes to https. Only the name is said, which the redirect to https says anyway.
+// the short one - the app's discover (JSON); anything else goes to https (Safari: "imac/" -> the
+// install page). Only the name is said, which the redirect to https says anyway.
 - (void)plain:(SFHTTPExchange *)x {
     SFHTTPRequest *r = x.request;
     NSString *full = _fullName;
     uint16_t port = _http.port;
-    // no CORS here: an https page can't read plain HTTP anyway (mixed content)
     x.extraHeaders = @{@"X-Content-Type-Options": @"nosniff", @"Referrer-Policy": @"no-referrer", @"Cache-Control": @"no-store"};
     if ([r.pathParts.firstObject isEqualToString:@"discover"] && r.pathParts.count == 1) {
         if (![r.method isEqualToString:@"GET"] && ![r.method isEqualToString:@"HEAD"]) { [x respondJSON:405 object:SFWebError(SFWebErrMethodNotAllowed, @"Nur GET.")]; return; }
         if (!full) { [x respondJSON:503 object:SFWebError(SFWebErrNotReady, @"Die sichere Verbindung wird noch vorbereitet.")]; return; }
         [x respondJSON:200 object:@{@"name": @"Sofa", @"host": full, @"port": @(port), @"api": @{@"version": @(SFWebAPIVersion), @"min": @(SFWebAPIMinVersion)}}];
-        return;
-    }
-    if ([r.pathParts.firstObject isEqualToString:@"connect"] && r.pathParts.count == 1) {
-        NSString *ret = r.query[@"return"];
-        NSString *o = Origin(ret);
-        BOOL ok = o && [_origins containsObject:o] && [ret hasPrefix:[o stringByAppendingString:@"/"]] && [ret rangeOfString:@"#"].location == NSNotFound;
-        if (!ok) { [x respond:400 type:@"text/plain; charset=utf-8" body:[@"Unbekannte Rücksprungadresse." dataUsingEncoding:NSUTF8StringEncoding]]; return; }
-        NSString *frag = full ? [NSString stringWithFormat:@"#host=%@:%u", full, port] : @"#error=https";
-        [x begin:303 headers:@{@"Location": [ret stringByAppendingString:frag], @"Content-Length": @"0"}];
-        [x finish];
         return;
     }
     if (!full) { [x respond:400 type:@"text/plain; charset=utf-8" body:[@"Nur über HTTPS erreichbar." dataUsingEncoding:NSUTF8StringEncoding]]; return; }

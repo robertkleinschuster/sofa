@@ -1,13 +1,16 @@
 #!/bin/bash
 # test-ios -- Sofa for iOS on the test iPhone against a dev instance of Sofa (docs/ios.md "Testing"):
 # the dev instance serves the Example app's local media on the tailnet (its own port, the machine's
-# tailnet certificate, its own throwaway data); the app is installed, paired by a launch argument
-# (-SofaPair: the dev instance's pairing link) and every tab is screenshotted (-SofaTab). Then the
-# phone's crash reports for Sofa are checked, and the dev instance's log for the pairing.
-# Needs: the test iPhone plugged in, unlocked, in the tailnet (Tailscale app connected). The real
-# Sofa keeps running - the dev instance has its own port. Exit 0 = paired, every screen shot, no crash.
+# tailnet certificate, its own throwaway data); the app is installed, connected by a launch argument
+# (-SofaConnect: the dev instance's host, as the install page's "Sofa öffnen" link gives it) and every
+# tab is screenshotted (-SofaTab). No code: the dev instance lets the phone in by its tailnet identity
+# (docs/api.md "Access"), so the phone must be the tailnet owner's. Then the phone's crash reports for
+# Sofa are checked, and the dev instance's log for the device.
+# Needs: the test iPhone plugged in, unlocked, in the tailnet (Tailscale app connected, the owner's
+# login). The real Sofa keeps running - the dev instance has its own port. Exit 0 = let in, every screen
+# shot, no crash.
 #
-#   tools/test-ios            build, install, pair, shoot   -> build/ios/shots/test-*.png
+#   tools/test-ios            build, install, connect, shoot   -> build/ios/shots/test-*.png
 #   tools/test-ios --keep     the same; the dev instance stays (Ctrl-C ends it) for manual tries
 set -u
 unset DYLD_INSERT_LIBRARIES
@@ -48,18 +51,12 @@ dev_wait_ready "$APP" "$LOG"
 dev_wait_log "$APP" "$LOG" 'web: listening on port'
 ok "dev instance on https://$FULL:$PORT"
 
-# the pairing code (the TV's pairing page, opened by the FIFO), the link the TV's QR code carries
-mark=$(log_mark "$LOG")
-printf 'open web\n' > "$T/data/dev.fifo"
-dev_wait_log "$APP" "$LOG" 'dev: web pairing code [0-9]{6}'
-CODE=$(log_since "$mark" "$LOG" | grep -oE 'dev: web pairing code [0-9]{6}' | tail -1 | grep -oE '[0-9]{6}$')
-LINK="https://sofa.invalid/pair#host=$FULL:$PORT&code=$CODE"
-
 shot() { SOFA_IOS_SETTLE="${SETTLE:-5}" "$SRC/tools/ios" shot "$@" >/dev/null && ok "screenshot $1" || bad "screenshot $1"; }
 since=$(date +%s)
 mark=$(log_mark "$LOG")
-SETTLE=8 shot test-paired -SofaPair "$LINK"
-log_since "$mark" "$LOG" | grep -q 'web: paired device' && ok "the app paired" || bad "no pairing in the dev instance's log"
+SETTLE=8 shot test-connected -SofaConnect "$FULL:$PORT"
+log_since "$mark" "$LOG" | grep -q 'web: a new device: ' && ok "the app connected: $(log_since "$mark" "$LOG" | grep -o 'web: a new device: .*' | head -1)" \
+  || bad "the dev instance saw no device (the phone in the tailnet, the owner's?)"
 for tab in start search tv downloads settings; do shot "test-$tab" -SofaTab "$tab"; done
 
 # crash reports of Sofa written during the run
@@ -69,9 +66,9 @@ crashes=$(SSL_CERT_FILE="$HOME/.config/sofa-ios/tls-roots/bundle.pem" "${SOFA_GO
       [ -n "$d" ] && [ "$(date -j -f %Y-%m-%d-%H%M%S "$d" +%s 2>/dev/null || echo 0)" -ge "$since" ] && echo "$f"
     done)
 [ -z "$crashes" ] && ok "no crash report" || bad "crash reports: $crashes"
-grep -E 'web: ' "$LOG" | grep -viE 'listening|pairing code|certificate' | tail -5 | sed 's/^/        /'
+grep -E 'web: ' "$LOG" | grep -viE 'listening|certificate' | tail -5 | sed 's/^/        /'
 
 echo "  shots in build/ios/shots/test-*.png"
-if [ $KEEP = 1 ]; then echo "  dev instance stays: https://$FULL:$PORT (pairing link $LINK) - Ctrl-C ends it"; wait "$APP"; fi
+if [ $KEEP = 1 ]; then echo "  dev instance stays: https://$FULL:$PORT (-SofaConnect $FULL:$PORT) - Ctrl-C ends it"; wait "$APP"; fi
 [ $fails = 0 ] && echo "==> test-ios ok" || echo "==> test-ios: $fails failed"
 [ $fails = 0 ]

@@ -19,7 +19,7 @@ static NSCharacterSet *Unreserved(void) {
     return [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
 }
 
-static NSString *Page(NSDictionary *app, NSString *install) {
+static NSString *Page(NSDictionary *app, NSString *install, NSString *open) {
     NSString *body = app
         ? [NSString stringWithFormat:
             @"<p>Die App für iPhone und iPad – Version %@ (%@).</p>"
@@ -27,9 +27,11 @@ static NSString *Page(NSDictionary *app, NSString *install) {
             @"<h2>Beim ersten Mal</h2><ol>"
             @"<li>„Sofa installieren“ tippen und bestätigen – die App erscheint auf dem Home-Bildschirm.</li>"
             @"<li>Einstellungen → Datenschutz &amp; Sicherheit → <b>Entwicklermodus</b> einschalten. Das iPhone startet neu; danach „Aktivieren“ bestätigen.</li>"
-            @"<li>Sofa öffnen und mit dem Code vom Fernseher verbinden (Einstellungen → Sofa im Browser → „Gerät verbinden“).</li></ol>"
+            @"<li>Zurück auf dieser Seite „Sofa öffnen“ tippen – die App verbindet sich mit diesem Mac. Einen Code braucht es nicht: "
+            @"Sofa erkennt dein Gerät an Tailscale.</li></ol>"
+            @"<a class=\"button secondary\" href=\"%@\">Sofa öffnen</a>"
             @"<p class=\"note\">Eine neue Version installierst du genauso: hier erneut auf „Sofa installieren“ tippen.</p>",
-            app[@"version"], app[@"build"], install]
+            app[@"version"], app[@"build"], install, open]
         : @"<p>Auf diesem Sofa ist noch keine iOS-App bereitgestellt.</p>";
     NSString *html = [NSString stringWithFormat:
         @"<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\">"
@@ -38,8 +40,17 @@ static NSString *Page(NSDictionary *app, NSString *install) {
         @"main{max-width:560px;margin:0 auto}h1{font-size:30px;margin:0 0 8px}h2{font-size:19px;margin:32px 0 8px}"
         @"p,li{color:#c4c7cf}ol{padding-left:22px}li{margin:6px 0}b{color:#f2f3f5}.note{font-size:15px}"
         @".button{display:block;margin:24px 0;padding:15px;border-radius:14px;background:#f2f3f5;color:#14161c;"
-        @"text-align:center;font-weight:600;text-decoration:none}</style></head><body><main><h1>Sofa</h1>%@</main></body></html>", body];
+        @"text-align:center;font-weight:600;text-decoration:none}.secondary{background:#2a2e38;color:#f2f3f5}</style></head><body><main><h1>Sofa</h1>%@</main></body></html>", body];
     return html;
+}
+
+// the app's link to this Sofa (docs/api.md "Finding Sofa"): sofa://connect?host=<full name>&port=<port>
+static NSString *OpenLink(NSString *origin) {
+    NSURL *u = [NSURL URLWithString:origin];
+    if (!u.host.length) return nil;
+    NSNumber *port = u.port ?: @([u.scheme isEqualToString:@"http"] ? 80 : 443);
+    return [NSString stringWithFormat:@"sofa://connect?host=%@&port=%@",
+            [u.host stringByAddingPercentEncodingWithAllowedCharacters:Unreserved()], port];
 }
 
 @implementation SFWebIOSApp
@@ -51,8 +62,9 @@ static NSString *Page(NSDictionary *app, NSString *install) {
         NSString *manifest = [base stringByAppendingString:@"manifest.plist"];
         NSString *install = manifest ? [@"itms-services://?action=download-manifest&url=" stringByAppendingString:
             [manifest stringByAddingPercentEncodingWithAllowedCharacters:Unreserved()]] : nil;
+        NSString *open = OpenLink(origin);
         *type = @"text/html; charset=utf-8";
-        return [Page(install ? app : nil, install) dataUsingEncoding:NSUTF8StringEncoding];
+        return [Page(install && open ? app : nil, install, open) dataUsingEncoding:NSUTF8StringEncoding];
     }
     if (!app) return nil;
     NSString *ipa = [NSString stringWithFormat:@"ios/Sofa-%@.ipa", app[@"build"]];   // the build in the name: no stale cache

@@ -1,5 +1,5 @@
 #import "SFIPageScreen.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIModel.h"
 #import "SFIStyle.h"
 #import "SFIShelvesView.h"
@@ -58,7 +58,7 @@
     __weak SFIPageScreen *me = self;
     [_downloads enumerateKeysAndObjectsUsingBlock:^(NSString *key, SFIItem *old, BOOL *stop) {
         if (now[key] || !old.stored) return;
-        [SFIAccount.shared.api post:@"mark" body:@{@"item": old.stored} done:^(NSDictionary *json, NSError *error) {
+        [SFIConnection.shared.api post:@"mark" body:@{@"item": old.stored} done:^(NSDictionary *json, NSError *error) {
             SFIItem *final = error ? nil : [SFIItem itemWithJSON:json[@"item"]];
             SFIPageScreen *s = me;
             if (s && final) [s->_shelves updateItems:@[final]];
@@ -81,7 +81,7 @@
 }
 
 - (void)reload {
-    SFIAPI *api = SFIAccount.shared.api;
+    SFIAPI *api = SFIConnection.shared.api;
     if (!api) return;
     [_loading cancel];
     if (!_shelves.page) [_state showLoading];
@@ -92,7 +92,7 @@
 - (void)loaded:(id)json error:(NSError *)error {
     [_shelves.refreshControl endRefreshing];
     NSString *code = [SFIAPI codeOf:error];
-    if ([code isEqualToString:SFINotPaired]) { [SFIAccount.shared forgetTellingSofa:NO]; return; }
+    if ([SFIConnection.shared noteRefusal:error]) return;
     if ([code isEqualToString:SFIPageGone]) { [self.navigationController popToRootViewControllerAnimated:YES]; return; }
     if ([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) return;
     SFIPage *page = error ? nil : [SFIPage pageWithJSON:json];

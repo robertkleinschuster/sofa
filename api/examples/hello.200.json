@@ -1,11 +1,12 @@
 {
+  "allowed": true,
   "api": {
     "min": 1,
     "version": 1
   },
+  "device": "iphone-von-test",
   "features": [
     "error-codes",
-    "client-identity",
     "discover",
     "formats",
     "session-formats",
@@ -16,6 +17,5 @@
     "status"
   ],
   "name": "Sofa",
-  "paired": false,
   "version": "0.0.0"
 }

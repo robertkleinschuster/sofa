@@ -271,6 +271,10 @@
             [self exec:@"ALTER TABLE web_devices ADD COLUMN client_app TEXT"];
             [self exec:@"ALTER TABLE web_devices ADD COLUMN client_version TEXT"];
         },
+        // 23: no pairing any more (docs/api.md "Access"): the tailnet says who a device is - the tokens go
+        ^{
+            [self exec:@"DROP TABLE web_devices"];
+        },
     ];
 }
 

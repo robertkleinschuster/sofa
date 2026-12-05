@@ -1,6 +1,6 @@
 #import "SFIPlayer.h"
 #import <AVKit/AVKit.h>
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIFormats.h"
 #import "SFIImages.h"
 
@@ -61,7 +61,7 @@ static SFIPlayer *current;      // one playback at a time; it keeps itself alive
 
 // POST /play; at >= 0: a replay that seeks there (else the stream's own start)
 - (void)open:(UIViewController *)from at:(double)at {
-    SFIAPI *api = SFIAccount.shared.api;
+    SFIAPI *api = SFIConnection.shared.api;
     if (!_controller) {
         _controller = [AVPlayerViewController new];
         _controller.delegate = self;
@@ -84,7 +84,7 @@ static SFIPlayer *current;      // one playback at a time; it keeps itself alive
     _stream = stream;
     _reported = nil;
     _replaying = NO;
-    NSURL *url = [SFIAccount.shared.api urlForPath:stream.url];
+    NSURL *url = [SFIConnection.shared.api urlForPath:stream.url];
     AVPlayerItem *pi = [AVPlayerItem playerItemWithURL:url];
     pi.externalMetadata = [self metadata];
     [self observe:pi];
@@ -196,7 +196,7 @@ static SFIPlayer *current;      // one playback at a time; it keeps itself alive
     if (error) r[@"error"] = error.length > 300 ? [error substringToIndex:300] : error;
     NSString *stream = _stream.streamID;
     __weak SFIPlayer *me = self;
-    [SFIAccount.shared.api post:[@"stream/" stringByAppendingString:stream] body:r done:^(id json, NSError *e) {
+    [SFIConnection.shared.api post:[@"stream/" stringByAppendingString:stream] body:r done:^(id json, NSError *e) {
         NSString *code = [SFIAPI codeOf:e];
         SFIPlayer *s = me;
         // the stream is gone (ended after a long pause): play again where it was, when the viewer plays

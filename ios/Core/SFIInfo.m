@@ -1,5 +1,5 @@
 #import "SFIInfo.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIModel.h"
 
 @implementation SFIApp
@@ -29,7 +29,7 @@
     if ((self = [super init])) {
         _apps = @[]; _themes = @{};
         // a new pairing may be another Sofa: forget what the last one offered
-        [NSNotificationCenter.defaultCenter addObserverForName:SFIAccountChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+        [NSNotificationCenter.defaultCenter addObserverForName:SFIConnectionChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
             self->_loaded = NO; self->_apps = @[]; self->_themes = @{};
         }];
     }
@@ -47,7 +47,7 @@
     if (!_waiting) _waiting = [NSMutableArray array];
     [_waiting addObject:[done copy]];
     if (asking) return;
-    [SFIAccount.shared.api get:@"info" query:nil done:^(NSDictionary *json, NSError *error) {
+    [SFIConnection.shared.api get:@"info" query:nil done:^(NSDictionary *json, NSError *error) {
         if (!error && SFIDict(json)) {
             NSMutableArray *apps = [NSMutableArray array];
             for (id x in SFIArr(json[@"apps"])) { SFIApp *a = [SFIApp appWithJSON:x]; if (a) [apps addObject:a]; }

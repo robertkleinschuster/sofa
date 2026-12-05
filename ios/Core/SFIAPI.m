@@ -4,7 +4,7 @@ NSErrorDomain const SFIErrorDomain = @"sofa.api";
 NSString *const SFIErrorCodeKey = @"code";
 NSString *const SFIErrorStatusKey = @"status";
 NSString *const SFIErrorBodyKey = @"body";
-NSString *const SFINotPaired = @"not_paired";
+NSString *const SFINotAllowed = @"not_allowed";
 NSString *const SFIPageGone = @"page_gone";
 NSString *const SFIStreamGone = @"stream_gone";
 NSString *const SFITvBusy = @"tv_busy";
@@ -16,10 +16,9 @@ static const NSTimeInterval kPollTimeout = 45;      // the status long poll answ
     NSURLSession *_session;
 }
 
-- (instancetype)initWithHost:(NSString *)host token:(NSString *)token {
+- (instancetype)initWithHost:(NSString *)host {
     if ((self = [super init])) {
         _host = [host copy];
-        _token = [token copy];
         NSURLSessionConfiguration *c = [NSURLSessionConfiguration ephemeralSessionConfiguration];
         c.timeoutIntervalForRequest = kPollTimeout + 5;
         c.HTTPMaximumConnectionsPerHost = 6;
@@ -42,7 +41,6 @@ static const NSTimeInterval kPollTimeout = 45;      // the status long poll answ
 - (NSMutableURLRequest *)request:(NSURL *)url timeout:(NSTimeInterval)timeout {
     NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:timeout];
     [r setValue:@"application/json" forHTTPHeaderField:@"Accept"];
-    if (_token) [r setValue:[@"Bearer " stringByAppendingString:_token] forHTTPHeaderField:@"Authorization"];
     return r;
 }
 

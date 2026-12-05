@@ -1,5 +1,5 @@
 #import "SFIOffline.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIFormats.h"
 
 NSNotificationName const SFIOfflineChanged = @"SFIOfflineChanged";
@@ -138,7 +138,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
 // asks the TV for its copy (POST /mark, download:true when it has none) and starts this device's when there
 - (void)checkTV:(SFIOfflineVideo *)v {
     __weak SFIOffline *me = self;
-    [SFIAccount.shared.api post:@"mark" body:@{@"item": v.item.stored} done:^(NSDictionary *json, NSError *error) {
+    [SFIConnection.shared.api post:@"mark" body:@{@"item": v.item.stored} done:^(NSDictionary *json, NSError *error) {
         SFIOffline *s = me;
         SFIItem *now = [SFIItem itemWithJSON:json[@"item"]];
         if (!s || v.state != SFIOfflineOnTV || error || !now) return;   // an error: the next check asks again
@@ -146,7 +146,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
         if ([state isEqualToString:@"done"]) { [s fetch:v]; return; }
         if ([state isEqualToString:@"failed"]) { [s fail:v why:now.dl.failure ?: @"Der Fernseher konnte das Video nicht laden."]; return; }
         if (!state || [state isEqualToString:@"none"])
-            [SFIAccount.shared.api post:@"mark" body:@{@"item": v.item.stored, @"download": @YES} done:^(id j, NSError *e) {
+            [SFIConnection.shared.api post:@"mark" body:@{@"item": v.item.stored, @"download": @YES} done:^(id j, NSError *e) {
                 if (e) [s fail:v why:[SFIAPI messageOf:e]];
             }];
         [s scheduleTVCheck];
@@ -165,7 +165,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
 }
 
 - (void)resume {
-    if (!SFIAccount.shared.paired) return;
+    if (!SFIConnection.shared.usable) return;
     for (SFIOfflineVideo *v in _videos) if (v.state == SFIOfflineOnTV) [self checkTV:v];
 }
 
@@ -174,14 +174,14 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
     v.state = SFIOfflineLoading;
     [self save];
     __weak SFIOffline *me = self;
-    [SFIAccount.shared.api post:@"play" body:@{@"item": v.item.stored, @"formats": SFIFormats.preferred} done:^(id json, NSError *error) {
+    [SFIConnection.shared.api post:@"play" body:@{@"item": v.item.stored, @"formats": SFIFormats.preferred} done:^(id json, NSError *error) {
         SFIOffline *s = me;
         SFIStream *stream = error ? nil : [SFIStream streamWithJSON:json];
         if (!s) return;
         if (!stream) { [s fail:v why:error ? [SFIAPI messageOf:error] : @"Sofa hat keinen Stream geschickt."]; return; }
         if (stream.live) { [s fail:v why:@"Live-Sender lassen sich nicht herunterladen."]; return; }
         v.stream = stream.streamID;
-        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[SFIAccount.shared.api urlForPath:stream.url] options:nil];
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[SFIConnection.shared.api urlForPath:stream.url] options:nil];
         AVAssetDownloadConfiguration *conf = [AVAssetDownloadConfiguration downloadConfigurationWithAsset:asset title:v.item.title ?: stream.title];
         AVAssetDownloadTask *task = [s->_session assetDownloadTaskWithConfiguration:conf];
         task.taskDescription = v.key;
@@ -199,7 +199,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
 
 - (void)closeStream:(SFIOfflineVideo *)v {
     if (!v.stream) return;
-    [SFIAccount.shared.api post:[@"stream/" stringByAppendingString:v.stream] body:@{@"state": @"closed"} done:^(id j, NSError *e) {}];
+    [SFIConnection.shared.api post:[@"stream/" stringByAppendingString:v.stream] body:@{@"state": @"closed"} done:^(id j, NSError *e) {}];
     v.stream = nil;
 }
 

@@ -1,5 +1,5 @@
 #import "SFIActions.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIChoices.h"
 #import "SFITv.h"
 #import "SFIOffline.h"
@@ -62,7 +62,7 @@
     NSMutableDictionary *body = [c.fields mutableCopy];
     body[@"item"] = item.stored;
     __weak UIViewController *weakFrom = from;
-    [SFIAccount.shared.api post:@"mark" body:body done:^(NSDictionary *json, NSError *error) {
+    [SFIConnection.shared.api post:@"mark" body:body done:^(NSDictionary *json, NSError *error) {
         UIViewController *f = weakFrom;
         if (error) { if (f) [self toast:[SFIAPI messageOf:error] from:f]; return; }
         NSString *message = SFIStr(json[@"message"]) ?: c.done;

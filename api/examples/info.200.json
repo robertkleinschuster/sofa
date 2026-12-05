@@ -8,7 +8,7 @@
       "summary": "Vorlage für neue Apps"
     }
   ],
-  "device": "iPhone von Test",
+  "device": "iphone-von-test",
   "host": "sofa",
   "themes": {
     "example": {

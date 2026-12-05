@@ -47,6 +47,15 @@ void SFSetSubtitlesSameLanguage(BOOL on) {
     CFPreferencesAppSynchronize(SFDomain());
 }
 
+NSString *SFWebOwner(void) {
+    NSString *s = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("webOwner"), SFDomain()));
+    return [s isKindOfClass:[NSString class]] && s.length ? s : nil;
+}
+void SFSetWebOwner(NSString *login) {
+    CFPreferencesSetAppValue(CFSTR("webOwner"), (__bridge CFStringRef)(login.length ? login : nil), SFDomain());
+    CFPreferencesAppSynchronize(SFDomain());
+}
+
 BOOL SFDiagnosisEnabled(NSString *name) {
     CFPreferencesAppSynchronize(SFDomain());   // a `defaults write` since the last read
     return SFGetBool((__bridge CFStringRef)name, NO);

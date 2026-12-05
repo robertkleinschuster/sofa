@@ -41,7 +41,7 @@ Sofa's root page is the install page (`src/Library/SFWebIOSApp`).
   the package `/ios/Sofa-<build>.ipa`; the build is in the name so no stale copy is served.
 - Installing again updates the app in place.
 - Nothing here needs a token. Sofa answers only on its tailnet addresses, so the tailnet is the
-  boundary. Links and redirects keep the port the client addressed (its `Host` header).
+  boundary (the API itself also asks who the device is: "Connecting" below). Links and redirects keep the port the client addressed (its `Host` header).
 - Standard ports: on 10.9 only root may listen below 1024. `tools/standard-ports install` sets up the
   LaunchDaemon `de.sofa.ports`: launchd opens 443 and 80 and runs `SofaPorts` (`ports/SofaPorts.c`) as
   Sofa's user. `SofaPorts` passes the listening sockets to Sofa over `~/Library/Caches/Sofa/ports.sock`
@@ -55,26 +55,29 @@ Sofa's root page is the install page (`src/Library/SFWebIOSApp`).
 Layers as on the Mac (docs/architecture.md), one responsibility per file, at most 500 lines (check-arch):
 
 - `Core/` - Foundation only, no UIKit, so it also builds and is unit-tested on the Mac: the API client
-  (`SFIAPI`: requests, the bearer token, `{error, code}` errors), the account (`SFIAccount`: host + token,
-  the token in the Keychain), the model (`SFIItem`, `SFIShelf`, `SFIPage`, ... parsed from the API's JSON
+  (`SFIAPI`: requests, `{error, code}` errors), the connection (`SFIConnection`: which Sofa, whether it
+  lets this device in), the model (`SFIItem`, `SFIShelf`, `SFIPage`, ... parsed from the API's JSON
   as the spec names it), formats (which codecs this device decodes), the status long poll.
 - `UI/` - the design system: Sofa's themes (`/info` sends every theme's tokens), tiles in the TV's styles
   (landscape, poster, circle, app, wide, button), rails and grids, pictures with a cache.
-- `Screens/` - pairing, home, an app's start page, pages, show, search, downloads, settings.
+- `Screens/` - connecting, home, an app's start page, pages, show, search, downloads, settings.
 - `Player/` - playing (below).
 - `TV/` - the TV as a remote target.
 - `App/` - `main`, the app and scene delegates, the root navigation.
 
-## Pairing
+## Connecting
 
-The TV's pairing screen shows a 6-digit code and a QR code of
-`https://robertkleinschuster.github.io/sofa/pair#host=<full name>:<port>&code=<code>`. The app pairs by
-- **scanning the QR code in the app** (AVFoundation's QR reader; `NSCameraUsageDescription`), reading
-  `host` and `code` from the fragment - no Universal Link needed, so no `.well-known` site;
-- or **typing the short name** ("imac") and the code: `GET http://<short>:7443/discover` gives the full
-  name. Plain HTTP to a one-label name is allowed by ATS's `NSAllowsLocalNetworking`.
+There is no code and no token. Sofa lets a device in by its tailnet identity (docs/api.md "Access"):
+the owner's devices may, others hear why not. So connecting is only finding Sofa:
+- **"Sofa öffnen"** on the install page: `sofa://connect?host=<full name>&port=<port>` (the app's URL
+  scheme, `CFBundleURLTypes`) - the port the page was reached on;
+- or **typing the Mac's short name** ("imac"): `GET http://<short>:7443/discover` gives the full name and
+  port. Plain HTTP to a one-label name is allowed by ATS's `NSAllowsLocalNetworking`.
 
-`POST /api/v1/pair {code, name, client: {kind: "ios", app, version}}` → the token (Keychain).
+Then `GET /api/v1/hello`: `allowed` - the app shows Sofa and keeps the host (defaults); not allowed - the
+connect screen shows Sofa's `refusal` ("Kein Zugang") and "Erneut versuchen". The app asks `hello` again
+whenever it comes to the front, and any `403 not_allowed` answer shows the refusal: the owner may have
+changed on the TV (Einstellungen → Sofa auf dem iPhone). Settings → "Anderen Mac wählen" forgets the host.
 
 ## Playing
 
@@ -112,8 +115,9 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
 - `tools/test-ios`: the app on the test iPhone. The phone is plugged into the iMac, has no passcode,
   Auto-Lock is off and it is in the tailnet. A dev instance of Sofa serves the Example app's local media
   on the tailnet. It has its own port (7444), the machine's tailnet certificate and throwaway data; the
-  real Sofa keeps running. The app is installed and paired by a launch argument (`-SofaPair` with the
-  dev instance's pairing link). Then every tab is screenshotted (`-SofaTab start|search|tv|downloads|settings`)
+  real Sofa keeps running. The app is installed and connected by a launch argument (`-SofaConnect` with the
+  dev instance's host); the dev instance lets the phone in by its tailnet identity, so the phone must be
+  logged in to Tailscale as the tailnet's owner. Then every tab is screenshotted (`-SofaTab start|search|tv|downloads|settings`)
   and the phone's crash reports are checked. `--keep` leaves the dev instance running for manual tries.
   Launch arguments live in `NSArgumentDomain` only, so nothing of them is kept.
 - `tools/ios-remote`: the whole phone under remote control, for what launch arguments can't reach
@@ -125,15 +129,8 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
 - What iOS draws outside the app (lock screen, Picture in Picture, AirPlay) is checked with
   `tools/ios-remote` screenshots. What needs eyes and ears (sound, the TV) is checked by the user.
 
-## API after the PWA
+## Open in the API
 
-Kept here while the app is built: what serves only browsers today and goes or changes once the PWA does.
-- the pairing link via GitHub Pages (`/sofa/pair`, `pair.html`) - the QR code points at Sofa's own page
-  (`https://<full name>/pair#code=`): the phone's camera opens the install page, the app's scanner
-  pairs. GitHub Pages goes away with the PWA;
 - what the TV's options menu offers for its own library and the API doesn't reach yet: Platz schaffen,
   Alle Downloads löschen (a show's);
-- `/connect` (the redirect for pages that can't fetch plain HTTP), CORS headers, `reportBeacon`
-  (`sendBeacon` from a closing tab);
-- `formats` negotiation for browsers (hls.js, MSE) - the app's set is Apple's HLS codecs;
-- the unversioned `/api/...` routes kept for the PWA.
+- `formats` negotiation for browsers (hls.js, MSE) goes; the app's set is Apple's HLS codecs.

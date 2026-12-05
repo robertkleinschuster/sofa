@@ -1,0 +1,127 @@
+#import "SFIConnectScreen.h"
+#import "SFIConnection.h"
+#import "SFIStyle.h"
+
+@interface SFIConnectScreen () <UITextFieldDelegate>
+@end
+
+@implementation SFIConnectScreen {
+    UIScrollView *_scroll;
+    UILabel *_title, *_hint, *_status;
+    UITextField *_name;
+    UIButton *_connect;
+    UIActivityIndicatorView *_spinner;
+    BOOL _busy;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = SFIStyle.background;
+    _scroll = [[UIScrollView alloc] initWithFrame:self.view.bounds];
+    _scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    [self.view addSubview:_scroll];
+    _title = [self label:nil font:SFIStyle.titleFont color:SFIStyle.text];
+    _hint = [self label:@"Gib den Namen des Macs ein, auf dem Sofa läuft. Dieses Gerät braucht Tailscale – mit demselben Konto wie der Mac."
+                   font:SFIStyle.bodyFont color:SFIStyle.textDim];
+    _name = [UITextField new];
+    _name.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Name des Macs (z. B. imac)" attributes:@{NSForegroundColorAttributeName: SFIStyle.textDim}];
+    _name.textColor = SFIStyle.text;
+    _name.font = SFIStyle.bodyFont;
+    _name.backgroundColor = SFIStyle.surface;
+    _name.layer.cornerRadius = 10;
+    _name.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 1)];
+    _name.leftViewMode = UITextFieldViewModeAlways;
+    _name.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    _name.autocorrectionType = UITextAutocorrectionTypeNo;
+    _name.keyboardType = UIKeyboardTypeURL;
+    _name.returnKeyType = UIReturnKeyGo;
+    _name.delegate = self;
+    // the Mac known before (a refusal), else the usual name
+    _name.text = [SFIConnection.shared.host componentsSeparatedByString:@"."].firstObject ?: @"imac";
+    UIButtonConfiguration *c = [UIButtonConfiguration filledButtonConfiguration];
+    c.title = @"Verbinden";
+    c.baseBackgroundColor = SFIStyle.accent;
+    c.cornerStyle = UIButtonConfigurationCornerStyleLarge;
+    __weak SFIConnectScreen *me = self;
+    _connect = [UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a) { [me connectTyped]; }]];
+    _status = [self label:nil font:SFIStyle.bodyFont color:SFIStyle.textDim];
+    _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    _spinner.color = SFIStyle.text;
+    for (UIView *v in @[_title, _hint, _name, _connect, _status, _spinner]) [_scroll addSubview:v];
+    [self showRefusal];
+}
+
+- (UILabel *)label:(NSString *)text font:(UIFont *)font color:(UIColor *)color {
+    UILabel *l = [UILabel new];
+    l.text = text; l.font = font; l.textColor = color; l.numberOfLines = 0;
+    return l;
+}
+
+// Sofa's no (if any): the title says so, the status why, the button asks again
+- (void)showRefusal {
+    NSString *refusal = SFIConnection.shared.refusal;
+    _title.text = refusal ? @"Kein Zugang" : @"Mit Sofa verbinden";
+    _status.text = refusal;
+    _status.textColor = refusal ? SFIStyle.text : SFIStyle.textDim;
+    UIButtonConfiguration *c = _connect.configuration;
+    c.title = refusal ? @"Erneut versuchen" : @"Verbinden";
+    _connect.configuration = c;
+    [self.view setNeedsLayout];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIEdgeInsets safe = self.view.safeAreaInsets;
+    CGFloat w = MIN(self.view.bounds.size.width - 2 * 24, 480), x = (self.view.bounds.size.width - w) / 2;
+    __block CGFloat y = safe.top + 28;
+    void (^place)(UIView *, CGFloat, CGFloat) = ^(UIView *v, CGFloat h, CGFloat after) {
+        CGFloat hh = h > 0 ? h : [v sizeThatFits:CGSizeMake(w, CGFLOAT_MAX)].height;
+        v.frame = CGRectMake(x, y, w, hh);
+        y += hh + after;
+    };
+    place(_title, 0, 10);
+    place(_hint, 0, 24);
+    place(_name, 48, 16);
+    place(_connect, 50, 14);
+    _spinner.center = CGPointMake(x + w / 2, y + 10);
+    place(_status, 0, 24);
+    _scroll.contentSize = CGSizeMake(self.view.bounds.size.width, y + safe.bottom);
+}
+
+- (void)connectTyped {
+    if (_busy) return;
+    [self.view endEditing:YES];
+    [self say:@"Sofa wird gesucht …" busy:YES];
+    [SFIConnection.shared discover:_name.text done:^(NSString *host, NSError *error) {
+        if (!host) { [self say:[SFIAPI messageOf:error] busy:NO]; return; }
+        self->_busy = NO;
+        [self connectTo:host];
+    }];
+}
+
+- (void)connectTo:(NSString *)host {
+    if (_busy) return;
+    [self say:@"Verbinden …" busy:YES];
+    [SFIConnection.shared connectTo:host done:^(NSError *error) {
+        if (!error) return;   // allowed: the scene shows Sofa (SFIConnectionChanged)
+        [self say:nil busy:NO];
+        if (SFIConnection.shared.refusal) [self showRefusal]; else [self say:[SFIAPI messageOf:error] busy:NO];
+    }];
+}
+
+- (void)say:(NSString *)text busy:(BOOL)busy {
+    _busy = busy;
+    _status.text = text;
+    _status.textColor = SFIStyle.textDim;
+    _connect.enabled = !busy;
+    if (busy) [_spinner startAnimating]; else [_spinner stopAnimating];
+    [self.view setNeedsLayout];
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)f {
+    [self connectTyped];
+    return YES;
+}
+
+@end

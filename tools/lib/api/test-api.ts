@@ -72,7 +72,10 @@ async function startSofa(extra: Record<string, string> = {}): Promise<number> {
   app = spawn(join(SRC, 'build/SofaDev.app/Contents/MacOS/Sofa'), ['--dev', '--instance', need('SOFA_INSTANCE')], {
     stdio: 'ignore',
     env: { ...process.env, SOFA_DATA_DIR: DATA, SOFA_ONLY_APPS: 'example', SOFA_WEB_PORT: String(PORT), SOFA_WEB_CERT: need('SOFA_CERT'),
-      SOFA_WEB_KEY: need('SOFA_KEY'), SOFA_WEB_LOOPBACK: '1', SOFA_WEB_ORIGINS: 'https://pwa.test', SOFA_WEB_APP_URL: 'https://pwa.test/app/',
+      SOFA_WEB_KEY: need('SOFA_KEY'), SOFA_WEB_LOOPBACK: '1',
+      // who is behind which address (SFWebAccess): 127.0.0.1 the owner's iPhone, ::1 another person's device
+      SOFA_WEB_TEST_PEERS: JSON.stringify({ '127.0.0.1': { node: 'nTest', name: 'iphone-von-test', login: 'me@test' },
+        '::1': { node: 'nStranger', name: 'fremd', login: 'other@test' } }), SOFA_WEB_TEST_PEOPLE: 'me@test',
       SOFA_PROXY_LOOPBACK: '1', SOFA_AUDIO_OUT: 'null', SOFA_SOURCE_GAP: '1', SOFA_EXAMPLE_MORE: '1',
       SOFA_EXAMPLE_MEDIA: need('MEDIA_FILE'), SOFA_EXAMPLE_IMAGE: need('MEDIA_IMAGE'),
       SOFA_EXAMPLE_BROWSER_VIDEO: need('MEDIA_DASH_V'), SOFA_EXAMPLE_BROWSER_AUDIO: need('MEDIA_DASH_A'),
@@ -95,17 +98,6 @@ async function stopSofa(): Promise<void> {
 }
 process.on('exit', () => { app?.kill(); });
 
-async function pairingCode(): Promise<string> {
-  const before = (log().match(/dev: web pairing code [0-9]{6}/g) ?? []).length;
-  appendFileSync(FIFO, 'open web\n');
-  const deadline = Date.now() + 30_000;
-  for (;;) {
-    const all = log().match(/dev: web pairing code ([0-9]{6})/g) ?? [];
-    if (all.length > before) return all[all.length - 1]!.slice(-6);
-    if (Date.now() > deadline) throw new Error('no pairing code');
-    await sleep(100);
-  }
-}
 
 type Item = Record<string, unknown> & { d?: Record<string, unknown>; id?: string };
 const items = (page: Answer): Item[] => ((page.json?.shelves ?? []) as { items: Item[] }[]).flatMap((s) => s.items);
@@ -116,12 +108,12 @@ const itemOf = (page: Answer, id: string): Record<string, unknown> => {
 };
 
 // ---- run 1: everything a client does ------------------------------------------------------------------
-const tools: Tools = { api, check, ok, bad, note, sleep, waitLog, pairingCode, items, itemOf, log, name: NAME, port: PORT, data: DATA };
+const tools: Tools = { api, check, ok, bad, note, sleep, waitLog, items, itemOf, log, name: NAME, port: PORT, data: DATA };
 try {
   await startSofa();
   const state = await scenario(tools);
   await stopSofa();
-  // ---- run 2: the same data folder after a restart - the pairing and the picture URLs stay; paused streams
+  // ---- run 2: the same data folder after a restart - the picture URLs stay; paused streams
   console.log('==> restarted (short stream lifetimes)');
   await startSofa({ SOFA_STREAM_IDLE: '2', SOFA_STREAM_PAUSED: '8' });
   await afterRestart(tools, state);

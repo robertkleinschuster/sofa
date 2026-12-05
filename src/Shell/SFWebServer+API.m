@@ -10,7 +10,7 @@
 #import "SFSearch.h"
 #import "SFLibrary.h"
 #import "SFUpdater.h"
-#import "SFWebDevices.h"
+#import "SFWebAccess.h"
 #import "SFWebItems.h"
 #import "SFWebStreams.h"
 #import "SFWebTV.h"
@@ -24,7 +24,7 @@ static const NSTimeInterval kPageTimeout = 45;
 // What this Sofa offers within the API version (`hello`; docs/api.md "Versions", api/openapi.yaml
 // `Feature`): a client asks for a feature, never for a Sofa version.
 static NSArray *Features(void) {
-    return @[@"error-codes", @"client-identity", @"discover", @"formats", @"session-formats", @"paused-streams",
+    return @[@"error-codes", @"discover", @"formats", @"session-formats", @"paused-streams",
              @"persistent-images", @"tv", @"downloads", @"status"];
 }
 
@@ -76,32 +76,21 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
 
 @implementation SFWebServer (API)
 
-- (void)api:(SFHTTPExchange *)x parts:(NSArray *)parts device:(NSString *)device {
+- (void)api:(SFHTTPExchange *)x parts:(NSArray *)parts peer:(SFWebPeer *)peer refusal:(NSString *)refusal {
     SFHTTPRequest *r = x.request;
     NSString *what = parts.firstObject ?: @"", *m = r.method;
     BOOL get = [m isEqualToString:@"GET"], post = [m isEqualToString:@"POST"];
     NSDictionary *body = post ? dict([NSJSONSerialization JSONObjectWithData:r.body options:0 error:nil]) : nil;
-    if ([what isEqualToString:@"hello"] && get) {
-        SFWebReply(x, 200, @{@"name": @"Sofa", @"version": [SFUpdater shared].installedVersion ?: @"", @"paired": device ? @YES : @NO,
-                             @"api": @{@"version": @(SFWebAPIVersion), @"min": @(SFWebAPIMinVersion)}, @"features": Features()});
+    NSString *device = peer.node;
+    if ([what isEqualToString:@"hello"] && get) {   // also for a device that may not: why not
+        NSMutableDictionary *h = [@{@"name": @"Sofa", @"version": [SFUpdater shared].installedVersion ?: @"", @"allowed": peer ? @YES : @NO,
+                                    @"api": @{@"version": @(SFWebAPIVersion), @"min": @(SFWebAPIMinVersion)}, @"features": Features()} mutableCopy];
+        if (peer) h[@"device"] = peer.name; else h[@"refusal"] = refusal ?: @"";
+        SFWebReply(x, 200, h);
         return;
     }
-    if ([what isEqualToString:@"pair"] && post) {
-        if (!body) { SFWebReply(x, 400, SFWebError(SFWebErrBadRequest, @"Unvollständige Anfrage.")); return; }
-        NSInteger st = 0;
-        SFWebClient *client = [SFWebClient clientFrom:body[@"client"]];
-        if (!client) { SFWebReply(x, 400, SFWebError(SFWebErrBadRequest, @"Unbekannte App.")); return; }
-        NSDictionary *ok = [[SFWebDevices shared] pairWithCode:str(body[@"code"]) name:str(body[@"name"]) client:client status:&st];
-        NSDictionary *err = st == 429 ? SFWebError(SFWebErrRateLimited, @"Zu viele falsche Versuche – bitte eine Minute warten.")
-                          : st == 410 ? SFWebError(SFWebErrNoPairingOpen, @"Am Fernseher ist gerade kein Code offen: Einstellungen → Sofa im Browser.")
-                          : st == 500 ? SFWebError(SFWebErrInternal, @"Das hat nicht geklappt – bitte noch einmal versuchen.")
-                          : SFWebError(SFWebErrWrongCode, @"Der Code stimmt nicht. Der aktuelle steht am Fernseher.");
-        SFWebReply(x, st, ok ?: err);
-        return;
-    }
-    if (!device) { SFWebReply(x, 401, SFWebError(SFWebErrNotPaired, @"Dieses Gerät ist nicht (mehr) mit Sofa verbunden.")); return; }
-    if ([what isEqualToString:@"pair"] && [m isEqualToString:@"DELETE"]) { [[SFWebDevices shared] remove:device]; SFWebReply(x, 200, @{@"ok": @YES}); return; }
-    if ([what isEqualToString:@"info"] && get) { [self info:x device:device]; return; }
+    if (!peer) { SFWebReply(x, 403, SFWebError(SFWebErrNotAllowed, refusal ?: @"Dieses Gerät darf Sofa nicht benutzen.")); return; }
+    if ([what isEqualToString:@"info"] && get) { [self info:x peer:peer]; return; }
     if ([what isEqualToString:@"home"] && get) { RunLoader([SFHome homeLoader], x); return; }
     if ([what isEqualToString:@"app"] && get && parts.count == 2) {
         SFPageLoader loader = [SFHome appLoader:parts[1]];
@@ -142,7 +131,7 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
     SFWebReply(x, 404, SFWebError(SFWebErrNotFound, @"Nicht gefunden."));
 }
 
-- (void)info:(SFHTTPExchange *)x device:(NSString *)device {
+- (void)info:(SFHTTPExchange *)x peer:(SFWebPeer *)peer {
     NSMutableArray *apps = [NSMutableArray new];
     NSMutableDictionary *themes = [@{@"home": ThemeJSON([SFTheme themeNamed:@"home"])} mutableCopy];
     for (Class<SFApp> a in [SFAppRegistry apps]) {
@@ -153,9 +142,7 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
         if ([a respondsToSelector:@selector(searchPlaceholder)]) d[@"searchPlaceholder"] = [a searchPlaceholder];
         [apps addObject:d];
     }
-    NSString *name = @"";
-    for (SFWebDevice *d in [[SFWebDevices shared] devices]) if ([d.identifier isEqualToString:device]) name = d.name ?: @"";
-    SFWebReply(x, 200, @{@"apps": apps, @"themes": themes, @"device": name, @"host": self.shortName ?: @""});
+    SFWebReply(x, 200, @{@"apps": apps, @"themes": themes, @"device": peer.name ?: @"", @"host": self.shortName ?: @""});
 }
 
 - (void)more:(NSString *)handle to:(SFHTTPExchange *)x {

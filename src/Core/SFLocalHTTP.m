@@ -45,6 +45,7 @@ static const NSUInteger kTLSRecordStart = 0x16;   // a TLS handshake record: the
 @property (nonatomic) NSData *body;
 @property (nonatomic) NSDictionary *headers;   // lower-case names
 @property (nonatomic) BOOL secure;
+@property (nonatomic) NSString *peer;
 @end
 
 @implementation SFHTTPRequest
@@ -358,6 +359,21 @@ static const NSUInteger kTLSRecordStart = 0x16;   // a TLS handshake record: the
 
 - (void)dealloc { [self stop]; }
 
+// The connection's peer as text; an IPv4 client of the dual-stack socket (::ffff:a.b.c.d) as a.b.c.d
+static NSString *PeerAddress(int fd) {
+    struct sockaddr_storage ss = {0};
+    socklen_t len = sizeof ss;
+    if (getpeername(fd, (struct sockaddr *)&ss, &len) != 0) return @"";
+    char buf[INET6_ADDRSTRLEN] = {0};
+    if (ss.ss_family == AF_INET) inet_ntop(AF_INET, &((struct sockaddr_in *)&ss)->sin_addr, buf, sizeof buf);
+    else if (ss.ss_family == AF_INET6) {
+        struct in6_addr *a = &((struct sockaddr_in6 *)&ss)->sin6_addr;
+        if (IN6_IS_ADDR_V4MAPPED(a)) inet_ntop(AF_INET, &a->s6_addr[12], buf, sizeof buf);
+        else inet_ntop(AF_INET6, a, buf, sizeof buf);
+    }
+    return @(buf);
+}
+
 // Reads one request on the connection's own queue, then hands it to the handler.
 - (void)serve:(int)fd {
     if (_acceptFilter) {
@@ -400,6 +416,7 @@ static const NSUInteger kTLSRecordStart = 0x16;   // a TLS handshake record: the
             return;
         }
         r.secure = sock.session != NULL;
+        r.peer = PeerAddress(fd);
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof none);
         SFHTTPExchange *x = [[SFHTTPExchange alloc] initWithSocket:sock request:r queue:self->_queue io:io];
         [x watch];

@@ -1,5 +1,5 @@
 #import "SFIImages.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 
 @implementation SFIImages {
     NSURLSession *_session;
@@ -29,7 +29,7 @@
 }
 
 - (id)load:(NSString *)path size:(CGSize)points done:(void (^)(UIImage *))done {
-    SFIAPI *api = SFIAccount.shared.api;
+    SFIAPI *api = SFIConnection.shared.api;
     if (!path.length || !api) { done(nil); return nil; }
     CGFloat scale = UIScreen.mainScreen.scale;
     CGSize px = CGSizeMake(ceil(points.width * scale), ceil(points.height * scale));

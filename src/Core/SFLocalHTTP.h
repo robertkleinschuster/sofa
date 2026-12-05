@@ -18,6 +18,7 @@
 @property (nonatomic, readonly) NSDictionary *query;   // decoded; a repeated key: the last
 @property (nonatomic, readonly) NSData *body;                             // empty without one
 @property (nonatomic, readonly) BOOL secure;                              // came over TLS (servers with security only)
+@property (nonatomic, readonly) NSString *peer;                           // the client's address ("100.1.2.3", "fd7a::1"); IPv4-mapped as IPv4
 - (NSString *)header:(NSString *)name;                                    // case-insensitive; nil when absent
 @end
 

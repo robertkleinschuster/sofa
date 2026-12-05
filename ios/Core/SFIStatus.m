@@ -1,5 +1,5 @@
 #import "SFIStatus.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 
 NSNotificationName const SFIStatusChanged = @"SFIStatusChanged";
 static const NSTimeInterval kRetryAfter = 5;   // a failed poll waits before the next
@@ -23,6 +23,8 @@ static const NSTimeInterval kRetryAfter = 5;   // a failed poll waits before the
         _listeners = [NSHashTable weakObjectsHashTable];
         _downloads = @[];
         _active = YES;
+        // another Sofa, or allowed again: a fresh poll (or none)
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:SFIConnectionChanged object:nil];
     }
     return self;
 }
@@ -31,7 +33,7 @@ static const NSTimeInterval kRetryAfter = 5;   // a failed poll waits before the
 - (void)removeListener:(id)l { [_listeners removeObject:l]; [self update]; }
 - (void)setActive:(BOOL)active { _active = active; [self update]; }
 
-- (BOOL)wanted { return _active && _listeners.allObjects.count > 0 && SFIAccount.shared.paired; }
+- (BOOL)wanted { return _active && _listeners.allObjects.count > 0 && SFIConnection.shared.usable; }
 
 - (void)update {
     if (self.wanted && !_task) [self poll];
@@ -49,12 +51,12 @@ static const NSTimeInterval kRetryAfter = 5;   // a failed poll waits before the
 - (void)poll {
     NSUInteger round = ++_round;
     __weak SFIStatus *me = self;
-    _task = [SFIAccount.shared.api poll:@"status" query:_gen ? @{@"since": _gen} : nil done:^(NSDictionary *json, NSError *error) {
+    _task = [SFIConnection.shared.api poll:@"status" query:_gen ? @{@"since": _gen} : nil done:^(NSDictionary *json, NSError *error) {
         SFIStatus *s = me;
         if (!s || round != s->_round) return;   // cancelled or superseded
         s->_task = nil;
         if (error || !SFIStr(json[@"gen"])) {
-            if ([[SFIAPI codeOf:error] isEqualToString:SFINotPaired]) return;
+            if ([SFIConnection.shared noteRefusal:error]) return;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRetryAfter * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (round == s->_round) [s update];
             });

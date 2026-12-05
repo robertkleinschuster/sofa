@@ -6,8 +6,7 @@ NSString *const SFWebErrNotVideo = @"not_video";
 NSString *const SFWebErrNotDownloadable = @"not_downloadable";
 NSString *const SFWebErrBadAction = @"bad_action";
 NSString *const SFWebErrBadState = @"bad_state";
-NSString *const SFWebErrNotPaired = @"not_paired";
-NSString *const SFWebErrWrongCode = @"wrong_code";
+NSString *const SFWebErrNotAllowed = @"not_allowed";
 NSString *const SFWebErrDRM = @"drm";
 NSString *const SFWebErrBadSignature = @"bad_signature";
 NSString *const SFWebErrForbidden = @"forbidden";
@@ -18,12 +17,10 @@ NSString *const SFWebErrNoPicture = @"no_picture";
 NSString *const SFWebErrUnsupportedVersion = @"unsupported_version";
 NSString *const SFWebErrMethodNotAllowed = @"method_not_allowed";
 NSString *const SFWebErrTVBusy = @"tv_busy";
-NSString *const SFWebErrNoPairingOpen = @"no_pairing_open";
 NSString *const SFWebErrPageGone = @"page_gone";
 NSString *const SFWebErrStreamGone = @"stream_gone";
 NSString *const SFWebErrNotPlayable = @"not_playable";
 NSString *const SFWebErrEncoderBusy = @"encoder_busy";
-NSString *const SFWebErrRateLimited = @"rate_limited";
 NSString *const SFWebErrInternal = @"internal";
 NSString *const SFWebErrUpstream = @"upstream";
 NSString *const SFWebErrNotReady = @"not_ready";
@@ -31,10 +28,10 @@ NSString *const SFWebErrTimeout = @"timeout";
 
 NSArray *SFWebErrorCodes(void) {
     return [@[SFWebErrBadRequest, SFWebErrUnknownItem, SFWebErrNotVideo, SFWebErrNotDownloadable, SFWebErrBadAction, SFWebErrBadState,
-              SFWebErrNotPaired, SFWebErrWrongCode, SFWebErrDRM, SFWebErrBadSignature, SFWebErrForbidden, SFWebErrNotFound,
+              SFWebErrNotAllowed, SFWebErrDRM, SFWebErrBadSignature, SFWebErrForbidden, SFWebErrNotFound,
               SFWebErrNoSearch, SFWebErrTVIdle, SFWebErrNoPicture, SFWebErrUnsupportedVersion, SFWebErrMethodNotAllowed,
-              SFWebErrTVBusy, SFWebErrNoPairingOpen, SFWebErrPageGone, SFWebErrStreamGone, SFWebErrNotPlayable,
-              SFWebErrEncoderBusy, SFWebErrRateLimited, SFWebErrInternal, SFWebErrUpstream, SFWebErrNotReady, SFWebErrTimeout]
+              SFWebErrTVBusy, SFWebErrPageGone, SFWebErrStreamGone, SFWebErrNotPlayable,
+              SFWebErrEncoderBusy, SFWebErrInternal, SFWebErrUpstream, SFWebErrNotReady, SFWebErrTimeout]
             sortedArrayUsingSelector:@selector(compare:)];
 }
 

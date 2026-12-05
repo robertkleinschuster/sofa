@@ -5,8 +5,8 @@
 #import "SFSettings.h"
 #import "SFUpdater.h"
 #import "SFRuntime.h"
-#import "SFWebPairScreen.h"
-#import "SFWebDevices.h"
+#import "SFWebAccessScreen.h"
+#import "SFWebAccess.h"
 
 @implementation SFHome (Settings)
 
@@ -96,11 +96,11 @@ static __weak SFMenuScreen *gSettingsMenu;
     } else if (SFRuntimeDir()) {
         subtitle = [subtitle stringByAppendingString:@" · Updates erst, wenn Sofa in „Programme“ liegt"];
     }
-    SFMenuOption *web = [SFMenuOption option:@"Sofa im Browser" action:^{
-        dispatch_async(dispatch_get_main_queue(), ^{ [nav push:[[SFWebPairScreen alloc] initWithTheme:[SFTheme themeNamed:@"home"]]]; });
+    SFMenuOption *web = [SFMenuOption option:@"Sofa auf dem iPhone" action:^{
+        dispatch_async(dispatch_get_main_queue(), ^{ [nav push:[[SFWebAccessScreen alloc] initWithTheme:[SFTheme themeNamed:@"home"]]]; });
     }];
-    NSUInteger paired = [[SFWebDevices shared] devices].count;
-    web.detail = paired ? [NSString stringWithFormat:@"%lu %@", (unsigned long)paired, paired == 1 ? @"Gerät" : @"Geräte"] : @"Handy, Computer";
+    NSUInteger used = [[SFWebAccess shared] devices].count;
+    web.detail = used ? [NSString stringWithFormat:@"%lu %@", (unsigned long)used, used == 1 ? @"Gerät" : @"Geräte"] : @"iPhone, iPad";
     [opts addObject:web];
     NSString *installed = up.installedVersion;
     if (SFBundledNotes(installed)) [opts addObject:[SFMenuOption option:[NSString stringWithFormat:@"Neu in Version %@", installed]

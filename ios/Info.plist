@@ -47,7 +47,8 @@
 	<!-- playing on with the screen locked (docs/ios.md "Playing") -->
 	<key>UIBackgroundModes</key><array><string>audio</string></array>
 	<!-- pairing: the TV's QR code; the short name is plain HTTP to a one-label host (/discover) -->
-	<key>NSCameraUsageDescription</key><string>Sofa liest mit der Kamera den QR-Code vom Fernseher, um sich mit ihm zu verbinden.</string>
+	<key>CFBundleURLTypes</key>
+	<array><dict><key>CFBundleURLName</key><string>sofa</string><key>CFBundleURLSchemes</key><array><string>sofa</string></array></dict></array>
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

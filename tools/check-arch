@@ -10,7 +10,7 @@
 #   Shell      src/Shell                the product; app classes only in REGISTRATION files
 #
 # Also: no app identifiers / ref namespaces as string literals outside src/Apps; no source file -
-# here and in every other code tree (OTHER: the YouTube engine, the PWA, tests, tools) - above MAX_LINES (one responsibility per module - split by responsibility, docs/architecture.md
+# here and in every other code tree (OTHER: the YouTube engine, the iOS app, tests, tools) - above MAX_LINES (one responsibility per module - split by responsibility, docs/architecture.md
 # "Code rules"). SPLIT_PENDING could list a file with a temporary ceiling - it is empty and should stay so.
 # Exit 1 on any violation; prints file:line and the rule.
 import os, re, sys
@@ -71,9 +71,9 @@ for d, _, files in os.walk(SRC):
             if me != 'Apps' and rel not in REGISTRATION | LEGACY and LITERAL.search(code):
                 flag(rel, n, 'app literal outside src/Apps: ' + LITERAL.search(code).group(0))
 
-# every other code tree: the same size rule (the engine, the PWA, tests and tools; vendored and
+# every other code tree: the same size rule (the engine, the iOS app, tests and tools; vendored and
 # generated files excluded)
-OTHER = ['res/sofa-yt/lib', 'res/sofa-yt/web', 'pwa/src', 'pwa/test', 'pwa/static', 'ios', 'tests', 'tools']
+OTHER = ['res/sofa-yt/lib', 'res/sofa-yt/web', 'ios', 'ports', 'tests', 'tools']
 SKIP_DIRS = {'node_modules', 'fixtures', 'dist', 'build', '__pycache__'}
 CODE_EXT = ('.ts', '.mjs', '.js', '.css', '.py', '.sh', '.m', '.h', '.swift')
 for top in OTHER:

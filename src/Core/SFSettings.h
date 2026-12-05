@@ -24,6 +24,9 @@ void SFSetSubtitleLanguage(NSString *lang);
 // by contrast, only applies to foreign-language audio (translation).
 BOOL SFSubtitlesSameLanguage(void);
 void SFSetSubtitlesSameLanguage(BOOL on);
+// Whose devices may use Sofa (a Tailscale login, SFWebAccess); nil = the tailnet's only person
+NSString *SFWebOwner(void);
+void SFSetWebOwner(NSString *login);
 // Diagnosis switches (developer, off by default; never in the settings menu): set from a shell with
 // `defaults write de.sofa.app <name> -bool YES` (dev instance: de.sofa.dev.<instance>), take effect at
 // the next read (re-read from disk each time - no relaunch). Names: ytEngineDebug (the engine's

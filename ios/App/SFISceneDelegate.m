@@ -1,7 +1,7 @@
 #import "SFISceneDelegate.h"
-#import "SFIAccount.h"
+#import "SFIConnection.h"
 #import "SFIRoot.h"
-#import "SFIPairScreen.h"
+#import "SFIConnectScreen.h"
 #import "SFIStatus.h"
 #import "SFIOffline.h"
 #import "SFIModel.h"
@@ -13,49 +13,56 @@
     self.window.tintColor = UIColor.whiteColor;
     [self showRoot];
     [self.window makeKeyAndVisible];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showRoot) name:SFIAccountChanged object:nil];
-    for (NSUserActivity *a in options.userActivities) [self openURL:a.webpageURL];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showRoot) name:SFIConnectionChanged object:nil];
     for (UIOpenURLContext *c in options.URLContexts) [self openURL:c.URL];
     [self testArguments];
 }
 
-// tools/test-ios launches with -SofaPair <pairing link> (a dev instance's) and -SofaTab <name>; only the
-// launch's arguments count (NSArgumentDomain), nothing of them is kept
+// tools/test-ios launches with -SofaConnect <host:port> (a dev instance) and -SofaTab <name>; only the
+// launch's arguments count (NSArgumentDomain)
 - (void)testArguments {
     NSDictionary *args = [NSUserDefaults.standardUserDefaults volatileDomainForName:NSArgumentDomain];
-    NSString *pair = SFIStr(args[@"SofaPair"]), *tab = SFIStr(args[@"SofaTab"]);
-    if (pair) [self openURL:[NSURL URLWithString:pair]];
+    NSString *host = SFIStr(args[@"SofaConnect"]), *tab = SFIStr(args[@"SofaTab"]);
+    if (host) [self connectTo:host];
     if (tab && [self.window.rootViewController isKindOfClass:SFIRoot.class]) [(SFIRoot *)self.window.rootViewController showTab:tab];
 }
 
-// the status long poll only while the app is in front (docs/api.md)
-- (void)sceneDidBecomeActive:(UIScene *)scene { SFIStatus.shared.active = YES; [SFIOffline.shared resume]; }
+// the status long poll only while the app is in front (docs/api.md); coming to the front asks Sofa again
+// whether this device may (the owner may have changed on the TV)
+- (void)sceneDidBecomeActive:(UIScene *)scene {
+    SFIStatus.shared.active = YES;
+    [SFIOffline.shared resume];
+    [SFIConnection.shared check:nil];
+}
 - (void)sceneWillResignActive:(UIScene *)scene { SFIStatus.shared.active = NO; }
 
-- (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)activity { [self openURL:activity.webpageURL]; }
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
     for (UIOpenURLContext *c in contexts) [self openURL:c.URL];
 }
 
-// the root for the account's state: Sofa when paired, else pairing
+// the root for the connection: Sofa when usable, else the connect screen (with Sofa's refusal, if any)
 - (void)showRoot {
-    BOOL paired = SFIAccount.shared.paired;
+    BOOL usable = SFIConnection.shared.usable;
     UIViewController *now = self.window.rootViewController;
-    if (paired && [now isKindOfClass:SFIRoot.class]) return;
-    if (!paired && [now isKindOfClass:SFIPairScreen.class]) return;
-    UIViewController *next = paired ? [SFIRoot new] : [SFIPairScreen new];
+    if (usable && [now isKindOfClass:SFIRoot.class]) return;
+    if (!usable && [now isKindOfClass:SFIConnectScreen.class]) { [(SFIConnectScreen *)now showRefusal]; return; }
+    UIViewController *next = usable ? [SFIRoot new] : [SFIConnectScreen new];
     if (!now) { self.window.rootViewController = next; return; }
     [UIView transitionWithView:self.window duration:0.3 options:UIViewAnimationOptionTransitionCrossDissolve
                     animations:^{ self.window.rootViewController = next; } completion:nil];
 }
 
-// a pairing link (the TV's QR code, opened by the camera): pair with it
+// the install page's link (sofa://connect): connect to that Sofa; the Sofa in use already: nothing to do
 - (void)openURL:(NSURL *)url {
-    SFIPairingLink *link = url ? [SFIPairingLink linkFromURL:url] : nil;
-    if (!link) return;
-    if (SFIAccount.shared.paired) [SFIAccount.shared forgetTellingSofa:NO];
+    SFIConnectLink *link = url ? [SFIConnectLink linkFromURL:url] : nil;
+    if (link) [self connectTo:link.host];
+}
+
+- (void)connectTo:(NSString *)host {
+    if (SFIConnection.shared.usable && [SFIConnection.shared.host isEqualToString:host]) return;
+    if (SFIConnection.shared.usable) [SFIConnection.shared forget];
     [self showRoot];
-    [(SFIPairScreen *)self.window.rootViewController pairWith:link];
+    [(SFIConnectScreen *)self.window.rootViewController connectTo:host];
 }
 
 @end

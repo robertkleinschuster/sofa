@@ -1,9 +1,8 @@
 # Sofa's web API
 
-One API for every client: Sofa im Browser (`pwa/`, docs/pwa.md) and the native apps (iOS:
-Swift/SwiftUI/AVKit, Android: Kotlin/Compose/Media3 - not built yet). This page is the prose; the
-contract is **`api/openapi.yaml`** (OpenAPI 3.1): every route, request, answer and error code. Answers
-as Sofa really gives them: `api/examples/` (recorded by `tools/test-api`, scrubbed).
+The API of Sofa's one client besides the TV: the iOS app (`ios/`, docs/ios.md). This page is the
+prose; the contract is **`api/openapi.yaml`** (OpenAPI 3.1): every route, request, answer and error
+code. Answers as Sofa really gives them: `api/examples/` (recorded by `tools/test-api`, scrubbed).
 
 ## How the contract is kept
 
@@ -19,13 +18,13 @@ as Sofa really gives them: `api/examples/` (recorded by `tools/test-api`, scrubb
   fails when an operation is never called, when an error code is missing from the spec or from
   `SFWebErrors.m`, and it checks its own validator first (`selftest.ts`). It records the answers into
   `api/examples/<operation>.<status>.json` - deterministic: git shows a diff only when the API changed.
-- Coverage: all 22 operations; 65 of the 87 documented statuses are produced (the rest are server
-  faults such as 500/502/503 that a healthy dev instance doesn't give).
+- Coverage: every operation; the documented statuses a healthy dev instance doesn't give (server
+  faults such as 500/502/503) are listed by the test.
 
 ## Versions and features
 
-Every route is under `/api/v1/`; the same routes answer under `/api/` (what the PWA uses, kept).
-`GET /api/v1/hello` (no auth) answers `{name, version, paired, api: {version, min}, features: [...]}`:
+Every route is under `/api/v1/`. `GET /api/v1/hello` answers `{name, version, allowed, device | refusal,
+api: {version, min}, features: [...]}`:
 - a client built for API version N works while `api.min <= N <= api.version`; otherwise it asks the
   user to update (the app, or Sofa);
 - it asks for **features**, never for Sofa's version: `error-codes`, `client-identity`, `discover`,
@@ -39,68 +38,44 @@ An unknown version (`/api/v7/...`) answers 404 `unsupported_version`.
 Every error answer is `{error, code}`: `error` German, for the viewer (show it as it is); `code` a stable
 machine-readable reason (`SFWebErrors.h`, the spec's `ErrorCode`) - branch on it, never on the text.
 Codes are never renamed or reused; new ones may appear within a version, so an unknown code is handled
-by its HTTP status. Important ones for a client: `not_paired` (401: pair again), `wrong_code` /
-`no_pairing_open` / `rate_limited` (pairing), `page_gone` (410: load the start page again),
+by its HTTP status. Important ones for a client: `not_allowed` (403: this device may not - show
+`hello`'s `refusal`), `page_gone` (410: load the start page again),
 `stream_gone` (410: play again), `tv_busy` (409: ask, then send with `replace`), `encoder_busy`,
 `not_playable`, `drm`, `upstream` (502: the source failed - from play: an online video whose source
 answers with an error, e.g. depublished; Sofa checks before handing out a stream).
 
-## Finding Sofa and pairing
+## Finding Sofa
 
-Sofa serves port 7443 of its **tailnet addresses only**, TLS with the certificate of its full MagicDNS
+Sofa serves its **tailnet addresses only**: port 7443, and 443/80 when the standard ports are set up
+(`tools/standard-ports`, docs/ios.md "Distribution"). TLS with the certificate of its full MagicDNS
 name (Let's Encrypt via `tailscale cert`: trusted by every platform, no exception). A device needs
-Tailscale. Two ways to the full name:
+Tailscale. The full name:
 
-1. **The pairing link (QR code).** The TV's pairing screen (Einstellungen → Sofa im Browser) shows,
-   beside the 6-digit code, a QR code of
-   `https://robertkleinschuster.github.io/sofa/pair#host=<full name>:<port>&code=<code>`
-   (`SFWebPairScreen`, encoded by `SFQRCode` - ISO 18004, byte mode, ECC M, generated in-process).
-   The fragment never leaves the phone. Without an app the link opens the PWA (`pair.html` forwards the
-   fragment; the PWA connects and sends the code at once). With a native app installed, the app claims
-   the link (below) and pairs the same way.
-2. **Typing the short name** ("imac"). A native app asks `GET http://<short>:7443/discover` (plain HTTP,
-   tailnet only, no CORS headers, `no-store`) → `{name: "Sofa", host, port, api}`; the PWA uses the
-   `/connect` redirect instead (a page can't fetch plain HTTP). Then `https://<host>:<port>`.
+1. **From the install page.** The page that installs the app (`https://<full name>/`) opens it with
+   `sofa://connect?host=<full name>&port=<port>` (its "Sofa öffnen" button): the app keeps the host.
+2. **Typing the short name** ("imac"): `GET http://<short>/discover` (plain HTTP, tailnet only,
+   `no-store`) → `{name: "Sofa", host, port, api}`. Then `https://<host>:<port>`.
 
-`POST /api/v1/pair {code, name, client: {kind: ios|android|web, app?, version?}}` → `{token, device}`.
-`client` is optional (absent: the PWA). The TV's device list shows it ("iPhone von Anna (iOS-App 1.2)";
-stored in `web_devices.client_kind/client_app/client_version`, schema step 22). The token is sent as
-`Authorization: Bearer` on every call; a 401 `not_paired` means the TV removed the device.
+## Access
 
-## What the native apps will need
+No pairing, no token, no header. The tailnet knows every client: Sofa asks `tailscale whois` for the
+address a request comes from (its device's stable id and name, the owner's login, its tags) and
+admits the **untagged devices of one person** - the owner (`SFWebAccess`):
+- the owner is the one chosen on the TV (Einstellungen → Sofa auf dem iPhone → OK), else the
+  tailnet's only person (the logins owning untagged devices; a tagged device - a server - belongs to
+  no person);
+- any other device gets 403 `not_allowed` on every route but `hello`, whose `refusal` says why (German);
+- a device is blocked by removing it from the tailnet (Tailscale's admin) - nothing to revoke at Sofa;
+- the identity is asked once per address and a few minutes (`whois` is a local CLI call); the devices
+  that used Sofa are listed on the TV (name, last seen).
+Media (`/m/<stream>/...`) and pictures (`/img/<signature>`) are capability URLs handed out only in
+allowed answers - players fetch them without any header.
 
-**Universal Link (iOS) / App Link (Android) for `/sofa/pair`.** Both are verified on the *host*, at
-its root: `https://robertkleinschuster.github.io/.well-known/apple-app-site-association` and
-`.../.well-known/assetlinks.json`. This repo's Pages site lives under `/sofa/` and can't serve the
-host's root - that is the user-site repository **`robertkleinschuster/robertkleinschuster.github.io`**,
-which doesn't exist yet (both URLs answer 404 today, checked 2026-11-26). When the apps are built:
-- create that repo with Pages, a `.nojekyll` file (Jekyll drops dot-directories) and
-  - `.well-known/apple-app-site-association` (no extension, JSON):
-    `{"applinks": {"details": [{"appIDs": ["<TEAMID>.<bundle id>"], "components": [{"/": "/sofa/pair", "#": "*"}]}]}}`.
-    Pages serves the extensionless file as `application/octet-stream`; Apple's CDN fetches it anyway -
-    check it with Apple's validator / `swcutil` once the app exists. Any other path of that host keeps
-    opening in the browser.
-  - `.well-known/assetlinks.json`: `[{"relation": ["delegate_permission/common.handle_all_urls"],
-    "target": {"namespace": "android_app", "package_name": "<package>", "sha256_cert_fingerprints": ["<signing cert>"]}}]`
-    (served as `application/json`).
-- Alternative: a custom domain for Pages (then the same two files at its root, and the link in
-  `SFWebPairScreen`/`SOFA_WEB_APP_URL` changes) - the user's choice.
-- **iOS app:** entitlement `com.apple.developer.associated-domains` = `applinks:robertkleinschuster.github.io`;
-  handle `NSUserActivityTypeBrowsingWeb` (SwiftUI `onOpenURL`), read `host` and `code` from the
-  fragment. Camera scanning in-app: VisionKit `DataScannerViewController` or AVFoundation's QR reader
-  (`NSCameraUsageDescription`). Local network: the tailnet is not the local network - no
-  `NSLocalNetworkUsageDescription` needed; ATS: HTTPS with a public certificate passes by default, and
-  `/discover` is plain HTTP - add an `NSExceptionDomains` entry or, simpler, skip `/discover` on iOS
-  (the QR link carries the full name). Background playback: `UIBackgroundModes` `audio` + an
-  `AVAudioSession` of category `.playback`; Picture in Picture via `AVPictureInPictureController`.
-- **Android app:** `<intent-filter android:autoVerify="true">` with `VIEW`, `BROWSABLE`/`DEFAULT`,
-  `https`, host `robertkleinschuster.github.io`, `android:pathPrefix="/sofa/pair"`; read the fragment
-  from the intent's URI. Plain HTTP for `/discover` needs a `network_security_config` with
-  `cleartextTrafficPermitted` for the tailnet's domain (or skip it as on iOS). Background play: Media3
-  `MediaSessionService` (foreground service type `mediaPlayback`).
-- **HTTP clients:** the status long poll (`GET /status?since=`) answers within 25 s; use a read timeout
-  of at least 40 s (OkHttp's default 10 s is too short; URLSession's 60 s is fine). Segment requests of a
-  converted stream may wait up to 60 s.
+What the iOS app needs: ATS passes HTTPS with a public certificate by default; `/discover` is plain
+HTTP (`NSAllowsLocalNetworking` covers the tailnet's names). Background playback: `UIBackgroundModes`
+`audio` + an `AVAudioSession` of category `.playback`. HTTP clients: the status long poll
+(`GET /status?since=`) answers within 25 s - a read timeout of at least 40 s; segment requests of a
+converted stream may wait up to 60 s.
 
 ## Playing: formats
 
