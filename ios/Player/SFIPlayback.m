@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import "SFIPlayback+Private.h"
 #import "SFITimeline.h"
+#import "SFIConnection.h"
 
 NSNotificationName const SFIPlaybackChanged = @"SFIPlaybackChanged";
 NSNotificationName const SFIPlaybackSought = @"SFIPlaybackSought";
@@ -42,6 +43,8 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
         [nc addObserver:self selector:@selector(itemStopped:) name:AVPlayerItemFailedToPlayToEndTimeNotification object:nil];
         // the app leaves the front: a kept video remembers where it is (the system may end the app)
         [nc addObserver:self selector:@selector(remember) name:UIApplicationDidEnterBackgroundNotification object:nil];
+        // a playback belongs to its Sofa: another Sofa, or none usable, ends it
+        [nc addObserver:self selector:@selector(connectionChanged) name:SFIConnectionChanged object:nil];
     }
     return self;
 }
@@ -54,12 +57,15 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
     _item = item;
     _offline = asset != nil;
     _asset = asset;
+    _api = asset ? nil : SFIConnection.shared.api;   // a kept video needs no Sofa
     _live = item.kind == SFIItemLive;
     _failure = nil;
     _ended = NO;
     _seekTarget = -1;
     _resumeAt = -1;
     _hold = NO;
+    _played = NO;
+    _replaying = NO;
     NSError *e = nil;
     if (![AVAudioSession.sharedInstance setActive:YES error:&e]) NSLog(@"sofa: audio session: %@", e);
     [NSNotificationCenter.defaultCenter postNotificationName:SFIPlaybackOpened object:self];
@@ -90,27 +96,14 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
     [_player replaceCurrentItemWithPlayerItem:pi];
     if (at < 0 && _resumeAt >= 0) at = _resumeAt;
     _resumeAt = -1;
-    if (at > 1 && !_live) {
-        _seekTarget = at;
-        NSUInteger session = _session;
-        __weak SFIPlayback *me = self;
-        [_player seekToTime:CMTimeMakeWithSeconds(at, 600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL done) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                SFIPlayback *s = me;
-                if (!s || s->_session != session) return;
-                s->_seekTarget = -1;
-                [s update];
-            });
-        }];
-    }
+    if (at > 1 && !_live) [self seekPlayer:at];
     if (!_hold) [_player play];
     [NSNotificationCenter.defaultCenter postNotificationName:SFIPlaybackSought object:self];
     [self update];
 }
 
 - (void)observe:(AVPlayerItem *)pi {
-    [_observed removeObserver:self forKeyPath:@"status"];
-    [_observed removeObserver:self forKeyPath:@"duration"];
+    [self unobserve];
     _observed = pi;
     [pi addObserver:self forKeyPath:@"status" options:0 context:NULL];
     [pi addObserver:self forKeyPath:@"duration" options:0 context:NULL];
@@ -173,20 +166,27 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
         [self update];
         return;
     }
-    _seekTarget = t;
     _ended = NO;
-    NSUInteger session = _session;
+    _scrubPending = NO;   // a look still waiting must not follow (and cancel) this seek
+    [self seekPlayer:t];
+    [NSNotificationCenter.defaultCenter postNotificationName:SFIPlaybackSought object:self];
+    [self update];
+}
+
+// the player to t exactly; t is the position until this seek - the latest - is through, whether it got
+// there or a later look (scrubbing) took over: then the player's own time counts again
+- (void)seekPlayer:(double)t {
+    _seekTarget = t;
+    NSUInteger gen = ++_seekGen, session = _session;
     __weak SFIPlayback *me = self;
     [_player seekToTime:CMTimeMakeWithSeconds(t, 600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL done) {
         dispatch_async(dispatch_get_main_queue(), ^{
             SFIPlayback *s = me;
-            if (!s || s->_session != session || !done) return;   // not done: a later seek took over
+            if (!s || s->_session != session || s->_seekGen != gen) return;   // a later seek rules
             s->_seekTarget = -1;
             [s update];
         });
     }];
-    [NSNotificationCenter.defaultCenter postNotificationName:SFIPlaybackSought object:self];
-    [self update];
 }
 
 - (void)skip:(double)delta { [self seekTo:SFISeekTarget(self.position, delta, self.duration)]; }
@@ -211,6 +211,12 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
 
 - (void)handOver {
     _resumeAt = self.position;
+    if (_loading) {   // the stream on its way is not wanted anymore: its answer is dropped (and closed)
+        _session++;
+        _loading = NO;
+        _hold = NO;
+        _seekTarget = -1;
+    }
     [_player pause];
     [self closeStream];
     [self update];
@@ -219,6 +225,7 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
 - (void)close {
     [self finish];
     _item = nil;
+    _api = nil;
     _asset = nil;
     _offline = NO;
     _failure = nil;
@@ -233,10 +240,19 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
     _loading = NO;
     _scrubPending = NO;
     [_player pause];
+    [self unobserve];
+    [_player replaceCurrentItemWithPlayerItem:nil];
+}
+
+- (void)unobserve {
     [_observed removeObserver:self forKeyPath:@"status"];
     [_observed removeObserver:self forKeyPath:@"duration"];
     _observed = nil;
-    [_player replaceCurrentItemWithPlayerItem:nil];
+}
+
+- (void)connectionChanged {
+    SFIConnection *c = SFIConnection.shared;
+    if (_item && _api && (!c.usable || ![c.host isEqualToString:_api.host])) [self close];
 }
 
 // a kept video's position on this device (Sofa never hears of it); near the end it starts over next time
@@ -275,6 +291,7 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
 - (void)setFailure:(NSString *)failure {
     _failure = failure;
     _loading = NO;
+    _replaying = NO;
     [_player pause];
     [self update];
 }

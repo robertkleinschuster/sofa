@@ -3,13 +3,12 @@
 // ended, closed, failed with the player's words), and a stream that is gone (404/410) played again and
 // sought to where it was (docs/api.md "Client rule").
 #import "SFIPlayback+Private.h"
-#import "SFIConnection.h"
 #import "SFIFormats.h"
 
 @implementation SFIPlayback (Stream)
 
 - (void)openAt:(double)at {
-    SFIAPI *api = SFIConnection.shared.api;
+    SFIAPI *api = _api;
     if (!api) { [self setFailure:@"Keine Verbindung zu Sofa."]; return; }
     _loading = YES;
     _stream = nil;
@@ -19,10 +18,13 @@
     NSUInteger session = _session;
     __weak SFIPlayback *me = self;
     [api post:@"play" body:@{@"item": self.item.stored ?: @{}, @"formats": SFIFormats.preferred} done:^(id json, NSError *error) {
-        SFIPlayback *s = me;
-        if (!s || s->_session != session) return;   // closed, or another item since
-        s->_loading = NO;
         SFIStream *stream = error ? nil : [SFIStream streamWithJSON:json];
+        SFIPlayback *s = me;
+        if (!s || s->_session != session) {   // closed, handed over or another item since: not wanted
+            if (stream) [api post:[@"stream/" stringByAppendingString:stream.streamID] body:@{@"state": @"closed"} done:^(id j, NSError *e) {}];
+            return;
+        }
+        s->_loading = NO;
         if (!stream) { [s setFailure:error ? [SFIAPI messageOf:error] : @"Sofa hat keinen Stream geschickt."]; return; }
         s->_stream = stream;
         s->_played = NO;
@@ -41,7 +43,7 @@
 - (void)reportFailure:(NSString *)error { [self send:@"failed" error:error]; }
 
 - (void)send:(NSString *)state error:(NSString *)error {
-    SFIAPI *api = SFIConnection.shared.api;
+    SFIAPI *api = _api;
     if (!_stream || !api) return;
     _reported = state;
     NSMutableDictionary *r = [@{@"state": state, @"position": @(self.position)} mutableCopy];
@@ -65,19 +67,21 @@
     _stream = nil;
 }
 
-// a stream that failed after it played: play again from where it was (the stream may be gone)
+// a stream that failed after it played: play again from where it was (the stream may be gone) - once;
+// a failure of that replay (or before it played) is shown
 - (void)itemFailed:(NSError *)error {
-    if (!self.item || _replaying || self.failure || self.handedOver) return;   // handed over: its stream is gone on purpose
+    if (!self.item || _loading || self.failure || self.handedOver) return;   // handed over: its stream is gone on purpose
     if (self.offline) { [self setFailure:@"Dieses Video lässt sich nicht mehr abspielen. Lade es erneut herunter."]; return; }
     [self reportFailure:[NSString stringWithFormat:@"%@ %ld: %@", error.domain, (long)error.code, error.localizedDescription]];
-    if (_played) { [self replay]; return; }
+    if (_played && !_replaying) { [self replay]; return; }
     [self setFailure:@"Dieses Video lässt sich auf diesem Gerät nicht abspielen."];
 }
 
 - (void)replay {
     _replaying = YES;
     double at = self.position;
-    _stream = nil;   // gone: no "closed" for it
+    [self unobserve];   // the failed item's further failures (status, end) are the same one
+    _stream = nil;      // gone: no "closed" for it
     [self openAt:self.live ? -1 : at];
 }
 
