@@ -162,7 +162,10 @@ static NSString *tvAvatar(NSString *avatar) {
         for (NSString *part in rowTexts.lastObject) { long long n = SFYTViewCount(part); if (n >= 0) { vi.viewCount = n; break; } }
         return vi;
     }
-    if ([type isEqualToString:@"LOCKUP_CONTENT_TYPE_PLAYLIST"]) {
+    // a playlist - also a course and a podcast (SHOW): YouTube lists them on a channel's playlists tab
+    // as playlists of their own kind, with the same playlist id and picture (checked 2026-12-05)
+    if ([type isEqualToString:@"LOCKUP_CONTENT_TYPE_PLAYLIST"] || [type isEqualToString:@"LOCKUP_CONTENT_TYPE_COURSE"]
+        || [type isEqualToString:@"LOCKUP_CONTENT_TYPE_SHOW"]) {
         NSDictionary *pt = dict(SFYTPath(l, @"contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel"));
         NSString *count = nil;
         for (NSDictionary *ov in arr(pt[@"overlays"]))

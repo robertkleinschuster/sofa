@@ -54,7 +54,9 @@ if [ -n "$APP" ] && { [ -z "$only" ] || [ "$only" = youtube ]; }; then
   row() { grep "dev: ytsearch row $1 |" "$LOG" | tail -1 | sed 's/.*| //'; }
   pl=$(row Playlists) vids=$(row Videos)
   [ "$(grep -c 'dev: ytsearch row' "$LOG")" = 3 ] && [ -n "$(row Kanäle)" ] && ok "search: rows Kanäle, Playlists, Videos" || bad "search rows: $(grep 'dev: ytsearch' "$LOG" | cut -c1-120 | tr '\n' '|')"
-  [ "$pl" = "ytplaylist:PLix-pC3FYrYVe8mYl_X-wqm7uvkRs3MiJ ytsearch:playlists:$q" ] && ok "search: the answer's playlist, then 'Mehr Playlists'" || bad "search playlists row: '$pl'"
+  # the answer's playlists - courses too (a course is a playlist of its own kind, 2026-12-05) - then 'Mehr Playlists'
+  want="ytplaylist:PLix-pC3FYrYV3N6r52u8WbrfPQZW26ygL ytplaylist:PLix-pC3FYrYVcty201TGhXQC2HGXidbXC ytplaylist:PLix-pC3FYrYWT-7XZK51NJopWkztwj2Lu ytplaylist:PLix-pC3FYrYVe8mYl_X-wqm7uvkRs3MiJ ytsearch:playlists:$q"
+  [ "$pl" = "$want" ] && ok "search: the answer's playlists (courses too), then 'Mehr Playlists'" || bad "search playlists row: '$pl'"
   case " $vids " in *ytplaylist:*) bad "search: a playlist among the videos" ;; *) [ "$(echo $vids | wc -w | tr -d ' ')" = 14 ] && ok "search: 14 videos, no playlist among them" || bad "search videos row: $vids" ;; esac
 fi
 echo quit 1<>"$FIFO"; dev_wait_exit $APP; APP=
