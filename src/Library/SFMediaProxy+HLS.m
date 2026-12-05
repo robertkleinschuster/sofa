@@ -146,7 +146,7 @@ static NSArray *SegmentsOf(NSString *text, NSString *base, NSString *item) {
     if (n >= (NSInteger)s.playlists.count) { [x respondJSON:404 object:@{@"error": @"not found"}]; return; }
     NSString *url = n < 0 ? s.url : s.playlists[(NSUInteger)n];
     // the root's variant: the best up to 1080p (the TV, downloads) or, asked with ?height=<lines>, up to
-    // that (the browser segmenter re-encoding into a smaller picture reads less and decodes less)
+    // that (the segmenter re-encoding into a smaller picture reads less and decodes less)
     int asked = [x.request.query[@"height"] intValue];
     int maxHeight = asked > 0 ? MIN(asked, kSFHLSMaxHeight) : kSFHLSMaxHeight;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{

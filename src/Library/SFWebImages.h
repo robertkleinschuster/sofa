@@ -1,6 +1,6 @@
-// SFWebImages - pictures for Sofa im Browser (docs/pwa.md): the same path the TV's tiles load through
+// SFWebImages - pictures for the web API's client (docs/streaming.md "Pictures"): the same path the TV's tiles load through
 // (SFImageCache: its disk cache, a source's own client such as YouTube's engine, the curl bridge,
-// local files, SVG and WebP), encoded for the browser at the size it shows them. A picture URL is
+// local files, SVG and WebP), encoded for the client at the size it shows them. A picture URL is
 // signed (HMAC of the source with a key kept in the data folder: the URLs outlive Sofa's restarts), handed
 // out only inside authenticated answers - the route is no open proxy and reads no file it was not given.
 #import "SFModel.h"

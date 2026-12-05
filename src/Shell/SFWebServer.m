@@ -246,7 +246,7 @@ static NSString *AddressedPort(SFHTTPRequest *r) {
     [x finish];
 }
 
-// /img/<signature>?u=<source>&w=<px>: a picture this server handed out, cached by the browser
+// /img/<signature>?u=<source>&w=<px>: a picture this server handed out, cached by the client
 - (void)image:(SFHTTPExchange *)x signature:(NSString *)sig {
     NSString *src = x.request.query[@"u"];
     if (![SFWebImages signature:sig matches:src]) { [x respondJSON:403 object:SFWebError(SFWebErrBadSignature, @"Unbekanntes Bild.")]; return; }

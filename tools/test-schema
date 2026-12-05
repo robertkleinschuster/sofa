@@ -22,7 +22,7 @@
 #  19  automatic downloads gone: subscriptions, a download's sub/expiry/attempts, states 4 and 5;
 #      their rows go, a kept one stays (a kept unfinished one: failed)
 #  20  the remembered original titles go (they were translated; oEmbed's come instead)
-#  21  web_devices: the devices paired with Sofa im Browser (token hash, name, times)
+#  21  web_devices: the devices paired with the web app, the PWA (token hash, name, times)
 #  22  web_devices: what a device paired with (web/ios/android, app, version) - a device paired before is the PWA
 #  23  web_devices goes: no pairing any more (the tailnet says who a device is) - a paired device's token with it
 # (the checks are on the end state: what a later step dropped is checked by what it left behind)

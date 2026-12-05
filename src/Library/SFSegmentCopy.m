@@ -1,4 +1,4 @@
-// SFSegmentCopy - a track whose codec the browser plays: its packets as they are, only cut at the
+// SFSegmentCopy - a track whose codec the client plays: its packets as they are, only cut at the
 // segment boundaries (video: at the keyframe that starts a segment) and shifted by SFSegmentOffsetUs.
 #import "SFSegmentTrack.h"
 

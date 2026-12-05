@@ -1,6 +1,6 @@
-// SFWebStreams - a stream through the segmenter (SFWebTranscode, docs/pwa.md §8): what the browser can't
+// SFWebStreams - a stream through the segmenter (SFWebTranscode, docs/streaming.md): what the client can't
 // play as it is - a stored YouTube video's VP9/AV1 + Opus, two separate tracks, a local MKV - is cut into
-// HLS segments, every track copied where the browser decodes it, else encoded. Encoders in order: the
+// HLS segments, every track copied where the client decodes it, else encoded. Encoders in order: the
 // GPU's (VideoToolbox), x264; when neither works the caller falls back (YouTube: the online H.264 session).
 // A source re-encoded for fewer bytes (`reencode`) falls back to playing as it is.
 #import "SFWebStreams+Private.h"

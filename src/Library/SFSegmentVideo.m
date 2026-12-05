@@ -1,7 +1,7 @@
-// SFSegmentVideo - a video track re-encoded for the browser: decoded (VP9 natively, AV1 with dav1d),
+// SFSegmentVideo - a video track re-encoded for the client: decoded (VP9 natively, AV1 with dav1d),
 // scaled only when it must be (above the size cap, or not 8-bit 4:2:0), frames of a faster source left
 // out evenly down to the rate cap, encoded - H.264 by VideoToolbox (the GPU's encoder; measured on this
-// Mac 2026-11-26, docs/pwa.md §8) or x264 (what the browser can't play as it is), AV1 by SVT-AV1 (an
+// Mac 2026-11-26, docs/streaming.md "Encoders") or x264 (what the client can't play as it is), AV1 by SVT-AV1 (an
 // online source in fewer bytes) - with a keyframe opening every segment.
 #import "SFSegmentTrack.h"
 #import "SFCore.h"
@@ -70,7 +70,7 @@ static AVCodecContext *Configured(const AVCodec *c, NSString *name, int w, int h
     } else if ([name isEqualToString:@"libsvtav1"]) {
         // SVT-AV1: constant quality under a ceiling (capped CRF), closed GOPs (a segment decodes on its
         // own). Preset 10 without lookahead: 720p50 at 2.65x real time here, VMAF 92.6 at ~1.1 Mbit/s
-        // from a 3.7 Mbit/s H.264 broadcast (preset 12: 3.0x, 92.0; measured 2026-11-27, docs/pwa.md §8)
+        // from a 3.7 Mbit/s H.264 broadcast (preset 12: 3.0x, 92.0; measured 2026-11-27, docs/streaming.md "Encoders")
         av_opt_set_int(e->priv_data, "preset", 10, 0);
         av_opt_set_int(e->priv_data, "crf", 35, 0);
         av_opt_set(e->priv_data, "svtav1-params", "lookahead=0", 0);

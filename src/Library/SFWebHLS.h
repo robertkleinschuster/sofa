@@ -1,8 +1,8 @@
-// SFWebHLS - an HLS presentation of a pair of fragmented-MP4 tracks for a web browser (Sofa im Browser,
-// docs/pwa.md): YouTube's DASH tracks (byte-identical files, docs/youtube-engine.md) become a master
-// playlist with the audio as its own rendition and one media playlist per track whose segments are
-// byte ranges of the track - exactly the subsegments its `sidx` names, the `moov` as EXT-X-MAP. Every
-// browser plays that natively (Safari, iOS) or through hls.js. Pure: the bytes come from a reader,
+// SFWebHLS - an HLS presentation of a pair of fragmented-MP4 tracks for the web API's client
+// (docs/streaming.md "YouTube sessions"): YouTube's DASH tracks (byte-identical files,
+// docs/youtube-engine.md) become a master playlist with the audio as its own rendition and one media
+// playlist per track whose segments are byte ranges of the track - exactly the subsegments its `sidx`
+// names, the `moov` as EXT-X-MAP - what AVPlayer plays as it is. Pure: the bytes come from a reader,
 // codecs and timing from the boxes (no guessing: a track without them is refused).
 #import <Foundation/Foundation.h>
 

@@ -1,4 +1,4 @@
-// SFSegmentJob - one run of the browser segmenter (docs/pwa.md §8): from a segment on, the source's
+// SFSegmentJob - one run of the segmenter (docs/streaming.md "The segmenter"): from a segment on, the source's
 // tracks (SFSegmentTrack: copied or encoded) as fragmented MP4 - the init segment (ftyp + moov, the
 // same for every run of a plan) and one fragment (moof + mdat) per HLS segment, each starting where the
 // plan says, with the source's timestamps (+ SFSegmentOffsetUs). A job runs on a thread of its own

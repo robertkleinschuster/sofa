@@ -1,4 +1,4 @@
-// SFSegmentTrack - one track of the browser segmenter (SFSegmentJob, docs/pwa.md §8): from a start
+// SFSegmentTrack - one track of the segmenter (SFSegmentJob, docs/streaming.md "The segmenter"): from a start
 // position on, the packets up to each segment boundary in the output's time base, ready for the
 // fragmented-MP4 muxer. Three kinds: copied as they are (SFSegmentCopy), video encoded (SFSegmentVideo:
 // H.264 by VideoToolbox - the GPU's encoder - or x264; AV1 by SVT-AV1), audio encoded to AAC (SFSegmentAudio).
@@ -43,7 +43,7 @@ static const int64_t SFSegmentOffsetUs = 10000000;
 // a keyframe opening every multiple of `segmentUs`.
 - (instancetype)initWithURL:(NSString *)url encoder:(NSString *)encoder width:(int)width height:(int)height fps:(double)fps
                     bitrate:(long long)bitrate segment:(int64_t)segmentUs timeout:(NSTimeInterval)seconds;
-// The encoders of `codec` (avc1 | av01, SFAVBrowserCodec names) this machine opens, best first (tried
+// The encoders of `codec` (avc1 | av01, SFAVHLSCodec names) this machine opens, best first (tried
 // once: VideoToolbox only with the hardware)
 + (NSArray *)encodersFor:(NSString *)codec;
 // ... those that take a picture of that size (this Mac's VideoToolbox encoder: at least 640 on the

@@ -1,6 +1,6 @@
 // sources: src/Core/SFHTTPBudget.m src/Core/SFLocalHTTP.m src/Core/SFWebSocket.m src/Core/SFTLS.m src/Core/SFTailnet.m src/Core/SFLoopbackClient.m
 // flags: -I/opt/local/include -L/opt/local/lib -lssl -lcrypto
-// The server side of Sofa im Browser (docs/pwa.md): SFLocalHTTP with TLS (SFTLS, a throwaway
+// The server side of the web API (docs/api.md): SFLocalHTTP with TLS (SFTLS, a throwaway
 // self-signed certificate) on every address - a TLS request is `secure`, a plain one on the same port
 // is still read (the connect redirect), the accept filter closes what it refuses, a certificate with
 // the wrong key is refused while the loaded one stays; the loopback relay passes Range and status

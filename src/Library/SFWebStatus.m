@@ -4,10 +4,10 @@
 #import "SFDownloads.h"
 #import "SFPlayerScreen.h"
 
-static const NSTimeInterval kWait = 25;          // a quiet long poll answers after this (well inside the PWA's 60 s)
+static const NSTimeInterval kWait = 25;          // a quiet long poll answers after this (inside a client's read timeout of at least 40 s, docs/api.md)
 static const NSTimeInterval kProgressWait = 3;   // while a download runs: its progress
 static const NSTimeInterval kCoalesce = 0.25;    // a burst of changes (a player opening) is one answer
-static const NSUInteger kMaxWaiting = 64;        // waiting browsers; the oldest is answered early beyond that
+static const NSUInteger kMaxWaiting = 64;        // waiting clients; the oldest is answered early beyond that
 
 @interface SFWebStatusWaiter : NSObject
 @property (nonatomic, strong) SFHTTPExchange *exchange;

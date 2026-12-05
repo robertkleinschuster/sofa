@@ -1,7 +1,7 @@
 // An HTTP/1.1 server. Mostly loopback, for Sofa's local readers and helpers (mpv, the media proxy,
 // the YouTube engine's Firefox extension): 127.0.0.1, a free port. One request per connection
 // (Connection: close - every reader here opens a connection per request anyway), or a WebSocket
-// on it (SFWebSocket). Sofa im Browser (docs/pwa.md) listens on every address with an accept filter
+// on it (SFWebSocket). The web API (SFWebServer, docs/api.md) listens on every address with an accept filter
 // (the tailnet's) and TLS through an SFHTTPSecurity; a connection that does not start with a TLS
 // handshake is still read, as a plain request (`secure` NO), for the handler to refuse or redirect.
 // A request is read on its connection's own queue; the handler runs on the server's queue and
@@ -29,7 +29,8 @@
 // Called once, on the server's queue; never after the answer is complete.
 @property (nonatomic, copy) void (^onClose)(void);
 @property (nonatomic, readonly) BOOL closed;
-// Headers every answer of this exchange carries besides its own (CORS of Sofa im Browser). Set before answering.
+// Headers every answer of this exchange carries besides its own (the web API's security headers). Set
+// before answering.
 @property (nonatomic, copy) NSDictionary *extraHeaders;
 // A complete answer (HEAD: the headers only).
 - (void)respond:(NSInteger)status type:(NSString *)type body:(NSData *)body;

@@ -1,4 +1,4 @@
-// Shared by SFWebServer.m (TLS, listening, dispatch, CORS) and SFWebServer+API.m (the JSON routes).
+// Shared by SFWebServer.m (TLS, listening, dispatch, security headers) and SFWebServer+API.m (the JSON routes).
 #import "SFWebServer.h"
 #import "SFLocalHTTP.h"
 #import "SFWebAccess.h"

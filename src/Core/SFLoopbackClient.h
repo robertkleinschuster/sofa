@@ -1,6 +1,6 @@
 // SFLoopbackClient - requests to Sofa's own loopback services (the media proxy, the YouTube engine's
 // routes) as their other readers make them: one GET per connection, the answer to its end. Used by
-// Sofa im Browser (docs/pwa.md) to relay a stream's local routes to the browser. Background queues.
+// the web API (SFWebStreams, docs/streaming.md) to relay a stream's local routes to its client. Background queues.
 #import "SFLocalHTTP.h"
 
 @interface SFLoopbackResponse : NSObject

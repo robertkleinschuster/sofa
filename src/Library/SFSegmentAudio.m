@@ -1,4 +1,4 @@
-// SFSegmentAudio - an audio track the browser can't play (Opus for Safari, AC-3, MP3, ...) as AAC-LC
+// SFSegmentAudio - an audio track the client can't play (Opus, AC-3, MP3, ...) or can't take copied (ADTS) as AAC-LC
 // stereo 48 kHz: decoded, resampled/downmixed, encoded by FFmpeg's AAC encoder (cheap: a few percent of
 // one core), its samples continuous from the start position on.
 #import "SFSegmentTrack.h"

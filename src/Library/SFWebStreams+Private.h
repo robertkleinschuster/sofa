@@ -41,15 +41,15 @@ typedef NS_ENUM(NSInteger, SFWebStreamKind) {
 @end
 
 @interface SFWebStreams (Transcode)   // SFWebStreams+Transcode.m
-// `s` (video + audio: paths or local URLs; audio nil: in the video's input) as HLS segments for a browser
+// `s` (video + audio: paths or local URLs; audio nil: in the video's input) as HLS segments for the client
 // decoding `formats`, when the segmenter is needed and can help: done(YES) with `s` segmented (its
 // session's init made - the encoder works). done(NO, asIs): the source plays as it is (asIs) or the
 // segmenter can't help (*why): the caller goes on as before. `reencode`: the codec to encode the video
-// into even where the browser plays it as it is (SFWebTranscode's planVideo). Main thread.
+// into even where the client plays it as it is (SFWebTranscode's planVideo). Main thread.
 - (void)segment:(SFWebStream *)s video:(NSString *)video audio:(NSString *)audio keyframes:(NSArray *)keyframes
         formats:(NSSet *)formats reencode:(NSString *)reencode done:(void (^)(BOOL segmented, BOOL asIs, NSString *why))done;
-// An HLS presentation on demand (`s` HLS: ORF's, online or stored) for a browser decoding AV1: the
-// variant the media proxy keeps (the best up to 1080p) and its default audio rendition re-encoded by
+// An HLS presentation on demand (`s` HLS: ORF's, online or stored) for a client decoding AV1: the
+// variant the media proxy keeps (the best up to 720 lines, the AV1 cap) and its default audio rendition re-encoded by
 // the segmenter; done(NO) leaves `s` as the playlist. Main thread.
 - (void)reencodeHLS:(SFWebStream *)s formats:(NSSet *)formats done:(void (^)(BOOL segmented))done;
 @end

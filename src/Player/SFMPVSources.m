@@ -1,6 +1,6 @@
 // The side channel from an app's resolver to the player (SFEngine.h): the stream description an
 // app attached to the URL it resolved (subtitles, audio language, a video + audio pair), read by the
-// player and Sofa im Browser when they open that URL.
+// player and the web API's streams (SFWebStreams) when they open that URL.
 #import "SFEngine.h"
 #import "SFMPVEngine.h"
 

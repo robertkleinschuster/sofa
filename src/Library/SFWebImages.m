@@ -21,8 +21,8 @@ static BOOL IsKey(NSString *hex) {
 
 // The signing key: 256 random bits, in <data dir>/web/image.key (the folder 0700, the file 0600, next
 // to the tailnet certificate's key) - a secret is no setting and no row of the database, which tests
-// and backups copy. It lives as long as the data folder: the picture URLs a client cached (a native
-// app's image cache, the browser's) stay valid across Sofa's restarts and updates.
+// and backups copy. It lives as long as the data folder: the picture URLs a client cached (the iOS
+// app's image cache) stay valid across Sofa's restarts and updates.
 static NSData *Key(void) {
     static NSData *key; static dispatch_once_t once;
     dispatch_once(&once, ^{

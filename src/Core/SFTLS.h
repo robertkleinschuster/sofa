@@ -1,4 +1,4 @@
-// SFTLS - the server side of TLS for SFLocalHTTP (Sofa im Browser, docs/pwa.md): OpenSSL - the one
+// SFTLS - the server side of TLS for SFLocalHTTP (the web API, docs/api.md): OpenSSL - the one
 // bundled for libcurl - with a certificate chain and its key from PEM files. Replaceable while
 // serving: a renewed certificate applies from the next connection on. TLS 1.2 and 1.3 only,
 // OpenSSL's default server ciphers (forward secrecy).

@@ -1,6 +1,6 @@
 // sources: src/Library/SFWebHLS.m
 // flags: -Isrc/Library
-// SFWebHLS (Sofa im Browser, docs/pwa.md): a pair of fragmented MP4 tracks laid out like YouTube's
+// SFWebHLS (docs/streaming.md "YouTube sessions"): a pair of fragmented MP4 tracks laid out like YouTube's
 // DASH files (ftyp, moov, sidx, moof/mdat...; tests/fixtures/web, made by ffmpeg) becomes HLS: the
 // codecs from avcC/av1C/esds, the init range, the sidx's subsegments as byte ranges - read through header
 // ranges only, never past the sidx. Broken or foreign tracks are refused.

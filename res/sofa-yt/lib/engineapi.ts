@@ -72,7 +72,7 @@ export interface OpenRequest {
   prefetch?: boolean;
   isolated?: boolean;
   /**
-   * A client of Sofa's web API (Sofa im Browser, the native apps; docs/api.md "Formats") decodes only
+   * The client of Sofa's web API (the iOS app; docs/api.md "Playing: formats") decodes only
    * these: a requirement, in its order of preference (formats.ts pickVideo/pickAudio). Absent: the TV's choice.
    */
   vcodecs?: string[];

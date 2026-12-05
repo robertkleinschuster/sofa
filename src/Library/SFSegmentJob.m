@@ -120,8 +120,8 @@ static int CollectBytes(void *opaque, const uint8_t *buf, int size) {
     // would otherwise shift every job to start at 0, and segments of different jobs would not line up
     _mux->avoid_negative_ts = AVFMT_AVOID_NEG_TS_DISABLED;
     AVDictionary *o = NULL;
-    // fragments only when told (one per segment), an empty moov, offsets from the moof (what MSE
-    // and Safari expect), no edit list: every fragment's decode time (tfdt) is its first packet's
+    // fragments only when told (one per segment), an empty moov, offsets from the moof (what Apple's
+    // HLS expects), no edit list: every fragment's decode time (tfdt) is its first packet's
     av_dict_set(&o, "movflags", "frag_custom+empty_moov+default_base_moof", 0);
     av_dict_set(&o, "use_editlist", "0", 0);
     av_dict_set(&o, "video_track_timescale", "90000", 0);
