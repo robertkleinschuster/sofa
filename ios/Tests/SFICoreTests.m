@@ -4,6 +4,7 @@
 #import "SFIModel.h"
 #import "SFIAccount.h"
 #import "SFIAPI.h"
+#import "SFIChoices.h"
 
 static int failures = 0, checks = 0;
 #define CHECK(cond, ...) do { checks++; if (!(cond)) { failures++; printf("  FAIL  %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -76,12 +77,60 @@ static void testErrors(void) {
     }
 }
 
+static NSString *labels(NSArray *choices) {
+    NSMutableArray *l = [NSMutableArray array];
+    for (SFIChoice *c in choices) [l addObject:c.detail ? [NSString stringWithFormat:@"%@ (%@)", c.label, c.detail] : c.label];
+    return [l componentsJoinedByString:@" | "];
+}
+
+static SFIItem *item(NSDictionary *fields) {
+    NSMutableDictionary *d = [@{@"kind": @"video", @"id": @"v1", @"title": @"Folge", @"d": @{@"id": @"v1"}} mutableCopy];
+    [d addEntriesFromDictionary:fields];
+    return [SFIItem itemWithJSON:d];
+}
+
+// the options as Sofa's own menu has them (src/Browse/SFBrowseScreen+Context.m)
+static void testChoices(void) {
+    NSString *l = labels([SFIChoices choicesFor:item(@{}) toPhone:YES channels:NO here:nil]);
+    CHECK([l isEqualToString:@"Abspielen | Auf dem Fernseher abspielen | Später ansehen | Aufs iPhone laden | Als gesehen markieren"], "a new video: %s", l.UTF8String);
+    l = labels([SFIChoices choicesFor:item(@{@"progress": @0.4, @"later": @YES, @"showRef": @"zdf:s1", @"channel": @"Terra X",
+                                            @"dl": @{@"state": @"running", @"progress": @0.42}}) toPhone:NO channels:NO here:nil]);
+    CHECK([l isEqualToString:@"Fortsetzen | Von Anfang abspielen | Auf dem Fernseher abspielen | Aus „Später ansehen“ entfernen | Download abbrechen (42 %) | Als gesehen markieren | Aus „Weiterschauen“ entfernen | Zur Sendung „Terra X“"],
+          "a part-watched video, downloading: %s", l.UTF8String);
+    l = labels([SFIChoices choicesFor:item(@{@"watched": @YES, @"showRef": @"yt:c1", @"channel": @"Kanal", @"dl": @{@"state": @"none"}}) toPhone:NO channels:YES here:nil]);
+    CHECK([l isEqualToString:@"Abspielen | Auf dem Fernseher abspielen | Herunterladen | Als ungesehen markieren | Zum Kanal „Kanal“"], "a watched YouTube video: %s", l.UTF8String);
+    l = labels([SFIChoices choicesFor:item(@{@"showRef": @"zdf:s1"}) toPhone:NO channels:NO here:@"zdf:s1"]);
+    CHECK([l rangeOfString:@"Zur Sendung"].location == NSNotFound, "no link to the show page one is on");
+    l = labels([SFIChoices choicesFor:item(@{@"drm": @YES, @"dl": @{@"state": @"none"}}) toPhone:YES channels:NO here:nil]);
+    CHECK([l isEqualToString:@"Kopiergeschützt (DRM) (nicht abspielbar)"], "copy-protected: only the note: %s", l.UTF8String);
+    NSArray *done = [SFIChoices choicesFor:item(@{@"dl": @{@"state": @"done", @"kept": @YES}}) toPhone:NO channels:NO here:nil];
+    l = labels(done);
+    CHECK([l rangeOfString:@"Behalten (An) | Download löschen"].location != NSNotFound, "a kept download: %s", l.UTF8String);
+    SFIChoice *del = nil;
+    for (SFIChoice *c in done) if ([c.label isEqualToString:@"Download löschen"]) del = c;
+    CHECK(del.confirmTitle && del.destructive && [del.fields[@"download"] isEqual:@NO], "deleting a kept download asks first");
+    l = labels([SFIChoices choicesFor:item(@{@"dl": @{@"state": @"failed", @"failure": @"Quelle weg"}}) toPhone:NO channels:NO here:nil]);
+    CHECK([l rangeOfString:@"Erneut herunterladen (Quelle weg) | Aus Downloads entfernen"].location != NSNotFound, "a failed download: %s", l.UTF8String);
+    l = labels([SFIChoices choicesFor:[SFIItem itemWithJSON:@{@"kind": @"live", @"title": @"ORF 1", @"d": @{@"id": @"l"}}] toPhone:YES channels:NO here:nil]);
+    CHECK([l isEqualToString:@"Abspielen | Auf dem Fernseher abspielen"], "a live channel: %s", l.UTF8String);
+    SFIItem *show = [SFIItem itemWithJSON:@{@"kind": @"folder", @"title": @"Terra X", @"showRef": @"zdf:s1", @"following": @NO}];
+    NSArray *fc = [SFIChoices choicesFor:show toPhone:NO channels:NO here:nil];
+    CHECK([labels(fc) isEqualToString:@"Öffnen | Folgen"] && [((SFIChoice *)fc.lastObject).done hasPrefix:@"Du folgst „Terra X“"], "a show: %s", labels(fc).UTF8String);
+    CHECK([labels([SFIChoices choicesFor:[SFIItem itemWithJSON:@{@"kind": @"folder", @"title": @"Verlauf", @"page": @"h"}] toPhone:NO channels:NO here:nil]) isEqualToString:@"Öffnen"],
+          "a folder one can't follow: only Öffnen");
+    // a tile follows its item's new state in place
+    SFIShelf *shelf = [SFIShelf shelfWithJSON:@{@"items": @[@{@"kind": @"video", @"id": @"a", @"title": @"A"}, @{@"kind": @"video", @"id": @"b", @"title": @"B"}]}];
+    NSIndexSet *at = [shelf replaceItem:[SFIItem itemWithJSON:@{@"kind": @"video", @"id": @"b", @"title": @"B2"}]];
+    CHECK(at.count == 1 && at.firstIndex == 1 && [((SFIItem *)shelf.items[1]).title isEqualToString:@"B2"], "replaceItem: the tile of the same id");
+}
+
 int main(void) {
     @autoreleasepool {
         testModel();
         testPairingLink();
         testQuery();
         testErrors();
+        testChoices();
         printf("%d checks, %d failed\n", checks, failures);
     }
     return failures ? 1 : 0;

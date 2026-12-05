@@ -31,6 +31,7 @@ typedef NS_ENUM(NSInteger, SFITileStyle) { SFITileLandscape, SFITilePoster, SFIT
 @property (nonatomic, readonly, nullable) NSString *showRef, *page, *open, *arg, *chip, *tint;
 @property (nonatomic, readonly) SFITileStyle style;
 @property (nonatomic, readonly) BOOL hasStyle, drm, fit, watched, later, following, mark;
+@property (nonatomic, readonly) BOOL followable;   // `following` is present: one can follow it (or stop)
 @property (nonatomic, readonly) NSInteger logoVariant;
 @property (nonatomic, readonly) double duration, progress;   // seconds; 0...1
 @property (nonatomic, readonly, nullable) NSDate *date;
@@ -49,6 +50,8 @@ typedef NS_ENUM(NSInteger, SFITileStyle) { SFITileLandscape, SFITilePoster, SFIT
 @property (nonatomic, readonly) NSArray *items;            // SFIItem
 @property (nonatomic, readonly, nullable) NSString *more;  // the handle for GET /more/{handle}
 - (void)appendItems:(NSArray *)items more:(BOOL)more;
+// the tiles of this item (same id) take its new state; their positions
+- (NSIndexSet *)replaceItem:(SFIItem *)item;
 @end
 
 @interface SFIPage : NSObject

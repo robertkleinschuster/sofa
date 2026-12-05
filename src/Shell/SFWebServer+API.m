@@ -149,7 +149,7 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
         NSString *ident = [a appIdentifier];
         themes[ident] = ThemeJSON([SFTheme themeNamed:ident]);
         NSMutableDictionary *d = [@{@"id": ident, @"name": [a appName], @"summary": [a appSummary] ?: @"",
-                                    @"search": @(SFHasSearch(ident))} mutableCopy];
+                                    @"search": @(SFHasSearch(ident)), @"channels": @(SFSourceShowsAreChannels(ident))} mutableCopy];
         if ([a respondsToSelector:@selector(searchPlaceholder)]) d[@"searchPlaceholder"] = [a searchPlaceholder];
         [apps addObject:d];
     }

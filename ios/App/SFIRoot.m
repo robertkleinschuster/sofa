@@ -5,6 +5,7 @@
 #import "SFITvScreen.h"
 #import "SFIDownloadsScreen.h"
 #import "SFIStyle.h"
+#import "SFIInfo.h"
 
 @implementation SFIRoot
 
@@ -29,6 +30,7 @@
     }
     self.viewControllers = tabs;
     self.view.backgroundColor = SFIStyle.background;
+    [SFIInfo.shared load:^(NSError *error) {}];   // the apps (search, channels) before the first menu
 }
 
 - (void)showTab:(NSString *)name {

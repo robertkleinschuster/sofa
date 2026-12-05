@@ -1,4 +1,5 @@
 #import "SFIShelvesView.h"
+#import "SFIItemPreview.h"
 #import "SFIAccount.h"
 #import "SFIStyle.h"
 #import "SFITileCell.h"
@@ -121,6 +122,15 @@ static NSString *const kTile = @"tile", *const kHeader = @"header";
     return h;
 }
 
+- (void)updateItems:(NSArray *)items {
+    NSMutableArray *paths = [NSMutableArray array];
+    [_page.shelves enumerateObjectsUsingBlock:^(SFIShelf *shelf, NSUInteger section, BOOL *stop) {
+        for (SFIItem *item in items)
+            [[shelf replaceItem:item] enumerateIndexesUsingBlock:^(NSUInteger n, BOOL *s) { [paths addObject:[NSIndexPath indexPathForItem:n inSection:section]]; }];
+    }];
+    if (paths.count) [self reconfigureItemsAtIndexPaths:paths];
+}
+
 - (SFIItem *)itemAt:(NSIndexPath *)ip { return ((SFIShelf *)_page.shelves[ip.section]).items[ip.item]; }
 
 - (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
@@ -132,7 +142,9 @@ static NSString *const kTile = @"tile", *const kHeader = @"header";
     SFIItem *item = [self itemAt:paths.firstObject];
     UIMenu *menu = self.menu(item);
     if (!menu) return nil;
-    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *suggested) { return menu; }];
+    // the item's head (picture, text) for what plays or opens; apps and buttons keep their own tile
+    UIViewController *(^preview)(void) = item.kind == SFIItemAction ? nil : ^UIViewController *{ return [[SFIItemPreview alloc] initWithItem:item]; };
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:preview actionProvider:^UIMenu *(NSArray *suggested) { return menu; }];
 }
 
 @end

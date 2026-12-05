@@ -23,13 +23,13 @@ static const NSTimeInterval kReportEvery = 10;   // while it plays, as the PWA (
 
 static SFIPlayer *current;      // one playback at a time; it keeps itself alive while it plays
 
-+ (void)play:(SFIItem *)item from:(UIViewController *)from {
++ (void)play:(SFIItem *)item from:(UIViewController *)from fromStart:(BOOL)fromStart {
     if (!item.stored) { [self tell:@"Dieses Video lässt sich hier nicht abspielen." from:from]; return; }
     [current close];
     SFIPlayer *p = [SFIPlayer new];
     p->_item = item;
     current = p;
-    [p open:from at:-1];
+    [p open:from at:fromStart ? 0 : -1];
 }
 
 + (void)playOffline:(AVURLAsset *)asset item:(SFIItem *)item from:(UIViewController *)from {

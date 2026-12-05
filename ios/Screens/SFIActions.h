@@ -1,15 +1,14 @@
-// SFIActions - what can be done with an item besides opening it, as the TV's options menu offers it
-// (POST /mark): Später ansehen, gesehen / nicht gesehen, folgen, aus Weiterschauen entfernen, auf dem
-// Fernseher abspielen, auf dem Fernseher herunterladen. `changed` gets the item as it is now.
+// SFIActions - an item's options (SFIChoices: the TV's options menu for the item's state) as a menu, and
+// running one: play here or on the TV, POST /mark (asking first what can't be undone), the phone's
+// copy, the show. `changed` gets the item as it is now.
 #import <UIKit/UIKit.h>
 #import "SFIModel.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
 @interface SFIActions : NSObject
-+ (nullable UIMenu *)menuFor:(SFIItem *)item from:(UIViewController *)from changed:(void (^)(SFIItem *_Nullable now))changed;
-// POST /mark with the fields; tells the viewer a failure (or the TV's toast for a download)
-+ (void)mark:(SFIItem *)item fields:(NSDictionary *)fields from:(UIViewController *)from changed:(void (^)(SFIItem *_Nullable now))changed;
+// `here`: the show page it is shown on (its ref), if any - no link to the page one is on
++ (nullable UIMenu *)menuFor:(SFIItem *)item here:(nullable NSString *)here from:(UIViewController *)from changed:(void (^)(SFIItem *_Nullable now))changed;
 + (void)toast:(NSString *)message from:(UIViewController *)from;
 @end
 

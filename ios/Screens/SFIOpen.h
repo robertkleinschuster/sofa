@@ -5,4 +5,5 @@
 
 @interface SFIOpen : NSObject
 + (void)item:(SFIItem *)item from:(UIViewController *)from;
++ (void)show:(SFIItem *)item from:(UIViewController *)from;   // the show page (a folder's, or a video's showRef)
 @end

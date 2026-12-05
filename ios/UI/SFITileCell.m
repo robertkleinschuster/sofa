@@ -65,7 +65,9 @@
     _title.hidden = _sub.hidden = !captioned;
     _placeholder.hidden = captioned && (item.img || item.imgFallback);
     _progressTrack.hidden = _progress.hidden = !(item.progress > 0.01 && item.progress < 0.99);
-    _badge.text = item.chip ?: (item.kind == SFIItemLive ? @"LIVE" : item.duration > 0 ? [self.class clock:item.duration] : nil);
+    BOOL drm = item.kind == SFIItemVideo && item.drm;   // can't play: dimmed, said so (as the TV's tile)
+    _image.alpha = drm ? 0.45 : 1;
+    _badge.text = drm ? @"Kopiergeschützt" : item.chip ?: (item.kind == SFIItemLive ? @"LIVE" : item.duration > 0 ? [self.class clock:item.duration] : nil);
     _badge.hidden = _badge.text.length == 0 || _style == SFITileApp || _style == SFITileButton || _style == SFITileCircle;
     self.accessibilityLabel = [@[item.title ?: @"", item.sub ?: @""] componentsJoinedByString:@", "];
     self.isAccessibilityElement = YES;

@@ -1,6 +1,7 @@
 {
   "apps": [
     {
+      "channels": false,
       "id": "example",
       "name": "Beispiel",
       "search": true,

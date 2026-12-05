@@ -45,7 +45,7 @@ static const NSTimeInterval kSuggestDelay = 0.25;   // typing pauses this long b
     _results.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     __weak SFISearchScreen *me = self;
     _results.select = ^(SFIItem *item, UIView *tile) { SFISearchScreen *s = me; if (s) [SFIOpen item:item from:s]; };
-    _results.menu = ^UIMenu *(SFIItem *item) { SFISearchScreen *s = me; return s ? [SFIActions menuFor:item from:s changed:^(SFIItem *now) {}] : nil; };
+    _results.menu = ^UIMenu *(SFIItem *item) { SFISearchScreen *s = me; return s ? [SFIActions menuFor:item here:nil from:s changed:^(SFIItem *now) {}] : nil; };
     [self.view addSubview:_results];
 
     _words = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];

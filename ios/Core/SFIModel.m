@@ -60,7 +60,7 @@ static NSDate *SFIDate(id v) { NSNumber *n = SFINum(v); return n ? [NSDate dateW
     i->_style = SFITileStyleFrom(SFIStr(d[@"style"]), &known);
     i->_hasStyle = known;
     i->_drm = SFINum(d[@"drm"]).boolValue; i->_fit = SFINum(d[@"fit"]).boolValue; i->_watched = SFINum(d[@"watched"]).boolValue;
-    i->_later = SFINum(d[@"later"]).boolValue; i->_following = SFINum(d[@"following"]).boolValue; i->_mark = SFINum(d[@"mark"]).boolValue;
+    i->_later = SFINum(d[@"later"]).boolValue; i->_following = SFINum(d[@"following"]).boolValue; i->_followable = SFINum(d[@"following"]) != nil; i->_mark = SFINum(d[@"mark"]).boolValue;
     i->_logoVariant = SFINum(d[@"logoVariant"]).integerValue;
     i->_duration = SFINum(d[@"duration"]).doubleValue; i->_progress = SFINum(d[@"progress"]).doubleValue;
     i->_date = SFIDate(d[@"date"]);
@@ -99,6 +99,14 @@ static NSArray *SFIItems(id json) {
 - (void)appendItems:(NSArray *)items more:(BOOL)more {
     [_items addObjectsFromArray:items];
     if (!more) _more = nil;
+}
+
+- (NSIndexSet *)replaceItem:(SFIItem *)item {
+    NSMutableIndexSet *at = [NSMutableIndexSet indexSet];
+    if (!item.itemID) return at;
+    [_items enumerateObjectsUsingBlock:^(SFIItem *i, NSUInteger n, BOOL *stop) { if ([i.itemID isEqualToString:item.itemID]) [at addIndex:n]; }];
+    [at enumerateIndexesUsingBlock:^(NSUInteger n, BOOL *stop) { self->_items[n] = item; }];
+    return at;
 }
 
 @end

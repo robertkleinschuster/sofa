@@ -900,7 +900,7 @@ components:
           type: string
     App:
       type: object
-      required: [id, name, summary, search]
+      required: [id, name, summary, search, channels]
       properties:
         id:
           type: string
@@ -910,6 +910,9 @@ components:
           type: string
         search:
           type: boolean
+        channels:
+          type: boolean
+          description: Its shows are channels (YouTube) - the TV's menu says „Zum Kanal“, not „Zur Sendung“.
         searchPlaceholder:
           type: string
     Color:

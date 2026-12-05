@@ -9,7 +9,9 @@
 @class AVURLAsset;
 
 @interface SFIPlayer : NSObject
-+ (void)play:(SFIItem *)item from:(UIViewController *)from;
+// on from where it was (the stream's start: Sofa's resume), or from the start
++ (void)play:(SFIItem *)item from:(UIViewController *)from fromStart:(BOOL)fromStart;
++ (void)tell:(NSString *)message from:(UIViewController *)from;   // an alert with OK
 // a video kept on this device (SFIOffline): no stream, no reports; the position is remembered here
 + (void)playOffline:(AVURLAsset *)asset item:(SFIItem *)item from:(UIViewController *)from;
 @end

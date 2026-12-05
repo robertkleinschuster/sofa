@@ -10,15 +10,12 @@
     switch (item.kind) {
         case SFIItemVideo:
         case SFIItemLive:
-            [SFIPlayer play:item from:from];
+            if (item.drm) { [SFIPlayer tell:@"Dieses Video ist kopiergeschützt (DRM) und lässt sich mit Sofa nicht abspielen." from:from]; return; }
+            [SFIPlayer play:item from:from fromStart:NO];
             return;
         case SFIItemFolder:
             if (item.page) [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"page/" stringByAppendingString:item.page] query:nil title:item.title] animated:YES];
-            else if (item.showRef ?: item.itemID) {
-                NSMutableDictionary *q = [@{@"ref": item.showRef ?: item.itemID} mutableCopy];
-                if (item.title) q[@"title"] = item.title;
-                [nav pushViewController:[[SFIPageScreen alloc] initWithPath:@"show" query:q title:item.title] animated:YES];
-            }
+            else [self show:item from:from];
             return;
         case SFIItemAction:
             if ([item.open isEqualToString:@"app"] && item.arg)
@@ -30,6 +27,16 @@
             }
             return;
     }
+}
+
+// GET /show?ref= - a folder's show, or the show a video belongs to
++ (void)show:(SFIItem *)item from:(UIViewController *)from {
+    NSString *ref = item.showRef ?: (item.kind == SFIItemFolder ? item.itemID : nil);
+    if (!ref) return;
+    NSString *title = item.kind == SFIItemFolder ? item.title : nil;
+    NSMutableDictionary *q = [@{@"ref": ref} mutableCopy];
+    if (title) q[@"title"] = title;
+    [from.navigationController pushViewController:[[SFIPageScreen alloc] initWithPath:@"show" query:q title:title] animated:YES];
 }
 
 @end

@@ -6,6 +6,7 @@
 #import "SFIOpen.h"
 #import "SFIActions.h"
 #import "SFIStateView.h"
+#import "SFIStatus.h"
 
 @implementation SFIPageScreen {
     NSString *_path;
@@ -14,6 +15,7 @@
     SFIStateView *_state;
     NSURLSessionDataTask *_loading;
     BOOL _stale;   // an action changed an item: reload when shown again
+    NSDictionary *_downloads;   // id -> the TV's downloads on their way, as the status listed them
 }
 
 - (instancetype)initWithPath:(NSString *)path query:(NSDictionary *)query title:(NSString *)title {
@@ -36,14 +38,33 @@
     _shelves.select = ^(SFIItem *item, UIView *tile) { SFIPageScreen *s = me; if (s) [SFIOpen item:item from:s]; };
     _shelves.menu = ^UIMenu *(SFIItem *item) {
         SFIPageScreen *s = me;
-        return s ? [SFIActions menuFor:item from:s changed:^(SFIItem *now) { [me reload]; }] : nil;
+        return s ? [SFIActions menuFor:item here:[s->_path isEqualToString:@"show"] ? s->_query[@"ref"] : nil from:s changed:^(SFIItem *now) { SFIPageScreen *t = me; if (t && now) [t->_shelves updateItems:@[now]]; }] : nil;
     };
     [self.view addSubview:_shelves];
     _state = [[SFIStateView alloc] initWithFrame:self.view.bounds];
     _state.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _state.retry = ^{ [me reload]; };
     [self.view addSubview:_state];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(statusChanged) name:SFIStatusChanged object:nil];
     [self reload];
+}
+
+// the TV's downloads: their tiles follow the progress ("↓ 42 %"); one that left the list (done, failed,
+// cancelled on the TV) is asked for once (POST /mark without a change) and shows its final state
+- (void)statusChanged {
+    NSMutableDictionary *now = [NSMutableDictionary dictionary];
+    for (SFIItem *i in SFIStatus.shared.downloads) if (i.itemID) now[i.itemID] = i;
+    [_shelves updateItems:now.allValues];
+    __weak SFIPageScreen *me = self;
+    [_downloads enumerateKeysAndObjectsUsingBlock:^(NSString *key, SFIItem *old, BOOL *stop) {
+        if (now[key] || !old.stored) return;
+        [SFIAccount.shared.api post:@"mark" body:@{@"item": old.stored} done:^(NSDictionary *json, NSError *error) {
+            SFIItem *final = error ? nil : [SFIItem itemWithJSON:json[@"item"]];
+            SFIPageScreen *s = me;
+            if (s && final) [s->_shelves updateItems:@[final]];
+        }];
+    }];
+    _downloads = now;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -51,6 +72,12 @@
     // back from a playback or another page: progress and marks may have changed
     if (_shelves.page && _stale) [self reload];
     _stale = YES;
+    [SFIStatus.shared addListener:self];   // the TV's downloads, while shown
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    [SFIStatus.shared removeListener:self];
 }
 
 - (void)reload {

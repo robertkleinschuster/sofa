@@ -9,6 +9,7 @@
     SFIApp *a = [self new];
     a->_appID = d[@"id"]; a->_name = d[@"name"]; a->_summary = SFIStr(d[@"summary"]) ?: @"";
     a->_search = SFINum(d[@"search"]).boolValue; a->_searchPlaceholder = SFIStr(d[@"searchPlaceholder"]);
+    a->_channels = SFINum(d[@"channels"]).boolValue;
     return a;
 }
 @end
@@ -33,6 +34,11 @@
         }];
     }
     return self;
+}
+
+- (SFIApp *)app:(NSString *)appID {
+    for (SFIApp *a in _apps) if ([a.appID isEqualToString:appID ?: @""]) return a;
+    return nil;
 }
 
 - (void)load:(void (^)(NSError *))done {

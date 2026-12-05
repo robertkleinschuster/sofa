@@ -12,6 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 
 @property (nonatomic, strong, nullable) SFIPage *page;           // setting it reloads
+// items whose state changed (a mark, a download's progress): their tiles redrawn in place - nothing moves
+- (void)updateItems:(NSArray *)items;
 @property (nonatomic, copy, nullable) void (^select)(SFIItem *item, UIView *tile);
 // a long press: the item's actions (Später ansehen, gesehen, ...) as a menu
 @property (nonatomic, copy, nullable) UIMenu *_Nullable (^menu)(SFIItem *item);
