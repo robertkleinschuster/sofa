@@ -16,6 +16,8 @@ static const double kSkip = 10;
     UIButton *_back, *_play, *_forward, *_here, *_stop;
     SFITvClock *_clock;
     NSUInteger _seeks;            // seeks on their way: their target rules until the TV answers
+    SFITvState *_latest;          // the status's last word on the TV (a failed seek goes back to it)
+    NSTimeInterval _latestAt;
     NSString *_shownImg;
     UISelectionFeedbackGenerator *_tick;
 }
@@ -94,6 +96,8 @@ static const double kSkip = 10;
 - (NSTimeInterval)now { return NSProcessInfo.processInfo.systemUptime; }
 
 - (void)showState:(SFITvState *)tv at:(NSTimeInterval)uptime {
+    _latest = tv;
+    _latestAt = uptime;
     if (_seeks > 0) return;   // the seek's answer brings the state after it
     [self apply:[SFITvClock clockWithState:tv at:uptime]];
 }
@@ -140,7 +144,9 @@ static const double kSkip = 10;
     [self seek:SFISeekTarget([_clock positionAt:self.now], delta, _clock.state.duration)];
 }
 
-// shown at the target now; the TV's answer (its state right after the seek) takes over
+// shown at the target now; the TV's answer (its state right after the seek) takes over. A refused seek
+// (409 not_seekable, 503 not_ready: the TV's player can't seek yet, a network error - told by SFITv)
+// goes back to what the status said last
 - (void)seek:(double)target {
     UIViewController *h = _host;
     if (!h || !_clock) return;
@@ -152,7 +158,9 @@ static const double kSkip = 10;
         SFITvNowCard *s = me;
         if (!s) return;
         s->_seeks--;
-        if (s->_seeks == 0 && now) [s apply:[SFITvClock clockWithState:now at:s.now]];
+        if (s->_seeks > 0) return;   // a later seek's answer rules
+        if (now) [s apply:[SFITvClock clockWithState:now at:s.now]];
+        else if (s->_latest) [s apply:[SFITvClock clockWithState:s->_latest at:s->_latestAt]];
     }];
 }
 
