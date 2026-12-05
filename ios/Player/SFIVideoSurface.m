@@ -14,6 +14,7 @@ NSNotificationName const SFIPlayerRestore = @"SFIPlayerRestore";
     BOOL _background;
     BOOL _backInApp;            // the app came to the front: Picture in Picture returns where the picture is
     BOOL _autoStarted;          // Picture in Picture began as the app left (not with its button)
+    BOOL _pipStarting;          // between willStart and didStart/failedToStart: not active yet, but needs the player
 }
 
 + (Class)layerClass { return AVPlayerLayer.class; }
@@ -82,7 +83,13 @@ NSNotificationName const SFIPlayerRestore = @"SFIPlayerRestore";
 // without Picture in Picture the sound plays on only when no video layer holds the player
 - (void)background {
     _background = YES;
-    if (!_pip.isPictureInPictureActive) self.playerLayer.player = nil;
+    [self letGoInBackground];
+}
+
+// in the background the layer keeps the player only for Picture in Picture - active or starting (it
+// starts as the app leaves, and may not be active yet when the app is in the background)
+- (void)letGoInBackground {
+    if (_background && !_pip.isPictureInPictureActive && !_pipStarting) self.playerLayer.player = nil;
 }
 
 - (void)foreground {
@@ -98,7 +105,12 @@ NSNotificationName const SFIPlayerRestore = @"SFIPlayerRestore";
 }
 
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pip {
+    _pipStarting = YES;
     _autoStarted = UIApplication.sharedApplication.applicationState != UIApplicationStateActive;
+}
+
+- (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)pip {
+    _pipStarting = NO;
 }
 
 #pragma mark Picture in Picture
@@ -128,11 +140,16 @@ NSNotificationName const SFIPlayerRestore = @"SFIPlayerRestore";
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pip {
     _backInApp = NO;
     _autoStarted = NO;
-    if (_background) self.playerLayer.player = nil;
+    _pipStarting = NO;
+    [self letGoInBackground];
 }
 
+// it didn't start: in the background the sound plays on without the layer
 - (void)pictureInPictureController:(AVPictureInPictureController *)pip failedToStartPictureInPictureWithError:(NSError *)error {
     NSLog(@"sofa: picture in picture: %@", error);
+    _pipStarting = NO;
+    _autoStarted = NO;
+    [self letGoInBackground];
 }
 
 @end
