@@ -61,8 +61,8 @@ Layers as on the Mac (docs/architecture.md), one responsibility per file, at mos
   (`SFIAPI`: requests, `{error, code}` errors), the connection (`SFIConnection`: which Sofa, whether it
   lets this device in), the model (`SFIItem`, `SFIShelf`, `SFIPage`, ... parsed from the API's JSON
   as the spec names it), formats (which codecs this device decodes), the status long poll.
-- `UI/` - the design system: Sofa's themes (`/info` sends every theme's tokens), tiles in the TV's styles
-  (landscape, poster, circle, app, wide, button), rails and grids, pictures with a cache.
+- `UI/` - the design system: Sofa's themes (below, "Themes"), tiles in the TV's styles (landscape,
+  poster, circle, app, wide, button), rails and grids, the brand, the bars, pictures with a cache.
 - `Screens/` - connecting, home, an app's start page, pages, show, search, downloads, settings.
 - `Player/` - playing (below): `SFIPlayback` (the one playback, +Stream: Sofa's side), `SFIVideoSurface`
   (the picture, Picture in Picture), `SFIPlayerControls`, `SFIPlayerScreen` (the tab), `SFIPlayerBar`
@@ -71,6 +71,49 @@ Layers as on the Mac (docs/architecture.md), one responsibility per file, at mos
 - `App/` - `main`, the app and scene delegates, the root navigation: the tabs Start, Suche, Wiedergabe,
   Fernseher, Downloads (five: an iPhone's tab bar shows no more without "Mehr"); Einstellungen behind
   the gear on Start.
+
+## Themes: the phone mirrors the TV
+
+Every area looks as on the TV: Sofa's own screens in the **home** theme (Start, Suche without an app,
+Fernseher, Downloads, Einstellungen, the player), each app's pages in its theme (its start page, a show of
+it, its search). `GET /info` sends every theme's tokens (the TV's `src/Framework/SFTheme`: colours, fonts,
+the tile corner, light or dark, wordmark, logo picture, header mark); pages and items name their theme.
+
+- `Core/SFIThemeTokens` (Foundation): a theme parsed and complete - a token it lacks (or of the wrong type)
+  is home's, home's are the TV's base (`SFTheme +base`), so drawing never meets a gap. Colours as the spec
+  writes them (`rgba()`, tints `#rrggbb`) in the TV's own numbers (device RGB, as the TV puts them on screen).
+- `UI/SFITheme`: the tokens as UIKit colours and fonts, by name (`SFIInfo theme:`; unknown -> home).
+  **Fonts**: the API names the Mac's faces; iOS has the families the themes use (Helvetica Neue incl.
+  Condensed Black, Avenir Next, Gill Sans, Menlo), so the name is used as it is. A face iOS lacks falls
+  back to the system font of the role's weight (regular, medium, bold; heavy for a wordmark) -
+  deliberately, never another theme's face. Read text follows Dynamic Type up to 1.5x (the phone's type
+  scale `SFIType`: page title, shelf header, body, tile title and line); marks (wordmark, badges) stay fixed.
+- **Geometry** (`UI/SFIMetrics`): a landscape tile is sized for the phone (a rail shows a little more than
+  two); every other style and the gaps keep their TV size relative to it (SFTile's metrics). The theme's
+  corner (TV design units) is scaled in the same proportion as the tile (`cornerForWidth:tvWidth:`).
+- **The page** (`SFIPageScreen`, `SFIShelvesView`): the TV's ground (backgroundTop running into background,
+  fixed behind the content: `SFIPageBackground`), shelf headers in the bold face (capitals where the theme
+  says so), below an app's start the page's title over its backdrop (`SFIPageHeader`).
+- **The header** (`SFIBrand`): the TV's top left - the app's logo picture, else the header mark (play
+  pill, bar, dot) and the wordmark in its face and colour - at half the TV's design units, in the
+  navigation bar after the back chevron; "Suche" (the magnifier) for an app that searches.
+- **Tiles** (`SFITileCell`, SFTile's styles): app tiles with the app's logo fitted on its tint (inset
+  14 % / 27 %, the TV's), else its wordmark in its own theme; wide tiles with the title in the picture;
+  the badge top left (LIVE red, else accent), duration bottom right, the TV's download chip bottom left,
+  the progress in the theme's colour (watched: full and the picture dimmed; live: the programme so far).
+  A touch shows the TV's focus frame in the theme's focus colour.
+- **Bars** (`SFITheme+Bars`, `UI/SFINavigation`): each page's navigation bar is set on its navigation item
+  (clear over the page's top, the page's ground blurred once content scrolls under it; controls in the
+  focus colour), so UIKit carries it over while pages slide. The tab bar and the status bar follow the page
+  in front along with the slide (and back when a swipe back is let go); a tab change crossfades.
+- **Light themes** (ORF): dark status bar, the light system style for the page's controls (menus,
+  refresh), light bar materials.
+- **The player**: the scrubber's bar in the seek-bar colour of the playing item's theme (the TV's player
+  bar), on the phone and on the TV remote.
+- **Nothing jumps**: a page's theme is known before the page (the tile that opened it names it), so the
+  bars change with the slide; the page is shown once `/info` and its brand's logo are there (logos are
+  loaded once after `/info`; a slow one: the wordmark after 3 s, and the brand never changes once shown).
+  Pictures are decoded at the size shown (logos fitted, transparent), cached ones drawn at once, others fade in.
 
 ## Connecting
 
@@ -186,7 +229,9 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
   real Sofa keeps running. The app is installed and connected by a launch argument (`-SofaConnect` with the
   dev instance's host); the dev instance lets the phone in by its tailnet identity, so the phone must be
   logged in to Tailscale as the tailnet's owner. Then every tab is screenshotted (`-SofaTab start|search|player|tv|downloads|settings`)
-  and the phone's crash reports are checked. Then the player, driven by `tools/ios-remote` with the
+  and the phone's crash reports are checked. Then the themes side by side: the Example app's start page
+  on the phone (`-SofaApp example`) and Home and that page on the dev instance's TV (its `shot`):
+  `build/ios/shots/test-app.png` next to `tv-home.png` / `tv-app.png`. Then the player, driven by `tools/ios-remote` with the
   phone's volume all the way down (`mute`): a video plays (`-SofaPlay <id>`: one of the start page; the
   dev instance's media is a 5-minute clip with a clock in the picture), its controls, landscape full
   screen, the bar above the tabs, Picture in Picture on the home screen, and continuity both ways with

@@ -393,6 +393,14 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   wakes the status poll - the phone counts on between answers instead of polling faster. Continuity:
   to the TV = pause here, `tv/play at`, this stream ends; to the phone = play here at the TV's position,
   the TV stops (as MENU: it keeps the position) - one player per video and person.
+- 2026-12-05: **iOS mirrors the TV's themes** (user: "die mobile app soll die tv app spiegeln", the
+  apps' logos were missing; docs/ios.md "Themes"). /info's tokens drive every page, tile, header and bar:
+  Core parses them complete (missing -> home -> the TV's base), UI maps them (Mac font names used as they
+  are - iOS has the families; a missing face -> the system font of the role's weight). App tiles and
+  headers draw the server's `logoImg`; the TV's tile geometry and corners scale with the phone's tile;
+  the bars are per navigation item (UIKit carries them over a push) and the tab/status bar follow the page
+  in front with the slide. Server: theme colours and tints are sent as the TV's device-RGB numbers (the
+  calibrated conversion shifted them by the Mac's display profile).
 
 ## Dev loop (closed loop, does not disturb the real app)
 - **Rule (user 2026-11-04): install every change live immediately after testing**

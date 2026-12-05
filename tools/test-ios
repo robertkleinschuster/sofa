@@ -3,7 +3,8 @@
 # the dev instance serves the Example app's local media on the tailnet (its own port, the machine's
 # tailnet certificate, its own throwaway data); the app is installed, connected by a launch argument
 # (-SofaConnect: the dev instance's host, as the install page's "Sofa öffnen" link gives it) and every
-# tab is screenshotted (-SofaTab). No code: the dev instance lets the phone in by its tailnet identity
+# tab is screenshotted (-SofaTab), and an app's start page next to the TV's (-SofaApp; the dev
+# instance's own screenshots of Home and that page). No code: the dev instance lets the phone in by its tailnet identity
 # (docs/api.md "Access"), so the phone must be the tailnet owner's. Then the phone's crash reports for
 # Sofa are checked, and the dev instance's log for the device.
 # Needs: the test iPhone plugged in, unlocked, in the tailnet (Tailscale app connected, the owner's
@@ -67,6 +68,19 @@ SETTLE=8 shot test-connected -SofaConnect "$FULL:$PORT"
 log_since "$mark" "$LOG" | grep -q 'web: a new device: ' && ok "the app connected: $(log_since "$mark" "$LOG" | grep -o 'web: a new device: .*' | head -1)" \
   || bad "the dev instance saw no device (the phone in the tailnet, the owner's?)"
 for tab in start search player tv downloads settings; do shot "test-$tab" -SofaTab "$tab"; done
+
+# the themes side by side (docs/ios.md "Themes"): an app's start page on the phone, Home and that page on
+# the dev instance's TV (its own screenshot of its offscreen window)
+SETTLE=6 shot test-app -SofaApp example
+tvshot() {   # tvshot NAME: the dev instance's screen -> build/ios/shots/NAME.png
+  local f="$SRC/build/ios/shots/$1.png" i; rm -f "$f"
+  printf 'shot %s\n' "$f" > "$T/data/dev.fifo"
+  for i in $(seq 1 40); do [ -s "$f" ] && { ok "TV screenshot $1"; return 0; }; sleep 0.25; done
+  bad "TV screenshot $1"
+}
+tvshot tv-home
+printf 'open app:example\n' > "$T/data/dev.fifo"; sleep 3; tvshot tv-app
+printf 'key menu\n' > "$T/data/dev.fifo"
 
 # --- the player and continuity (tools/ios-remote: touches, turning, the home screen) ---
 R="$SRC/tools/ios-remote"
