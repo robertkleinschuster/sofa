@@ -67,6 +67,11 @@ cleanup() {
   [ -n "$SRV" ] && kill "$SRV" 2>/dev/null
   [ -n "$LIVEGEN" ] && kill "$LIVEGEN" 2>/dev/null
   for i in a b b2 c d e f g h l m u tagged shared; do { defaults delete de.sofa.dev.$INST$i; rm -f "$HOME/Library/Preferences/de.sofa.dev.$INST$i.plist"; } >/dev/null 2>&1; done
+  # a failed run leaves each instance's log for diagnosis (WEBTEST_SHOTS, test-all): a flake under
+  # parallel load is then readable afterwards instead of gone with $T
+  if [ $fail != 0 ] && [ -n "${WEBTEST_SHOTS:-}" ]; then
+    for d in "$T"/data-*; do [ -s "$d/sofa.log" ] && cp "$d/sofa.log" "$WEBTEST_SHOTS/${d##*/data-}-sofa.log"; done
+  fi
   [ $fail = 0 ] || [ -z "${WEBTEST_KEEP:-}" ] && rm -rf "$T" || echo "kept: $T"
 }
 trap cleanup EXIT

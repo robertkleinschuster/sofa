@@ -452,12 +452,15 @@ SQ "update downloads set online = (id <> 'example:2'), onlineAt = $now, keep = (
 tracks() { SS "select count(*) from tracks where item='$1'"; }
 check "three downloads in the store" "$(tracks example:1)$(tracks example:2)$(tracks example:3)" "111"
 start
-cmd "open room"; sleep 2
+# each step waits for its signal (fixed pauses: an OK before the page had loaded went nowhere)
+m=$(log_mark "$LOG"); cmd "open room"
+for i in $(seq 1 120); do log_since $m "$LOG" | grep -q "browse: focus on room:" && break; sleep 0.25; done
 shot "$T/room.png"
-cmd "key select"; sleep 1        # first tile of "Aufräumen": "Gesehen"
+cmd "key select"   # first tile of "Aufräumen": "Gesehen" - its confirmation opens in the same key press
 shot "$T/room-confirm.png"
-cmd "key down"; sleep 0.3; cmd "key select"; sleep 1.5   # "Ja, 1 Video löschen"
-grep -q "Platz schaffen: 1 deleted" "$LOG" && ok "bulk deletion ran (1 video)" || bad "no bulk deletion: $(grep -i 'platz\|downloads' "$LOG" | tail -3)"
+cmd "key down"; cmd "key select"   # "Ja, 1 Video löschen" (the menu's keys, in order: one FIFO, one main thread)
+for i in $(seq 1 120); do grep -q "Platz schaffen: 1 deleted" "$LOG" && break; sleep 0.25; done
+grep -q "Platz schaffen: 1 deleted" "$LOG" && ok "bulk deletion ran (1 video)" || bad "no bulk deletion: $(grep -i 'platz\|downloads\|browse: focus\|dev: key' "$LOG" | tail -4)"
 check "the online video was deleted (its tracks too)" "$(tracks example:1)/$(SQ "select count(*) from downloads where id='example:1'")" "0/0"
 check "the video that is no longer online stays" "$(tracks example:2)" "1"
 check "the kept video stays" "$(tracks example:3)" "1"

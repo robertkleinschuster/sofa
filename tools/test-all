@@ -2,7 +2,9 @@
 # test-all -- every offline/dev regression suite; make-release refuses to build when one fails.
 # Each suite runs in its own invisible dev instance with its own fresh data directory
 # (SOFA_DATA_DIR, docs/architecture.md "Dev instances") and never touches the real app or its
-# data, and makes no network request - so the suites run side by side (~50 s). --serial: one after another.
+# data, and makes no network request - so the suites run side by side, at most SOFA_TEST_JOBS (3) at a
+# time: all twelve at once loaded this 4-core Mac with its hard disk to 15 and every deadline in a suite
+# became a lottery (2026-12-05: a different suite failed each run, each passing alone). --serial: one by one.
 #   tools/check-arch      layer rules of docs/architecture.md (static)
 #   tools/test-units      pure core functions (tests/units, no app instance)
 #   tools/test-parse   every app's parser against recorded real answers
@@ -27,9 +29,10 @@ trap 'rm -rf "$OUT"' EXIT
 # what a failed suite leaves for diagnosis (its instance's log, screenshots) survives the run here;
 # a flake under parallel load is then readable afterwards instead of gone with its temp directory
 KEPT="${TMPDIR:-/tmp}/sofa-testall-failed"
-mkdir -p "$OUT/kept/test-playback" "$OUT/kept/test-downloads"
-export PLAYTEST_SHOTS="$OUT/kept/test-playback" DLTEST_SHOTS="$OUT/kept/test-downloads"
+mkdir -p "$OUT/kept/test-playback" "$OUT/kept/test-downloads" "$OUT/kept/test-web"
+export PLAYTEST_SHOTS="$OUT/kept/test-playback" DLTEST_SHOTS="$OUT/kept/test-downloads" WEBTEST_SHOTS="$OUT/kept/test-web"
 serial=0; [ "${1:-}" = "--serial" ] && serial=1
+JOBS=${SOFA_TEST_JOBS:-3}; [ $serial = 1 ] && JOBS=1
 
 # build once: the suites' own make is then a no-op (parallel makes in one tree would race)
 make -C "$DIR/.." >"$OUT/make.log" 2>&1 || { echo "  FAIL  make"; tail -n 25 "$OUT/make.log" | sed 's/^/        /'; exit 1; }
@@ -41,7 +44,9 @@ run() {   # run SUITE: output + exit code + seconds into $OUT
 }
 t0=$(date +%s)
 for t in $SUITES; do
-  if [ $serial = 1 ]; then run $t; else run $t & fi
+  # a free slot first (bash 3.2 has no `wait -n`: the running suites are polled)
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.5; done
+  run $t &
 done
 wait
 

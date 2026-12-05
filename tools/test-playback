@@ -76,7 +76,9 @@ export SOFA_ONLY_APPS=example,youtube   # YouTube only for the offline end scree
 ORF=example:1   # an online item (the Example app's test pattern)
 fail=0; ok() { echo "  ok    $*"; }
 # a failure keeps the instance's log as it is now: the next start empties it
-nfail=0; bad() { echo "  FAIL  $*"; fail=1; nfail=$((nfail + 1)); [ -n "${PLAYTEST_SHOTS:-}" ] && [ -s "$LOG" ] && cp "$LOG" "$PLAYTEST_SHOTS/$INST-fail$nfail.log"; return 0; }
+# and once more when the instance has quit (stop): what the app did after the failed wait (a main
+# thread blocked past the deadline is named by the hitch monitor only once it runs again)
+nfail=0; bad() { echo "  FAIL  $*"; fail=1; nfail=$((nfail + 1)); [ -n "${PLAYTEST_SHOTS:-}" ] && [ -s "$LOG" ] && cp "$LOG" "$PLAYTEST_SHOTS/$INST-fail$nfail.log"; failedhere=1; return 0; }
 
 make -C "$SRC" >/dev/null || exit 1
 "$FF" -hide_banner -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=10 -f lavfi -i sine=frequency=440 \
@@ -101,20 +103,9 @@ stop() {   # quit, then wait for the process (dev_wait_exit) instead of a fixed 
   echo quit 1<>"$FIFO" 2>/dev/null
   dev_wait_exit $APP
   kill $APP 2>/dev/null; APP=
+  [ -n "${failedhere:-}" ] && [ -n "${PLAYTEST_SHOTS:-}" ] && [ -s "$LOG" ] && cp "$LOG" "$PLAYTEST_SHOTS/$INST-fail$nfail-end.log"; failedhere=
 }
-cmd() {
-  if ! kill -0 "$APP" 2>/dev/null; then [ -z "${dead:-}" ] && bad "app not running (crashed?)"; dead=1; return; fi
-  echo "$*" 1<>"$FIFO"
-}
-since() { log_since "$1" "$LOG"; }   # log lines written after mark $1
-mark() { log_mark "$LOG"; }
-# waitlog MARK PATTERN [TRIES]: until PATTERN appears after MARK (TRIES x 0.25 s, default 10 s)
-waitlog() { for i in $(seq 1 ${3:-40}); do since $1 | grep -q "$2" && return 0; sleep 0.25; done; return 1; }
-# shot FILE: screenshot, waits until it is written (a fixed sleep was flaky under load)
-shot() { local m; m=$(mark); cmd "shot $1"; waitlog $m "dev: shot written $1" 40; }
-keep() { [ -n "${PLAYTEST_SHOTS:-}" ] && [ -s "$1" ] && cp "$1" "$PLAYTEST_SHOTS/$INST-$(basename "$1")"; return 0; }   # per part: both keep a sofa.log
-mpvtime() { since "$1" | grep 'mpv time-pos = ' | tail -1 | sed 's/.*= //'; }   # last reported position
-pos() { local n; n=$(mark); cmd "mpvprop time-pos"; waitlog $n 'mpv time-pos = ' 12; mpvtime $n; }   # asks mpv, waits for the answer
+. "$SRC/tools/lib/test-playback-ask.sh"   # cmd, mark/since, waitlog, shot, pos, mpvis, acked, vo
 ESCH=UCsofaEndscreenTest0000001   # fake channel of the end screen check (follow/unfollow)
 cleanup() {
   [ -n "$APP" ] && { kill $APP 2>/dev/null; wait $APP 2>/dev/null; }
@@ -158,9 +149,6 @@ if want a; then
 echo "==> 1. playback right after launch"
 start
 m=$(mark); cmd "play $T/local.mp4|$ORF"; waitlog $m 'player: play local.mp4'
-vo() {   # vo MARK: ask mpv until it reports a configured video output (10 s)
-  for i in $(seq 1 20); do local n; n=$(mark); cmd "mpvprop vo-configured"; waitlog $n 'mpv vo-configured' 4; since $1 | grep -q 'mpv vo-configured = yes' && return 0; sleep 0.25; done; return 1
-}
 vo $m
 grep -q 'mpv vo-configured = yes' "$LOG" && ok "video output configured" || bad "no video output (audio only?)"
 grep -q 'No render context set' "$LOG" && bad "mpv started before the render context" || ok "no render-context race"
@@ -174,7 +162,9 @@ ff=$(since $m | grep -n 'mpv: first frame' | head -1 | cut -d: -f1); so=$(since 
 m=$(mark); p0=$(pos); cmd "key menuhold"; waitlog $m 'menu: quick menu - Ausschalten, Zum Startbildschirm' 20 && ok "MENU held over the video: the quick menu" || bad "no quick menu over the video"
 sleep 1.5; p1=$(pos)
 awk "BEGIN{exit !(${p1:-0} > ${p0:-0} + 0.8)}" 2>/dev/null && ok "the video plays on under the menu ($p0 -> $p1 s)" || bad "playback under the menu: $p0 -> $p1"
-cmd "key menu"; sleep 0.5; since $m | grep -q 'player: closed\|player: leaving' && bad "MENU closed the player instead of the menu" || ok "MENU closes the menu, not the video"
+# (the negative check once the MENU was handled: a later answer of the player's mpv comes after it)
+m=$(mark); cmd "key menu"; p2=$(pos)
+acked $m menu && [ -n "$p2" ] && ! since $m | grep -q 'player: closed\|player: leaving' && ok "MENU closes the menu, not the video" || bad "MENU closed the player instead of the menu: $(since $m | grep 'dev: key\|player:' | tail -3 | tr '\n' '|')"
 
 echo "==> 2. self-healing of a dead video output"
 m=$(mark); cmd "mpvset vid no"; waitlog $m 'video output missing' 40; vo $m
@@ -188,9 +178,12 @@ shot "$T/info.png"; [ -s "$T/info.png" ] && { ok "panel rendered"; keep "$T/info
 t1=$(pos); sleep 2
 t2=$(pos)
 awk "BEGIN{exit !($t2 > $t1 + 1)}" 2>/dev/null && ok "video keeps playing under the panel ($t1 -> $t2 s)" || bad "video not playing under the panel ($t1 -> $t2)"
-m3=$(mark); cmd "key menu"; cmd "key select"; sleep 2; t3=$(pos)   # a quick OK right after: the closing panel's, not the player's
-since $m3 | grep -q 'info: panel closed' && ok "MENU closed the panel" || bad "MENU did not close the panel"
-since $m3 | grep -q 'keys: select dropped while a screen closes' && ok "an OK during the close reaches nothing below" || bad "OK during the close went through"
+# a quick OK right after: the closing panel's, not the player's - both in one write, so they reach
+# the instance together however long the next echo takes on a loaded machine
+m3=$(mark); cmd $'key menu\nkey select'
+waitlog $m3 'info: panel closed' && ok "MENU closed the panel" || bad "MENU did not close the panel"
+acked $m3 select && since $m3 | grep -q 'keys: select dropped while a screen closes' && ok "an OK during the close reaches nothing below" || bad "OK during the close went through"
+sleep 2; t3=$(pos)   # (2 s of playback to measure)
 awk "BEGIN{exit !($t3 > $t2 + 1)}" 2>/dev/null && ok "playback continues after MENU ($t3 s)" || bad "playback stopped after MENU ($t3)"
 since $m | grep -q 'player: resolve\|player: play ' && bad "the panel restarted playback" || ok "no restart by the panel"
 
@@ -240,10 +233,13 @@ echo "==> 6b. a subtitle choice stays across a reopen"
 # Sofa opens with subtitles off (sid=no) and no preference is set: switched on by hand, they must
 # stay on when the stream breaks and reopens
 start
-m=$(mark); cmd "playlist $T/subs.mp4"; waitlog $m 'mpv: first frame' 40; cmd "mpvset sid 1"; sleep 1
-m=$(mark); cmd "breakstream"; waitlog $m 'mpv: first frame' 40; sleep 1; cmd "mpvprop sid"; sleep 0.5
+m=$(mark); cmd "playlist $T/subs.mp4"; waitlog $m 'mpv: first frame' 40; cmd "mpvset sid 1"
+mpvis sid 1 || bad "subtitles not switched on: $(since $m | grep 'mpv sid' | tail -1)"
+# the reopen's track carry is logged right after it set the track (mpv sets it synchronously);
+# then mpv is asked (each answer awaited - a fixed 0.5 s for the answer failed under test-all's load)
+m=$(mark); cmd "breakstream"; waitlog $m 'player: sub track .* kept across the reopen\|player: failed' 80
 since $m | grep -q 'player: stream failed (dev: broken on request) - reopening at' && ok "reopened" || bad "no reopen: $(since $m | grep 'player:' | tail -2 | tr '\n' '|')"
-since $m | grep -q 'player: sub track .* kept across the reopen' && since $m | grep -q 'dev: mpv sid = 1' && ok "subtitles still on after the reopen" || bad "subtitles lost: $(since $m | grep 'mpv sid\|track' | tail -2 | tr '\n' '|')"
+since $m | grep -q 'player: sub track .* kept across the reopen' && mpvis sid 1 && ok "subtitles still on after the reopen" || bad "subtitles lost: $(since $m | grep 'mpv sid\|track' | tail -2 | tr '\n' '|')"
 stop
 
 echo "==> 7. stream stops delivering -> stall watchdog"
@@ -298,18 +294,23 @@ for k in down right left down; do n=$((n + 1)); cmd "key $k"; for i in $(seq 1 4
 since $m | grep 'endscreen: focus' | sed 's/.*focus //' | tr '\n' ' ' | grep -q '0 (video) 1 (video) 0 (video) 2 (follow)' \
   && ok "DOWN enters, arrows move spatially" || bad "focus path: $(since $m | grep 'endscreen: focus' | sed 's/.*focus //' | tr '\n' ' ')"
 shot "$T/endscreen-focus.png"; keep "$T/endscreen-focus.png"
-# each select waits for its follow line (fixed 0.6 s pauses were too short under test-all's load)
+# each select waits for its follow line - with a deadline that holds under load: in a test-all run
+# (2026-12-05) the instance did not even read the second OK ("dev: key select") within 10 s of the
+# first one's follow - the tiles were still up and focused (they stay while focused), the app was
+# just not getting to its FIFO. Both presses act on the focused tile whenever they are read.
 m=$(mark); cmd "key select"
-for i in $(seq 1 100); do since $m | grep -q 'follows: + Endscreen-Testkanal' && break; sleep 0.1; done
+waitlog $m 'follows: + Endscreen-Testkanal' 120
 cmd "key select"
-for i in $(seq 1 100); do since $m | grep -q "follows: - ytchannel:$ESCH" && break; sleep 0.1; done
-since $m | grep -q 'follows: + Endscreen-Testkanal' && since $m | grep -q "follows: - ytchannel:$ESCH" && ok "follow tile follows and unfollows" || bad "follow toggle: $(since $m | grep 'follows' | tail -2)"
-m=$(mark); cmd "key menu"; sleep 0.6; t1=$(pos); sleep 1.5; t2=$(pos)
-since $m | grep -q 'endscreen: left the tiles' && ok "MENU leaves the tiles" || bad "MENU did not leave the tiles"
+waitlog $m "follows: - ytchannel:$ESCH" 120
+since $m | grep -q 'follows: + Endscreen-Testkanal' && since $m | grep -q "follows: - ytchannel:$ESCH" && ok "follow tile follows and unfollows" \
+  || bad "follow toggle: $(since $m | grep 'dev: key\|follows\|endscreen\|hitch' | tail -4 | tr '\n' '|')"
+m=$(mark); cmd "key menu"
+waitlog $m 'endscreen: left the tiles' && ok "MENU leaves the tiles" || bad "MENU did not leave the tiles"
+t1=$(pos); sleep 1.5; t2=$(pos)   # (1.5 s of playback to measure)
 awk "BEGIN{exit !($t2 > $t1 + 0.5)}" 2>/dev/null && ok "playback goes on after leaving ($t1 -> $t2 s)" || bad "playback stopped after MENU ($t1 -> $t2)"
-m=$(mark); cmd "key play"; sleep 0.8; cmd "key prev"; waitlog $m 'endscreen: hidden' && ok "seeking back before the end screen hides it (paused)" || bad "tiles stayed after seeking back"
+m=$(mark); cmd "key play"; mpvis pause yes || bad "Play/Pause did not pause"; cmd "key prev"; waitlog $m 'endscreen: hidden' && ok "seeking back before the end screen hides it (paused)" || bad "tiles stayed after seeking back"
 cmd "key play"
-m=$(mark); waitlog $m 'endscreen: shown at' 60; cmd "key down"; sleep 0.4; cmd "key select"
+m=$(mark); waitlog $m 'endscreen: shown at' 60; cmd "key down"; waitlog $m 'endscreen: focus'; cmd "key select"
 waitlog $m 'player: resolve .*(yt:esTestVid01)' && ok "OK on a video tile opens it in the player" || bad "video tile did not play: $(since $m | grep 'endscreen\|player:' | tail -2)"
 m=$(mark); cmd "playlist $T/local.mp4"; waitlog $m 'player: play local.mp4'; cmd "endscreen $ES"; waitlog $m 'endscreen: 3 tiles' 
 # the jump only once the file is loaded: a time-pos set right after the play (25 ms) is ignored by
@@ -430,8 +431,7 @@ if [ -n "${SOFA_YT_LIVE:-}" ]; then
   m=$(mark); cmd "play yt:OzCYsIrrRyw"
   for i in $(seq 1 240); do since $m | grep -q 'yt-engine: opened OzCYsIrrRyw\|yt-engine: open OzCYsIrrRyw failed' && break; sleep 0.5; done
   since $m | grep -q 'yt-engine: opened OzCYsIrrRyw' && ok "opened via the engine" || bad "not via the engine: $(since $m | grep 'yt-engine\|yt-browser\|yt:' | tail -3)"
-  sleep 6; cmd "mpvprop vo-configured"; sleep 1
-  since $m | grep -q 'mpv vo-configured = yes' && ok "video output configured" || bad "no video"
+  vo $m && ok "video output configured" || bad "no video"
   m=$(mark); pkill -f "firefox.*--profile $SOFA_DATA_DIR/"
   for i in $(seq 1 240); do since $m | grep -q 'yt-engine: opened OzCYsIrrRyw' && break; sleep 0.5; done
   since $m | grep -q 'SABR stream failed (.*) -> reopening via SABR' && ok "browser exit noticed" || bad "exit not noticed: $(since $m | grep 'yt-engine\|yt-browser\|player:' | tail -3)"
@@ -464,9 +464,7 @@ if [ -n "${SOFA_YT_LIVE_STREAM:-}" ]; then
   for i in $(seq 1 60); do since $m | grep -q "yt-engine: opened $L\|yt-engine: open $L failed\|resolve failed" && break; sleep 0.5; done
   since $m | grep -q "yt-engine: opened $L -> live HLS" && ok "opened via the engine: $(since $m | grep "yt-engine: opened $L" | tail -1 | sed 's/.*-> //')" \
     || bad "not via the engine: $(since $m | grep 'yt-engine\|yt:\|player:' | tail -3)"
-  sleep 6
-  cmd "mpvprop vo-configured"; sleep 1
-  since $m | grep -q 'mpv vo-configured = yes' && ok "video output configured" || bad "no video"
+  vo $m && ok "video output configured" || bad "no video"
   a=$(pos); sleep 4; b=$(pos)
   awk "BEGIN{exit !($b > $a + 1)}" 2>/dev/null && ok "live is playing ($a -> $b s)" || bad "live not playing ($a -> $b)"
   stop

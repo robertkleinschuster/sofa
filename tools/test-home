@@ -141,8 +141,11 @@ quit
 DB="$SOFA_DATA_DIR/sofa.db"
 /opt/local/bin/sqlite3 "$DB" "UPDATE items SET json=json_remove(json,'$.views') WHERE id IN (SELECT id FROM follow_items WHERE follow='exampleshow:demo'); UPDATE follows SET checked=NULL WHERE id='exampleshow:demo'"
 start SOFA_FOLLOW_GAP=0.5
-for i in $(seq 1 60); do grep -q "example: feed exampleshow:demo" "$LOG" && break; sleep 0.1; done; sleep 0.5
-/opt/local/bin/sqlite3 "$DB" "SELECT i.json FROM follow_items f JOIN items i ON i.id = f.id WHERE f.follow='exampleshow:demo'" | grep -q '"views"' && ok "view counts stored once known" || bad "view counts not stored"
+for i in $(seq 1 60); do grep -q "example: feed exampleshow:demo" "$LOG" && break; sleep 0.1; done
+# the store commits off the main thread after the feed: poll (bounded) instead of a fixed sleep
+counted() { /opt/local/bin/sqlite3 "$DB" "SELECT i.json FROM follow_items f JOIN items i ON i.id = f.id WHERE f.follow='exampleshow:demo'" | grep -q '"views"'; }
+for i in $(seq 1 100); do counted && break; sleep 0.1; done
+counted && ok "view counts stored once known" || bad "view counts not stored"
 grep -q "follows: Beispielsendung has news" "$LOG" && bad "counts alone announced as news" || ok "counts alone are no news"
 # the stored items know more than the list (a field the list does not give) and one has an
 # outdated title: the title is written, the extra field stays, neither is news
@@ -173,8 +176,12 @@ asks() { grep -c "example: home features asked" "$LOG"; }
 sleep 2.5; a=$(asks); [ "$a" -ge 2 ] && ok "awake: refreshed periodically ($a)" || bad "awake: $a asks"
 cmd "screens sleep"; waitlog "screen asleep"; sleep 0.3; a=$(asks); sleep 2.5
 [ "$(asks)" = "$a" ] && ok "asleep: nothing asked" || bad "asleep: $(( $(asks) - a )) asks"
-cmd "screens wake"; sleep 0.5
-[ "$(asks)" -gt "$a" ] && ok "waking up asks at once" || bad "no ask after waking up"
+# "at once" in the instance's own time: the first ask within 0.5 s of taking the wake (log times) -
+# a fixed 0.5 s of the test's wall clock also counted how late a loaded machine read the command
+cmd "screens wake"; for i in $(seq 1 40); do [ "$(asks)" -gt "$a" ] && break; sleep 0.25; done
+lag=$(awk '/dev: screens wake/ {split($2, t, ":"); w = t[1] * 3600 + t[2] * 60 + t[3]; next}
+           w && /example: home features asked/ {split($2, t, ":"); printf "%.2f", t[1] * 3600 + t[2] * 60 + t[3] - w; exit}' "$LOG")
+[ -n "$lag" ] && awk "BEGIN{exit !($lag < 0.5)}" && ok "waking up asks at once (${lag} s)" || bad "no ask right after waking up (${lag:-none})"
 
 echo "==> 7. a row loads more as the focus nears its end"
 quit
@@ -182,7 +189,8 @@ start SOFA_OFFLINE=1 SOFA_EXAMPLE_MORE=2
 focus() { local n; n=$(grep -c "dev: focus " "$LOG"); cmd focus; for i in $(seq 1 50); do [ "$(grep -c "dev: focus " "$LOG")" -gt "$n" ] && break; sleep 0.1; done; grep "dev: focus " "$LOG" | tail -1 | sed 's/.*dev: focus //'; }
 keys() { local k=$1 n=$2; for i in $(seq 1 "$n"); do cmd "key $k"; sleep 0.15; done; }
 more() { grep -c "rows: Mehr Beispiele +" "$LOG"; }
-cmd "open app:example"; sleep 1
+n=$(grep -c "browse: focus on" "$LOG"); cmd "open app:example"   # the page's first focus: it is loaded
+for i in $(seq 1 120); do [ "$(grep -c "browse: focus on" "$LOG")" -gt "$n" ] && break; sleep 0.25; done
 for i in 1 2 3 4 5 6; do [ "$(focus)" = example:more0 ] && break; keys down 1; done   # down to the row (search tile, shows above)
 check "on the row" "$(focus)" "example:more0"
 keys right 1; sleep 0.5; check "not yet near the end: nothing loaded" "$(more)" 0
