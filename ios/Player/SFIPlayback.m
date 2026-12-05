@@ -269,6 +269,8 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
 // the stream was ended here (handed over to the TV, or gone): the item stays, its picture paused
 - (BOOL)handedOver { return _item && !_offline && !_stream && !_loading && _player.currentItem; }
 
+- (BOOL)positionKnown { return _seekTarget >= 0 || _resumeAt >= 0 || _player.currentItem != nil; }
+
 - (double)position {
     if (_seekTarget >= 0) return _seekTarget;
     if ((!_player.currentItem || self.handedOver) && _resumeAt >= 0) return _resumeAt;

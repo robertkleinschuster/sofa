@@ -31,6 +31,9 @@ extern NSNotificationName const SFIPlaybackOpened;    // the viewer chose someth
 @property (nonatomic, readonly) BOOL live;
 @property (nonatomic, readonly) BOOL wantsToPlay;               // playing, or on its way to (loading, buffering)
 @property (nonatomic, readonly) double position;                // seconds; a seek's target until it is there
+// NO while the first /play is on its way without a start of its own (Sofa's stored position, not known
+// here yet): `position` is 0 then, not where the playback will start
+@property (nonatomic, readonly) BOOL positionKnown;
 @property (nonatomic, readonly) double duration;                // seconds; 0 = not known (yet), live
 
 // on from Sofa's stored position, or from the start

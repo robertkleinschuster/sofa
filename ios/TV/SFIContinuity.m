@@ -35,7 +35,7 @@ static SFIPhoneTakeover *current;
     t->_observer = [NSNotificationCenter.defaultCenter addObserverForName:SFIPlaybackChanged object:nil queue:NSOperationQueue.mainQueue
                                                                usingBlock:^(NSNotification *n) { [weak check]; }];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kPhoneStartTimeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [weak tell:@"Das iPhone hat das Video nicht rechtzeitig gestartet – der Fernseher spielt weiter."];
+        [weak timedOut];
     });
     [t check];
 }
@@ -50,6 +50,17 @@ static SFIPhoneTakeover *current;
     } else if (p.state == SFIPlaybackFailed) {
         [self tell:@"Auf dem iPhone ließ sich das Video nicht starten – der Fernseher spielt weiter."];
     }
+}
+
+// the phone didn't start in time: its attempt ends (one player per video - never both later on), the TV
+// plays on
+- (void)timedOut {
+    if (current != self) return;
+    if (_observer) [NSNotificationCenter.defaultCenter removeObserver:_observer];   // closing below is no "closed here"
+    _observer = nil;
+    SFIPlayback *p = SFIPlayback.shared;
+    if (p.item == _item && p.state != SFIPlaybackPlaying) [p close];
+    [self tell:@"Das iPhone hat das Video nicht rechtzeitig gestartet – der Fernseher spielt weiter."];
 }
 
 // shown over whatever is in front (the player tab, where the phone's playback is)
@@ -76,7 +87,9 @@ static SFIPhoneTakeover *current;
     SFIItem *item = p.item;
     if (!item.stored) return;
     BOOL wasPlaying = p.wantsToPlay;
-    double at = p.live ? -1 : p.position;
+    // the phone's position - unknown while its first /play is on its way: then none, and the TV resumes
+    // at Sofa's stored position as the phone was about to
+    double at = p.live || !p.positionKnown ? -1 : p.position;
     [p pause];   // no sound from both while the TV starts
     [SFITv play:item from:from at:at done:^(BOOL sent) {
         if (!sent) { if (wasPlaying && p.item == item) [p resume]; return; }

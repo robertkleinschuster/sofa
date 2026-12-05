@@ -12,6 +12,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
 @property (nonatomic, readwrite, nullable) NSString *failure;
 @property (nonatomic, copy, nullable) NSString *path;     // the download, relative to the home directory
 @property (nonatomic, copy, nullable) NSString *stream;   // the stream being fetched (closed when done)
+@property (nonatomic, copy, nullable) NSString *host;     // the Sofa it comes from: only that one is asked
 @property (nonatomic, readwrite) NSString *key;
 @property (nonatomic, readwrite) SFIItem *item;
 @end
@@ -99,6 +100,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
         SFIOfflineVideo *v = [SFIOfflineVideo new];
         v.key = r[@"key"]; v.item = item; v.state = (SFIOfflineState)SFINum(r[@"state"]).integerValue;
         v.failure = SFIStr(r[@"failure"]); v.path = SFIStr(r[@"path"]); v.stream = SFIStr(r[@"stream"]);
+        v.host = SFIStr(r[@"host"]) ?: SFIConnection.shared.host;   // kept before hosts were: the one Sofa used then
         [_videos addObject:v];
     }
 }
@@ -110,6 +112,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
         if (v.failure) r[@"failure"] = v.failure;
         if (v.path) r[@"path"] = v.path;
         if (v.stream) r[@"stream"] = v.stream;
+        if (v.host) r[@"host"] = v.host;
         [out addObject:r];
     }
     [[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] writeToFile:self.file options:NSDataWritingAtomic error:nil];
@@ -128,6 +131,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
         [_videos insertObject:v atIndex:0];
     }
     v.item = item;
+    v.host = SFIConnection.shared.host;
     v.failure = nil;
     v.progress = 0;
     v.state = SFIOfflineOnTV;
@@ -135,10 +139,19 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
     [self checkTV:v];
 }
 
+// the client of the Sofa a video comes from - while the app uses that one (another Mac answers for other
+// items); nil: it waits until the app is back on it
+- (SFIAPI *)apiFor:(SFIOfflineVideo *)v {
+    SFIConnection *c = SFIConnection.shared;
+    return c.usable && [c.host isEqualToString:v.host] ? c.api : nil;
+}
+
 // asks the TV for its copy (POST /mark, download:true when it has none) and starts this device's when there
 - (void)checkTV:(SFIOfflineVideo *)v {
+    SFIAPI *api = [self apiFor:v];
+    if (!api) return;
     __weak SFIOffline *me = self;
-    [SFIConnection.shared.api post:@"mark" body:@{@"item": v.item.stored} done:^(NSDictionary *json, NSError *error) {
+    [api post:@"mark" body:@{@"item": v.item.stored} done:^(NSDictionary *json, NSError *error) {
         SFIOffline *s = me;
         SFIItem *now = [SFIItem itemWithJSON:json[@"item"]];
         if (!s || v.state != SFIOfflineOnTV || error || !now) return;   // an error: the next check asks again
@@ -146,7 +159,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
         if ([state isEqualToString:@"done"]) { [s fetch:v]; return; }
         if ([state isEqualToString:@"failed"]) { [s fail:v why:now.dl.failure ?: @"Der Fernseher konnte das Video nicht laden."]; return; }
         if (!state || [state isEqualToString:@"none"])
-            [SFIConnection.shared.api post:@"mark" body:@{@"item": v.item.stored, @"download": @YES} done:^(id j, NSError *e) {
+            [api post:@"mark" body:@{@"item": v.item.stored, @"download": @YES} done:^(id j, NSError *e) {
                 if (e) [s fail:v why:[SFIAPI messageOf:e]];
             }];
         [s scheduleTVCheck];
@@ -171,17 +184,19 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
 
 // this device's copy: the stream of the TV's copy, fetched whole
 - (void)fetch:(SFIOfflineVideo *)v {
+    SFIAPI *api = [self apiFor:v];
+    if (!api) return;
     v.state = SFIOfflineLoading;
     [self save];
     __weak SFIOffline *me = self;
-    [SFIConnection.shared.api post:@"play" body:@{@"item": v.item.stored, @"formats": SFIFormats.preferred} done:^(id json, NSError *error) {
+    [api post:@"play" body:@{@"item": v.item.stored, @"formats": SFIFormats.preferred} done:^(id json, NSError *error) {
         SFIOffline *s = me;
         SFIStream *stream = error ? nil : [SFIStream streamWithJSON:json];
         if (!s) return;
         if (!stream) { [s fail:v why:error ? [SFIAPI messageOf:error] : @"Sofa hat keinen Stream geschickt."]; return; }
         if (stream.live) { [s fail:v why:@"Live-Sender lassen sich nicht herunterladen."]; return; }
         v.stream = stream.streamID;
-        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[SFIConnection.shared.api urlForPath:stream.url] options:nil];
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[api urlForPath:stream.url] options:nil];
         AVAssetDownloadConfiguration *conf = [AVAssetDownloadConfiguration downloadConfigurationWithAsset:asset title:v.item.title ?: stream.title];
         AVAssetDownloadTask *task = [s->_session assetDownloadTaskWithConfiguration:conf];
         task.taskDescription = v.key;
@@ -198,8 +213,9 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
 }
 
 - (void)closeStream:(SFIOfflineVideo *)v {
-    if (!v.stream) return;
-    [SFIConnection.shared.api post:[@"stream/" stringByAppendingString:v.stream] body:@{@"state": @"closed"} done:^(id j, NSError *e) {}];
+    SFIAPI *api = [self apiFor:v];
+    if (!v.stream || !api) return;   // another Sofa in use: its stream ends there by itself (paused streams expire)
+    [api post:[@"stream/" stringByAppendingString:v.stream] body:@{@"state": @"closed"} done:^(id j, NSError *e) {}];
     v.stream = nil;
 }
 
