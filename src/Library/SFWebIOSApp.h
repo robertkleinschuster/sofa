@@ -3,6 +3,8 @@
 // version, build). Sofa answers only in the tailnet, so the page is open there: "imac/" in Safari (port
 // 80, tools/standard-ports) is redirected to https://<full name>/, the install page; its link hands
 // iOS's installer the manifest (/ios/manifest.plist), which names the package (/ios/Sofa-<build>.ipa).
+// With a dev portal (app.json's "portal": the app's page there) the page's button leads to the portal,
+// the distribution point of the user's iOS apps; the manifest and package stay served meanwhile.
 #import "SFModel.h"
 
 @interface SFWebIOSApp : NSObject

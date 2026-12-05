@@ -11,12 +11,25 @@ static NSDictionary *Published(void) {
     NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789."] invertedSet];
     if ([j[@"build"] rangeOfCharacterFromSet:bad].location != NSNotFound || [j[@"version"] rangeOfCharacterFromSet:bad].location != NSNotFound) return nil;
     if (![[NSFileManager defaultManager] isReadableFileAtPath:[Dir() stringByAppendingPathComponent:@"Sofa.ipa"]]) return nil;
+    // the dev portal's page of the app (tools/ios publish, when a portal is configured): installs go there
+    NSURL *portal = [j[@"portal"] isKindOfClass:[NSString class]] ? [NSURL URLWithString:j[@"portal"]] : nil;
+    if (j[@"portal"] && !([portal.scheme isEqualToString:@"https"] && portal.host.length)) {
+        NSMutableDictionary *m = [j mutableCopy];
+        [m removeObjectForKey:@"portal"];
+        return m;
+    }
     return j;
 }
 
 // a URL as a query value: everything but RFC 3986's unreserved characters encoded
 static NSCharacterSet *Unreserved(void) {
     return [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
+}
+
+// a URL inside an HTML attribute
+static NSString *HTMLEscape(NSString *s) {
+    return [[[s stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"] stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"]
+            stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"];
 }
 
 static NSString *Page(NSDictionary *app, NSString *install, NSString *open) {
@@ -30,8 +43,10 @@ static NSString *Page(NSDictionary *app, NSString *install, NSString *open) {
             @"<li>Zurück auf dieser Seite „Sofa öffnen“ tippen – die App verbindet sich mit diesem Mac. Einen Code braucht es nicht: "
             @"Sofa erkennt dein Gerät an Tailscale.</li></ol>"
             @"<a class=\"button secondary\" href=\"%@\">Sofa öffnen</a>"
-            @"<p class=\"note\">Eine neue Version installierst du genauso: hier erneut auf „Sofa installieren“ tippen.</p>",
-            app[@"version"], app[@"build"], install, open]
+            @"<p class=\"note\">%@</p>",
+            app[@"version"], app[@"build"], HTMLEscape(app[@"portal"] ?: install), open,
+            app[@"portal"] ? @"Installiert wird über das Entwicklerportal. Neue Versionen meldet die App selbst."
+                           : @"Eine neue Version installierst du genauso: hier erneut auf „Sofa installieren“ tippen."]
         : @"<p>Auf diesem Sofa ist noch keine iOS-App bereitgestellt.</p>";
     NSString *html = [NSString stringWithFormat:
         @"<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\">"

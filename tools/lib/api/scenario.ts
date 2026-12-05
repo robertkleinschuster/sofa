@@ -82,6 +82,17 @@ export async function scenario(t: Tools): Promise<State> {
   const pkg = await api('/ios/Sofa-42.ipa', { offContract: true });
   check('package: the published .ipa', pkg.status === 200 && pkg.body.toString() === 'PK-not-really' && pkg.headers['content-type'] === 'application/octet-stream');
   check('package: another build\'s name is none (no stale package)', (await api('/ios/Sofa-41.ipa', { offContract: true })).status === 404);
+  // a dev portal (tools/ios publish with one configured): the button leads to its page of the app; Sofa
+  // still serves its manifest and package meanwhile
+  const portalPage = 'https://portal.example.ts.net:8443/apps/example.sofa';
+  writeFileSync(join(t.data, 'ios', 'app.json'), JSON.stringify({ bundle: 'example.sofa', version: '0.1', build: '42', portal: portalPage }));
+  const viaPortal = (await api('/', { offContract: true })).body.toString();
+  check('install page: with a dev portal its button leads there', viaPortal.includes(`href="${portalPage}"`) && !viaPortal.includes('itms-services') && viaPortal.includes('Entwicklerportal'), viaPortal.slice(0, 300));
+  check('install page: ... the manifest is still served', (await api('/ios/manifest.plist', { offContract: true })).status === 200);
+  writeFileSync(join(t.data, 'ios', 'app.json'), JSON.stringify({ bundle: 'example.sofa', version: '0.1', build: '42', portal: 'javascript:alert(1)' }));
+  const badPortal = (await api('/', { offContract: true })).body.toString();
+  check('install page: a portal that is no https URL is ignored', badPortal.includes('itms-services') && !badPortal.includes('javascript:'));
+  writeFileSync(join(t.data, 'ios', 'app.json'), JSON.stringify({ bundle: 'example.sofa', version: '0.1', build: '42' }));
   check('install page: only GET', (await api('/', { method: 'POST', text: 'x', offContract: true })).status === 405);
 
   console.log('==> browse');

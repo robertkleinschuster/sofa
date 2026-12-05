@@ -172,7 +172,12 @@ publish() {
   build=$(git -C "$SRC" rev-list --count HEAD 2>/dev/null || echo 1)
   mkdir -p "$dir"
   cp "$OUT/$APP.ipa" "$dir/.Sofa.ipa.tmp" && mv "$dir/.Sofa.ipa.tmp" "$dir/Sofa.ipa" || die "publishing failed"
-  printf '{"bundle":"%s","version":"%s","build":"%s"}\n' "$(bundle_id)" "$version" "$build" > "$dir/.app.json.tmp" && mv "$dir/.app.json.tmp" "$dir/app.json"
+  # with a dev portal: its page of the app (the portal's contract: <portal>apps/<bundle id>) - Sofa's
+  # install page leads there
+  local portal portaljson=
+  portal=$(portal_url) || exit 1
+  [ -n "$portal" ] && portaljson=$(printf ',"portal":"%sapps/%s"' "$portal" "$(bundle_id)")
+  printf '{"bundle":"%s","version":"%s","build":"%s"%s}\n' "$(bundle_id)" "$version" "$build" "$portaljson" > "$dir/.app.json.tmp" && mv "$dir/.app.json.tmp" "$dir/app.json"
   echo "ios: published $version ($build) to $dir"
 }
 
