@@ -152,12 +152,12 @@ launch() {
 }
 
 # the build to the dev portal, the distribution point of the user's iOS apps (docs/ios.md
-# "Distribution"): its CLI (DEV_PORTAL_CLI, else `dev-portal` on PATH) as `publish <ipa> [--notes TEXT]`.
+# "Distribution"): its CLI (DEV_PORTAL_CLI, else `devportal` on PATH or in /usr/local/bin) as `publish <ipa> [--notes TEXT]`.
 # Without the CLI the step is skipped and says so.
 publish_portal() {
-  local notes="$1" cli="${DEV_PORTAL_CLI:-$(command -v dev-portal 2>/dev/null || true)}"
+  local notes="$1" cli="${DEV_PORTAL_CLI:-$(PATH="$PATH:/usr/local/bin" command -v devportal 2>/dev/null || true)}"
   if [ -z "$cli" ] || [ ! -x "$cli" ]; then
-    echo "ios: dev portal CLI not found (DEV_PORTAL_CLI or dev-portal on PATH) - not published to the portal"
+    echo "ios: dev portal CLI not found (DEV_PORTAL_CLI or devportal on PATH) - not published to the portal"
     return 0
   fi
   if [ -n "$notes" ]; then "$cli" publish "$OUT/$APP.ipa" --notes "$notes" || die "publishing to the dev portal failed"

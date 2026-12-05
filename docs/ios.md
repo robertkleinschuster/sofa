@@ -54,7 +54,7 @@ Sofa's root page is the install page (`src/Library/SFWebIOSApp`).
   a development-signed app is on the device).
 - **The dev portal** (a separate service on the Mac, not part of Sofa) becomes the one distribution point
   for all of the user's iOS apps. `tools/ios publish [DATA] [--notes TEXT]` hands the build to it through
-  its CLI (`DEV_PORTAL_CLI`, else `dev-portal` on the PATH: `publish <ipa> [--notes TEXT]`) and, until the
+  its CLI (`DEV_PORTAL_CLI`, else `devportal` on the PATH or in `/usr/local/bin`: `publish <ipa> [--notes TEXT]`) and, until the
   portal is verified live, still to Sofa's data folder as above. Without the CLI the portal step is
   skipped and says so. With a portal configured, app.json also names the app's page there (`portal`,
   `<portal>apps/<bundle id>`) and Sofa's install page sends „Sofa installieren" to it; Sofa's own
