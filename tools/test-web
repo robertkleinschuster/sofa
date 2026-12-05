@@ -5,6 +5,8 @@
 # from the tailnet (SFWebAccess); here SOFA_WEB_TEST_PEERS names it: 127.0.0.1 is the owner's device,
 # ::1 a stranger's.
 #   1  hello says whether this device may; a stranger's device gets 403 not_allowed everywhere else
+#      the owner is settled once (the only person); Tailscale not answering: 503 not_ready, never a
+#      refusal; a tagged device or one shared in from another tailnet may not
 #   3  plain HTTP on the same port: anything is sent to https
 #   5  pages: info (apps, themes), Home, an app's start page with items and their stored dictionary
 #   6  marks: Später ansehen and watched written to the TV's database
@@ -56,7 +58,7 @@ APPS=(); SRV=
 cleanup() {
   for p in ${APPS[@]+"${APPS[@]}"}; do kill "$p" 2>/dev/null; done
   [ -n "$SRV" ] && kill "$SRV" 2>/dev/null
-  for i in a b b2 c d e f g h; do { defaults delete de.sofa.dev.$INST$i; rm -f "$HOME/Library/Preferences/de.sofa.dev.$INST$i.plist"; } >/dev/null 2>&1; done
+  for i in a b b2 c d e f g h u tagged shared; do { defaults delete de.sofa.dev.$INST$i; rm -f "$HOME/Library/Preferences/de.sofa.dev.$INST$i.plist"; } >/dev/null 2>&1; done
   [ $fail = 0 ] || [ -z "${WEBTEST_KEEP:-}" ] && rm -rf "$T" || echo "kept: $T"
 }
 trap cleanup EXIT
@@ -85,6 +87,9 @@ json() { /opt/local/bin/python3.14 -I -c "import json,sys; d=json.load(sys.stdin
 # who is behind which address (SFWebAccess's test identities): 127.0.0.1 the owner's iPhone; ::1 a
 # stranger's device, or (OWN2) the owner's second one
 STRANGER='{"127.0.0.1":{"node":"nOwner","name":"testgeraet","login":"me@test"},"::1":{"node":"nStranger","name":"fremd","login":"other@test"}}'
+# ::1 a tagged device (a server), or a device of the owner's login shared in from another tailnet
+TAGGED='{"127.0.0.1":{"node":"nOwner","name":"testgeraet","login":"me@test"},"::1":{"node":"nServer","name":"server","login":"me@test","tagged":true}}'
+SHARED='{"127.0.0.1":{"node":"nOwner","name":"testgeraet","login":"me@test"},"::1":{"node":"nGuest","name":"gast","login":"me@test","shared":true}}'
 OWN2='{"127.0.0.1":{"node":"nOwner","name":"testgeraet","login":"me@test"},"::1":{"node":"nOwner2","name":"ipad","login":"me@test"}}'
 PEERS=$STRANGER
 # body ITEM [key=json ...]: a request body {"item": ITEM, key: value, ...} (no braces for the shell to expand)
@@ -130,6 +135,7 @@ check "1: hello: the owner's device may" "$(C "$U/api/v1/hello" | json 'str(d["a
 S() { IP='[::1]' C "$@"; }
 check "1: hello: a stranger's device may not, and hears why" "$(S "$U/api/v1/hello" | json 'str(d["allowed"]) + " " + str("other@test" in d["refusal"] or "me@test" in d["refusal"])')" "False True"
 check "1: a stranger's device: 403 not_allowed" "$(S "$U/api/v1/home" | json 'd["code"]')" not_allowed
+logged 'web: access for the devices of me@test \(the tailnet.s only person\)' 5 && ok "1: the owner settled once: the tailnet's only person" || bad "1: no owner settled"
 check "1: the unversioned paths are gone" "$(C -o /dev/null -w '%{http_code}' "https://$NAME:$PORT/api/home")" 404
 
 has "3: anything else goes to https" "$(/opt/local/bin/curl -s -i "http://127.0.0.1:$PORT/api/home")" "Location: https://$NAME:$PORT/api/home"
@@ -455,6 +461,24 @@ P=$(C -d "$(body "$ITEM" formats='["avc1","mp4a"]')" "$U/api/v1/play")
 check "16: the same for a client without AV1: the playlist as it is" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls -"
 closed "$(echo "$P" | json 'd["stream"]')"
 echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
+
+echo "==> instances u, t, s: who may - not yet known, a tagged device, a shared-in device"
+# Tailscale not answering: no answer yet - 503 not_ready everywhere, hello included, never not_allowed
+PEERS=''; EXTRA="SOFA_WEB_TEST_TAILSCALE_DOWN=1"
+start u
+U="https://$NAME:$PORT"
+check "1: Tailscale not answering: hello is not_ready (503), no refusal" "$(C -w ' %{http_code}' "$U/api/v1/hello" | sed 's/.*"code":"\([a-z_]*\)".* \([0-9]*\)$/\1 \2/')" "not_ready 503"
+check "1: ... and so is every route" "$(C -w ' %{http_code}' "$U/api/v1/home" | sed 's/.*"code":"\([a-z_]*\)".* \([0-9]*\)$/\1 \2/')" "not_ready 503"
+echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
+EXTRA=""
+for kind in tagged shared; do
+  [ $kind = tagged ] && PEERS=$TAGGED || PEERS=$SHARED
+  start $kind
+  U="https://$NAME:$PORT"
+  check "1: a $kind device of the owner's login may not" "$(IP='[::1]' C "$U/api/v1/hello" | json 'str(d["allowed"])')" False
+  check "1: ... 403 not_allowed" "$(IP='[::1]' C "$U/api/v1/home" | json 'd["code"]')" not_allowed
+  echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
+done
 
 [ $fail = 0 ] && echo "==> test-web ok" || echo "==> test-web FAILED"
 exit $fail

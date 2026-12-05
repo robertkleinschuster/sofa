@@ -24,6 +24,13 @@ void SFWebReply(SFHTTPExchange *x, NSInteger status, id object) {
     dispatch_async(x.queue, ^{ [x respondJSON:status object:object]; });
 }
 
+// A connection to a tailnet address from a tailnet address (a dev instance: loopback to loopback too);
+// who the device is decides SFWebAccess, per request
+static BOOL Admitted(const struct sockaddr *local, const struct sockaddr *peer, BOOL loopback) {
+    if (SFIsTailnetAddress(local)) return SFIsTailnetAddress(peer);
+    return loopback && SFIsLoopbackAddress(local) && SFIsLoopbackAddress(peer);
+}
+
 @implementation SFWebServer {
     dispatch_queue_t _q;
     SFLocalHTTP *_http;
@@ -109,7 +116,7 @@ static NSArray *StandardSockets(void) {
     for (NSNumber *fd in StandardSockets()) {
         SFLocalHTTP *h = [[SFLocalHTTP alloc] initWithName:@"web" queue:_q maxBody:256 * 1024 handler:^(SFHTTPExchange *x) { [ws handle:x]; }];
         if (![h startOnSocket:fd.intValue security:_tls accept:^BOOL(const struct sockaddr *local, const struct sockaddr *peer) {
-            return SFIsTailnetAddress(local) || (loopback && SFIsLoopbackAddress(local));
+            return Admitted(local, peer, loopback);
         }]) continue;
         [servers addObject:h];
         if (![ports containsObject:@(h.port)]) [ports addObject:@(h.port)];
@@ -127,7 +134,7 @@ static NSArray *StandardSockets(void) {
     _http = [[SFLocalHTTP alloc] initWithName:@"web" queue:_q maxBody:256 * 1024 handler:^(SFHTTPExchange *x) { [ws handle:x]; }];
     BOOL loopback = _loopback;
     BOOL ok = [_http startOnAllAddresses:_port security:_tls accept:^BOOL(const struct sockaddr *local, const struct sockaddr *peer) {
-        return SFIsTailnetAddress(local) || (loopback && SFIsLoopbackAddress(local));
+        return Admitted(local, peer, loopback);
     }];
     if (ok) { SFLog(@"web: listening on port %u (tailnet%@)", _http.port, loopback ? @" + loopback" : @""); [self listenOnStandardPorts]; return; }
     _http = nil;   // the port is still taken (the Sofa before an update): again shortly
@@ -207,7 +214,9 @@ static NSArray *StandardSockets(void) {
             return;
         }
         rest = [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)];
-        [[SFWebAccess shared] identify:r.peer done:^(SFWebPeer *peer, NSString *refusal) { [self api:x parts:rest peer:peer refusal:refusal]; }];
+        [[SFWebAccess shared] check:r.peer done:^(SFWebVerdict verdict, SFWebPeer *peer, NSString *text) {
+            [self api:x parts:rest verdict:verdict peer:peer text:text];
+        }];
         return;
     }
     [x respondJSON:404 object:SFWebError(SFWebErrNotFound, @"Nicht gefunden.")];

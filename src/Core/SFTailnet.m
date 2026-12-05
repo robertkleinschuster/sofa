@@ -33,29 +33,23 @@ static const NSTimeInterval kCertTimeout = 180;   // ACME through the coordinati
     r[@"ips"] = arr(me[@"TailscaleIPs"]) ?: @[];
     NSDictionary *users = dict(j[@"User"]);
     NSMutableOrderedSet *people = [NSMutableOrderedSet new];
+    NSMutableDictionary *peers = [NSMutableDictionary new];
     NSMutableArray *nodes = [NSMutableArray arrayWithObject:me ?: @{}];
     [nodes addObjectsFromArray:dict(j[@"Peer"]).allValues ?: @[]];
     for (NSDictionary *n in nodes) {
-        if (![n isKindOfClass:[NSDictionary class]] || arr(n[@"Tags"]).count) continue;
-        id uid = n[@"UserID"];
-        NSString *login = str(dict(users[[uid description] ?: @""])[@"LoginName"]);
-        if (login.length) [people addObject:login];
+        NSString *sid = [n isKindOfClass:[NSDictionary class]] ? str(n[@"ID"]) : nil;
+        if (!sid.length) continue;
+        NSString *login = str(dict(users[[n[@"UserID"] description] ?: @""])[@"LoginName"]) ?: @"";
+        NSString *name = [[str(n[@"DNSName"]) componentsSeparatedByString:@"."] firstObject];
+        BOOL tagged = arr(n[@"Tags"]).count > 0, shared = [num(n[@"ShareeNode"]) boolValue];
+        NSDictionary *peer = @{@"node": sid, @"name": name.length ? name : (str(n[@"HostName"]) ?: sid), @"login": login,
+                               @"tagged": @(tagged), @"shared": @(shared)};
+        for (NSString *ip in arr(n[@"TailscaleIPs"])) if ([ip isKindOfClass:[NSString class]]) peers[ip] = peer;
+        if (!tagged && !shared && login.length) [people addObject:login];
     }
     r[@"people"] = people.array;
+    r[@"peers"] = peers;
     return r;
-}
-
-+ (NSDictionary *)whois:(NSString *)address {
-    NSString *cli = [self cliPath];
-    if (!cli || !address.length) return nil;
-    NSData *out = nil;
-    if (SFRunProcess(cli, @[@"whois", @"--json", address], kStatusTimeout, NO, &out) != 0 || !out.length) return nil;
-    NSDictionary *j = dict([NSJSONSerialization JSONObjectWithData:out options:0 error:nil]);
-    NSDictionary *node = dict(j[@"Node"]), *user = dict(j[@"UserProfile"]);
-    NSString *sid = str(node[@"StableID"]), *name = str(node[@"ComputedName"]), *login = str(user[@"LoginName"]);
-    if (!sid.length) return nil;
-    if (!name.length) name = [[str(node[@"Name"]) componentsSeparatedByString:@"."] firstObject] ?: sid;
-    return @{@"node": sid, @"name": name, @"login": login ?: @"", @"tagged": @(arr(node[@"Tags"]).count > 0)};
 }
 
 + (BOOL)fetchCertificateFor:(NSString *)domain cert:(NSString *)certPath key:(NSString *)keyPath error:(NSString **)why {

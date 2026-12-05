@@ -46,13 +46,8 @@ static NSArray *Encodable(void) { return @[@"av01", @"avc1"]; }
     NSArray *keys = keyframes.count > 1 ? keyframes : p.keyframes;
     BOOL decodes = p.videoTag && [formats containsObject:p.videoTag];
     // encoded into the most efficient codec the client decodes and Sofa encodes, where that is more
-    // efficient than the source (or the source can't be copied: not decoded, no keyframes to cut at)
-    BOOL copyable = decodes && keys.count > 1;
-    BOOL encode = NO;
-    for (NSString *c in Encodable()) {
-        if (![formats containsObject:c] || (copyable && Efficiency(c) <= Efficiency(p.videoTag))) continue;
-        if ((encode = [self capPlan:plan probe:p codec:c])) break;
-    }
+    // efficient than the source's (or the client doesn't decode the source's at all)
+    BOOL encode = [self encodeBetter:plan probe:p formats:formats than:decodes ? p.videoTag : nil];
     BOOL copyVideo = decodes && !encode;
     BOOL copyAudio = p.audioTag && p.audioCopyable && [formats containsObject:p.audioTag];
     BOOL noAudio = p.audioCodec == AV_CODEC_ID_NONE;
@@ -63,12 +58,14 @@ static NSArray *Encodable(void) { return @[@"av01", @"avc1"]; }
     plan.videoURL = video; plan.audioURL = audio; plan.duration = p.duration; plan.originUs = p.originUs;
     if (encode) {
         plan.videoMode = SFSegmentModeEncode;
-    } else if (copyable) {
+    } else if (copyVideo && keys.count > 1) {
         plan.videoMode = SFSegmentModeCopy;
         NSMutableArray *starts = [NSMutableArray arrayWithObject:@0];
         for (NSNumber *k in keys)
             if (k.doubleValue - [starts.lastObject doubleValue] >= kSegment - 0.01 && k.doubleValue < p.duration - 0.5) [starts addObject:k];
         plan.starts = starts;
+    } else if (copyVideo && [self encodeBetter:plan probe:p formats:formats than:nil]) {
+        plan.videoMode = SFSegmentModeEncode;   // decoded, but no keyframes known to cut it at: encoded after all
     } else {
         if (why) *why = [NSString stringWithFormat:@"%@ - the client decodes neither it nor a codec Sofa encodes (or no encoder here)", p.summary];
         return nil;
@@ -81,6 +78,14 @@ static NSArray *Encodable(void) { return @[@"av01", @"avc1"]; }
     [p keepInputsIn:plan.inputs video:video audio:audio];   // the first job goes on with them
     SFLog(@"transcode: %@ -> %@ (%lu segments)", p.summary, [self describe:plan], (unsigned long)plan.starts.count);
     return plan;
+}
+
+// The plan's video encoded into the most efficient codec of Sofa's the client decodes that is more
+// efficient than `source` (nil: any) and has an encoder here; NO when there is none
++ (BOOL)encodeBetter:(SFSegmentPlan *)plan probe:(SFAVProbe *)p formats:(NSSet *)formats than:(NSString *)source {
+    for (NSString *c in Encodable())
+        if ([formats containsObject:c] && (!source || Efficiency(c) > Efficiency(source)) && [self capPlan:plan probe:p codec:c]) return YES;
+    return NO;
 }
 
 + (int)maxHeightFor:(NSString *)codec { return [codec isEqualToString:@"av01"] ? kMaxHeightAV1 : kMaxHeight; }

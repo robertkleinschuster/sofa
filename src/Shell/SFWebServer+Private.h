@@ -7,7 +7,8 @@
 void SFWebReply(SFHTTPExchange *x, NSInteger status, id object);
 
 @interface SFWebServer (API)
-// Main thread. `peer`: the device as the tailnet names it (SFWebAccess); nil = it may not (`refusal`
-// says why) - only hello answers then.
-- (void)api:(SFHTTPExchange *)x parts:(NSArray *)parts peer:(SFWebPeer *)peer refusal:(NSString *)refusal;
+// Main thread. `verdict`: SFWebAccess's for the client - allowed (`peer`: the device as the tailnet
+// names it), refused (403 not_allowed; `text` why) or undecided (503 not_ready; `text`). /hello answers
+// allowed and refused itself.
+- (void)api:(SFHTTPExchange *)x parts:(NSArray *)parts verdict:(SFWebVerdict)verdict peer:(SFWebPeer *)peer text:(NSString *)text;
 @end

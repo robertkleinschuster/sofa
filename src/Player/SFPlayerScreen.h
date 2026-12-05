@@ -28,7 +28,7 @@ typedef NS_ENUM(NSInteger, SFPlaybackState) { SFPlaybackIdle = -1, SFPlaybackEnd
 @interface SFPlayerScreen (Remote)   // SFPlayerScreen+Remote.m
 - (void)remotePlay;
 - (void)remotePause;
-- (void)remoteSeekTo:(NSTimeInterval)t;
+- (BOOL)remoteSeekTo:(NSTimeInterval)t;   // NO: nothing to seek yet (loading) or a live
 - (void)remoteNext;                                   // like autoplay (queue or next episode)
 - (void)remotePrevious;
 - (BOOL)hasNext;

@@ -76,20 +76,22 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
 
 @implementation SFWebServer (API)
 
-- (void)api:(SFHTTPExchange *)x parts:(NSArray *)parts peer:(SFWebPeer *)peer refusal:(NSString *)refusal {
+- (void)api:(SFHTTPExchange *)x parts:(NSArray *)parts verdict:(SFWebVerdict)verdict peer:(SFWebPeer *)peer text:(NSString *)text {
     SFHTTPRequest *r = x.request;
     NSString *what = parts.firstObject ?: @"", *m = r.method;
     BOOL get = [m isEqualToString:@"GET"], post = [m isEqualToString:@"POST"];
     NSDictionary *body = post ? dict([NSJSONSerialization JSONObjectWithData:r.body options:0 error:nil]) : nil;
     NSString *device = peer.node;
+    // Sofa can't tell yet who the device is or who may (Tailscale, the owner): no answer yet, ask again
+    if (verdict == SFWebUndecided) { SFWebReply(x, 503, SFWebError(SFWebErrNotReady, text)); return; }
     if ([what isEqualToString:@"hello"] && get) {   // also for a device that may not: why not
         NSMutableDictionary *h = [@{@"name": @"Sofa", @"version": [SFUpdater shared].installedVersion ?: @"", @"allowed": peer ? @YES : @NO,
                                     @"api": @{@"version": @(SFWebAPIVersion), @"min": @(SFWebAPIMinVersion)}, @"features": Features()} mutableCopy];
-        if (peer) h[@"device"] = peer.name; else h[@"refusal"] = refusal ?: @"";
+        if (peer) h[@"device"] = peer.name; else h[@"refusal"] = text ?: @"";
         SFWebReply(x, 200, h);
         return;
     }
-    if (!peer) { SFWebReply(x, 403, SFWebError(SFWebErrNotAllowed, refusal ?: @"Dieses Gerät darf Sofa nicht benutzen.")); return; }
+    if (verdict != SFWebAllowed || !peer) { SFWebReply(x, 403, SFWebError(SFWebErrNotAllowed, text ?: @"Dieses Gerät darf Sofa nicht benutzen.")); return; }
     if ([what isEqualToString:@"info"] && get) { [self info:x peer:peer]; return; }
     if ([what isEqualToString:@"home"] && get) { RunLoader([SFHome homeLoader], x); return; }
     if ([what isEqualToString:@"app"] && get && parts.count == 2) {

@@ -11,14 +11,15 @@
     if (!_engine || _engine.status != SFEngineReady) { self.startPaused = YES; [_engine pause]; [self postState]; return; }
     if (_engine.playing) [self togglePause];
 }
-- (void)remoteSeekTo:(NSTimeInterval)t {
-    if (!_engine || _item.kind == SFItemLive) return;
+- (BOOL)remoteSeekTo:(NSTimeInterval)t {
+    if (!_engine || _engine.status != SFEngineReady || _item.kind == SFItemLive) return NO;
     _pendingSeek = 0;
     _seekBase = MAX(0, t); _seekBaseAt = [NSDate date];
     [self leaveEnd];
     [_engine seekTo:t exact:YES];
     [self showOSD:YES autoHide:YES];
     [self postState];
+    return YES;
 }
 - (void)remoteNext { if ([self nextItem]) [self playNext]; }
 - (void)remotePrevious { if ([self hasPrevious]) [self playQueueIndex:_index - 1 at:0]; }

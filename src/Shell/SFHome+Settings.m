@@ -6,7 +6,7 @@
 #import "SFUpdater.h"
 #import "SFRuntime.h"
 #import "SFWebAccessScreen.h"
-#import "SFWebAccess.h"
+#import "SFWebDevices.h"
 
 @implementation SFHome (Settings)
 
@@ -99,7 +99,7 @@ static __weak SFMenuScreen *gSettingsMenu;
     SFMenuOption *web = [SFMenuOption option:@"Sofa auf dem iPhone" action:^{
         dispatch_async(dispatch_get_main_queue(), ^{ [nav push:[[SFWebAccessScreen alloc] initWithTheme:[SFTheme themeNamed:@"home"]]]; });
     }];
-    NSUInteger used = [[SFWebAccess shared] devices].count;
+    NSUInteger used = [[SFWebDevices shared] devices].count;
     web.detail = used ? [NSString stringWithFormat:@"%lu %@", (unsigned long)used, used == 1 ? @"Gerät" : @"Geräte"] : @"iPhone, iPad";
     [opts addObject:web];
     NSString *installed = up.installedVersion;

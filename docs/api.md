@@ -39,7 +39,7 @@ Every error answer is `{error, code}`: `error` German, for the viewer (show it a
 machine-readable reason (`SFWebErrors.h`, the spec's `ErrorCode`) - branch on it, never on the text.
 Codes are never renamed or reused; new ones may appear within a version, so an unknown code is handled
 by its HTTP status. Important ones for a client: `not_allowed` (403: this device may not - show
-`hello`'s `refusal`), `page_gone` (410: load the start page again),
+`hello`'s `refusal`), `not_ready` (503: not yet - ask again shortly, keep the state), `page_gone` (410: load the start page again),
 `stream_gone` (410: play again), `tv_busy` (409: ask, then send with `replace`), `not_seekable` (409: the TV plays live), `encoder_busy`,
 `not_playable`, `drm`, `upstream` (502: the source failed - from play: an online video whose source
 answers with an error, e.g. depublished; Sofa checks before handing out a stream).
@@ -58,16 +58,21 @@ Tailscale. The full name:
 
 ## Access
 
-No pairing, no token, no header. The tailnet knows every client: Sofa asks `tailscale whois` for the
-address a request comes from (its device's stable id and name, the owner's login, its tags) and
-admits the **untagged devices of one person** - the owner (`SFWebAccess`):
-- the owner is the one chosen on the TV (Einstellungen → Sofa auf dem iPhone → OK), else the
-  tailnet's only person (the logins owning untagged devices; a tagged device - a server - belongs to
-  no person);
+No pairing, no token, no header. The tailnet knows every client: Sofa reads `tailscale status` (one
+snapshot names every device it sees by its addresses: stable id, name, owner's login, tags, shared in or
+not) and admits the **untagged devices of one person** - the owner (`SFWebAccess`, `SFWebIdentity`):
+- the owner is settled once and kept: the tailnet's only person when Sofa first sees the tailnet (the
+  logins owning untagged devices of this tailnet - a tagged device belongs to no person, a device shared
+  in from another tailnet to none of its people), or the one chosen on the TV (Einstellungen → Sofa auf
+  dem iPhone → OK). Who joins the tailnet later changes nothing;
 - any other device gets 403 `not_allowed` on every route but `hello`, whose `refusal` says why (German);
+- **not yet known is no "no"**: while Sofa can't tell (Tailscale not answering, the first snapshot not
+  taken) every route, `hello` included, answers 503 `not_ready` - the client keeps its state and asks
+  again shortly, it never shows that as a refusal;
 - a device is blocked by removing it from the tailnet (Tailscale's admin) - nothing to revoke at Sofa;
-- the identity is asked once per address and a few minutes (`whois` is a local CLI call); the devices
-  that used Sofa are listed on the TV (name, last seen).
+- a snapshot answers for 5 minutes; an address it lacks asks for a fresh one (a device that just
+  joined), at most one attempt every 10 s, one at a time. Connections are accepted only from tailnet
+  addresses to tailnet addresses. The devices that used Sofa are listed on the TV (name, last seen).
 Media (`/m/<stream>/...`) and pictures (`/img/<signature>`) are capability URLs handed out only in
 allowed answers - players fetch them without any header.
 

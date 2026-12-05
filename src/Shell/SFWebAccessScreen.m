@@ -1,6 +1,7 @@
 #import "SFWebAccessScreen.h"
 #import "SFWebServer.h"
 #import "SFWebAccess.h"
+#import "SFWebDevices.h"
 #import "SFLayers.h"
 #import "SFMenuScreen.h"
 #import "SFQRCode.h"
@@ -39,6 +40,8 @@ static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 m
         for (CALayer *l in @[_title, _steps, _address, _hint, _access, _devices, _qrCard, _qrCaption]) [self.layer addSublayer:l];
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
         [nc addObserver:self selector:@selector(update) name:SFWebAccessDidChangeNotification object:nil];
+        [nc addObserver:self selector:@selector(update) name:SFWebDevicesDidChangeNotification object:nil];
+        [nc addObserver:self selector:@selector(update) name:SFWebIdentityDidChangeNotification object:nil];
         [nc addObserver:self selector:@selector(update) name:SFWebServerStatusDidChangeNotification object:nil];
     }
     return self;
@@ -48,7 +51,7 @@ static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 m
 
 - (void)willAppear {
     [super willAppear];
-    [[SFWebAccess shared] refresh];   // the tailnet's people now
+    [[SFWebIdentity shared] refresh:^(BOOL ok) {}];   // the tailnet's people now (SFWebIdentityDidChange)
     [self update];
 }
 
@@ -69,7 +72,7 @@ static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 m
     _access.text = owner ? [NSString stringWithFormat:@"Zugang: die Geräte von %@", owner]
                          : @"Zugang: noch nicht festgelegt – OK drücken und auswählen, wessen Geräte Sofa benutzen dürfen.";
     NSMutableArray *names = [NSMutableArray new];
-    for (SFWebPeer *p in [a devices]) if (names.count < 6) [names addObject:p.name];
+    for (SFWebDevice *d in [[SFWebDevices shared] devices]) if (names.count < 6) [names addObject:d.name];
     _devices.text = names.count ? [NSString stringWithFormat:@"Zuletzt benutzt von: %@\nOK drücken: Zugang und Geräte", [names componentsJoinedByString:@", "]] : @"Noch kein Gerät hat Sofa benutzt.";
     [self updateQR:ready ? w.installURL : nil];
     if (self.size.width > 0) [self layoutForSize:self.size];
@@ -117,27 +120,29 @@ static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 m
     SFNavigator *nav = self.navigator;
     SFTheme *t = self.theme;
     SFWebAccess *a = [SFWebAccess shared];
+    SFWebDevices *devices = [SFWebDevices shared];
+    NSArray *people = [SFWebIdentity shared].people;
     NSMutableArray *opts = [NSMutableArray new];
-    for (NSString *login in a.people) {
+    for (NSString *login in people) {
         SFMenuOption *o = [SFMenuOption option:[NSString stringWithFormat:@"Die Geräte von %@", login] action:^{
-            [a chooseOwner:a.people.count == 1 ? nil : login];   // the only person needs no choice
+            [a chooseOwner:login];
             [nav toast:[NSString stringWithFormat:@"Zugang für die Geräte von %@", login]];
         }];
         o.detail = [login isEqualToString:a.owner] ? @"gewählt" : nil;
         [opts addObject:o];
     }
-    if (!a.people.count) [opts addObject:[SFMenuOption option:@"Tailscale nennt gerade niemanden" action:^{ [a refresh]; }]];
-    if ([a devices].count) {
+    if (!people.count) [opts addObject:[SFMenuOption option:@"Tailscale nennt gerade niemanden" action:^{ [[SFWebIdentity shared] refresh:^(BOOL ok) {}]; }]];
+    if ([devices devices].count) {
         NSDateFormatter *f = [NSDateFormatter new];
         f.dateFormat = @"d.M. HH:mm";
-        for (SFWebPeer *p in [a devices]) {
+        for (SFWebDevice *p in [devices devices]) {
             SFMenuOption *o = [SFMenuOption option:p.name action:^{
                 [nav toast:@"Ein Gerät sperren: in der Tailscale-Verwaltung entfernen"];
             }];
             o.detail = [NSString stringWithFormat:@"zuletzt %@", [f stringFromDate:[NSDate dateWithTimeIntervalSince1970:p.seen]]];
             [opts addObject:o];
         }
-        [opts addObject:[SFMenuOption option:@"Liste leeren" action:^{ [a forgetDevices]; [nav toast:@"Liste geleert"]; }]];
+        [opts addObject:[SFMenuOption option:@"Liste leeren" action:^{ [devices forget]; [nav toast:@"Liste geleert"]; }]];
     }
     [nav push:[[SFMenuScreen alloc] initWithTitle:@"Zugang"
                                          subtitle:@"Sofa vertraut Tailscale: es weiß, wem jedes Gerät gehört. Ein Gerät sperrt man in der Tailscale-Verwaltung."

@@ -100,6 +100,8 @@ paths:
                 $ref: '#/components/schemas/Hello'
         '404':
           $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /api/v1/info:
     get:
       operationId: info
@@ -444,7 +446,8 @@ paths:
       description: |
         `seek` jumps to `position` (seconds from the start; clamped into the video, short of its end) -
         the player's own seek, as with the remote. The answer's `tv` is the state right after it, its
-        `position` already the new one. A live programme can't be sought: 409 `not_seekable`.
+        `position` already the new one. A live programme can't be sought: 409 `not_seekable`; a video
+        the TV is still loading: 503 `not_ready` (seek again shortly).
       requestBody:
         required: true
         content:
@@ -465,6 +468,8 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
         '409':
+          $ref: '#/components/responses/Error'
+        '503':
           $ref: '#/components/responses/Error'
   /m/{stream}/{resource}:
     get:

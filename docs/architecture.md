@@ -60,10 +60,11 @@ Dependency rules, enforced by `tools/check-arch` (part of `tools/test-all`):
 The iOS app (`ios/`, docs/ios.md) uses the same backend through a web API served by `SFWebServer`
 (Shell, port 7443, TLS on the tailnet addresses only):
 - Core: `SFLocalHTTP` (+ `SFHTTPSecurity`: TLS by `SFTLS`, all addresses with an accept filter),
-  `SFTailnet` (read-only `tailscale status`/`whois`/`cert`), `SFLoopbackClient` (relays Sofa's own local
+  `SFTailnet` (read-only `tailscale status`/`cert`), `SFLoopbackClient` (relays Sofa's own local
   routes).
-- Library: `SFWebAccess` (who may: the tailnet's identity of a request's address, the owner's untagged
-  devices), `SFWebItems` (pages and items as JSON, page handles), `SFWebImages` (signed picture paths),
+- Library: `SFWebIdentity` (who a request's address is: a `tailscale status` snapshot), `SFWebAccess`
+  (who may: the owner's untagged devices - allowed, refused or undecided), `SFWebDevices` (the devices
+  that used Sofa, for the TV's list), `SFWebItems` (pages and items as JSON, page handles), `SFWebImages` (signed picture paths),
   `SFWebStreams` (+Serve: the client's playbacks through the media proxy, the engines and downloads;
   capability paths), `SFWebHLS` (a DASH pair's init as HLS playlists), `SFWebTV` (an item sent to the
   TV's own player through the shell's `SFPlayerHost`; what the TV plays, pause/play/stop),

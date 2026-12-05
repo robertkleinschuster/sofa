@@ -91,7 +91,7 @@ static BOOL Busy(SFPlayerScreen *p) {
         // into the video, short of its end (as the remote's seek: the end would end it)
         NSTimeInterval d = [p duration], to = MAX(0, position.doubleValue);
         if (d > 0 && isfinite(d)) to = MIN(to, MAX(0, d - kEndMargin));
-        [p remoteSeekTo:to];
+        if (![p remoteSeekTo:to]) { *status = 503; return SFWebError(SFWebErrNotReady, @"Der Fernseher lädt das Video noch – gleich noch einmal spulen."); }
         SFLog(@"web: TV seek to %.0f s", to);
         return nil;
     } else { *status = 400; return SFWebError(SFWebErrBadAction, @"Unbekannte Aktion."); }
