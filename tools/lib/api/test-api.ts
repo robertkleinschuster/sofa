@@ -78,8 +78,8 @@ async function startSofa(extra: Record<string, string> = {}): Promise<number> {
         '::1': { node: 'nStranger', name: 'fremd', login: 'other@test' } }), SOFA_WEB_TEST_PEOPLE: 'me@test',
       SOFA_PROXY_LOOPBACK: '1', SOFA_AUDIO_OUT: 'null', SOFA_SOURCE_GAP: '1', SOFA_EXAMPLE_MORE: '1',
       SOFA_EXAMPLE_MEDIA: need('MEDIA_FILE'), SOFA_EXAMPLE_IMAGE: need('MEDIA_IMAGE'),
-      SOFA_EXAMPLE_BROWSER_VIDEO: need('MEDIA_DASH_V'), SOFA_EXAMPLE_BROWSER_AUDIO: need('MEDIA_DASH_A'),
-      SOFA_EXAMPLE_BROWSER_VP9_VIDEO: need('MEDIA_VP9_V'), SOFA_EXAMPLE_BROWSER_VP9_AUDIO: need('MEDIA_VP9_A'), ...extra },
+      SOFA_EXAMPLE_CLIENT_VIDEO: need('MEDIA_DASH_V'), SOFA_EXAMPLE_CLIENT_AUDIO: need('MEDIA_DASH_A'),
+      SOFA_EXAMPLE_CLIENT_AV1: need('MEDIA_AV1_V'), ...extra },
   });
   await waitLog(/fifo ready/, 30_000, from);
   await waitLog(/web: listening on port/, 30_000, from);

@@ -80,26 +80,21 @@ converted stream may wait up to 60 s.
 ## Playing: formats
 
 `POST /api/v1/play {item, formats}` - `formats` lists the codecs the client decodes in fragmented MP4,
-**in its order of preference**: `avc1 hvc1 vp09 av01 mp4a opus`. Without it: `avc1, mp4a`.
-- iOS (AVPlayer, HLS): `[avc1, hvc1, mp4a]` - Apple's HLS stack wants H.264/HEVC + AAC.
-- Android (ExoPlayer): what `MediaCodecList` decodes, best first - e.g. `[av01, vp09, avc1, opus, mp4a]`.
-- Browsers (`pwa/src/formats.ts`): newest first, AV1 > VP9 > HEVC > H.264, Opus > AAC - those the
-  device decodes in hardware (Media Capabilities `powerEfficient`); software-only ones only when none
-  decodes in hardware. hls.js: what `MediaSource.isTypeSupported` says; the browser's own HLS player
-  (Safari, iOS): Apple's HLS codecs only (AV1, HEVC, H.264 + AAC - VP9 and Opus are none), e.g.
-  `[av01, hvc1, avc1, mp4a]` on an iPhone with an AV1 decoder (15 Pro and later), H.264 + AAC always.
+**in its order of preference** - Apple's HLS codecs `av01 hvc1 avc1 mp4a`; any other codec is refused
+(400 `bad_request`). Without it: `avc1, mp4a`. The iOS app sends what it decodes in hardware, best first
+(`ios/Player/SFIFormats.m`): `[av01, hvc1, avc1, mp4a]` on an iPhone with an AV1 decoder (15 Pro
+and later), `[hvc1, avc1, mp4a]` before.
 
-Sofa uses the list twice. Stored items: tracks the client decodes are served as they are (copied into
-HLS segments), the rest is converted to H.264/AAC (docs/pwa.md §8). A single file (a mediathek's MP4,
-online or stored) for a client listing `av01`: its video is re-encoded into AV1 (720p at most, the audio
-copied - `segmented: "libsvtav1+copy"`), and so is an HLS presentation on demand (ORF: one variant and
-its audio rendition, the audio as AAC - `"libsvtav1+aac"`); else served as it is. Apps with a session format of their
-own: **YouTube** opens the online session in the client's codecs (`SFApp resolveForBrowser:formats:done:`
-→ the engine's `vcodecs`/`acodecs`): a VP9/AV1 + Opus client gets VP9/AV1 + Opus (copied into segments),
-an H.264 client H.264 + AAC; the biggest picture first (up to 1080p - VP9 often has it where H.264
-doesn't), the client's order among equal ones. It is the same engine page, identity and pacing as every
-other session (NOTES.md "YouTube client goals"): only the format of the one session differs, no extra
-session or client.
+Sofa uses the list twice (docs/streaming.md "Formats"). Stored items: tracks the client decodes are
+served as they are (copied into HLS segments), the rest is converted to H.264/AAC (the segmenter). A
+single file (a mediathek's MP4, online or stored) for a client listing `av01`: its video is re-encoded
+into AV1 (720p at most, the audio copied - `segmented: "libsvtav1+copy"`), and so is an HLS presentation
+on demand (ORF: one variant and its audio rendition, the audio as AAC - `"libsvtav1+aac"`); else served
+as it is. Apps with a session format of their own: **YouTube** opens the online session in the client's
+codecs (`SFApp resolveForWebClient:formats:done:` → the engine's `vcodecs`/`acodecs`): AV1 or H.264 +
+AAC, fragmented MP4 read by byte ranges; the biggest picture first (up to 1080p), the client's order
+among equal ones. It is the same engine page, identity and pacing as every other session (NOTES.md
+"YouTube client goals"): only the format of the one session differs, no extra session or client.
 
 ## Streams
 
@@ -114,7 +109,7 @@ requests; nothing is saved, the stream stays for a retry or the `closed` that fo
 
 A stream ends:
 - when the client says `closed`;
-- after **10 minutes** neither read nor reported (the client is gone: a closed tab, a killed app);
+- after **10 minutes** neither read nor reported (the client is gone: a killed app);
 - **4 hours after a `paused` report** (background play, Picture in Picture, a phone put away for a
   meal or a call: a paused viewer is not gone). Why 4 h: it covers an evening's interruption, and a
   pause longer than that is a forgotten one - iOS suspends and later ends a backgrounded app without a
@@ -125,8 +120,8 @@ A stream ends:
 - when the device opens a fourth stream (its oldest ends).
 
 **Client rule:** any 404/410 on a stream URL (or a media error after a pause) means *play the item
-again* - `POST /play` with the same item, then seek to the position the player had. That is what the
-PWA does, and the apps must do the same; there is no "resume a stream" call.
+again* - `POST /play` with the same item, then seek to the position the player had; there is no
+"resume a stream" call.
 
 ## Pictures
 

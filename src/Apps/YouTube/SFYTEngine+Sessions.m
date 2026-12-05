@@ -57,7 +57,7 @@ static id Clean(id v) {
                              j[@"height"], j[@"fps"], -[t0 timeIntervalSinceNow], [j[@"cached"] boolValue] ? @" (cached)" : @"");
         else SFLog(@"yt-engine: opened %@ -> %@p%@ %@/%@ audio %@ in %.1fs%@", vid, j[@"height"], j[@"fps"], j[@"vcodec"], j[@"acodec"],
                    str(j[@"alang"]) ?: @"?", -[t0 timeIntervalSinceNow], [j[@"cached"] boolValue] ? @" (cached)" : @"");
-        // a client's formats (Sofa im Browser, the apps): the session's tracks are buffer of the item,
+        // the web API client's formats (the iOS app): the session's tracks are buffer of the item,
         // not its format - the manifest (what a download or an offline play means) stays the TV's
         if (req[@"vcodecs"]) [self noteSession:str(j[@"sid"]) video:str(j[@"id"]) stored:NO tracks:dict(j[@"tracks"])];
         else [self noteOpened:j];

@@ -92,8 +92,8 @@ Layered since 2026-11-05 – contract and rules in **docs/architecture.md**, how
   CCC; Example = dev template with `SOFA_EXAMPLE_APP=1`).
 - `src/Shell` AppDelegate (player host, dev FIFO, update handover), app registration
   (SFApps.m), home composition + settings (SFHome), migration.
-- `pwa/` Sofa im Browser: the PWA on GitHub Pages, talking to Sofa's `SFWebServer` over the tailnet
-  (docs/pwa.md).
+- `ios/` Sofa for iOS, the one client besides the TV, talking to Sofa's `SFWebServer` over the tailnet
+  (docs/ios.md; the web API docs/api.md, playback docs/streaming.md). The PWA went 2026-12-05.
 - `helper/` SofaRemote (LaunchAgent): holds Apple IR exclusively, Menu starts Sofa,
   forwards keys to the app via Mach port.
 - Data: `~/Library/Application Support/Sofa/sofa.db` (schema + rules: docs/architecture.md
@@ -296,7 +296,7 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   sofa.db/cache.db in the follow batches, cfprefsd touching a firefox domain (~7/h).
 
 - 2026-11-25: **Sofa im Browser** (user: a PWA as a second, independent UI on the same backend;
-  docs/pwa.md). Sofa serves TLS itself on port 7443 with the tailnet's own certificate (`tailscale
+  docs/pwa.md, removed 2026-12-05). Sofa serves TLS itself on port 7443 with the tailnet's own certificate (`tailscale
   cert`, read-only - no `tailscale serve`, nothing changed on the only way into the Mac), accepting
   only connections to its tailnet addresses; the short name "imac" is learned through a plain-HTTP
   connect redirect on the same port. Pairing with a code on the TV (Einstellungen → Sofa im Browser),
@@ -305,7 +305,7 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   through the media proxy. Progress, marks and follows go through the TV's own modules. PWA in
   `pwa/` (strict TypeScript, esbuild, hls.js), published by `.github/workflows/pwa.yml`.
 
-- 2026-11-26: **Sofa im Browser: "Auf dem Fernseher abspielen" and downloads** (user; docs/pwa.md §6-7).
+- 2026-11-26: **Sofa im Browser: "Auf dem Fernseher abspielen" and downloads** (user; now docs/streaming.md "The TV").
   An item from the PWA opens in the TV's own player through the shell's player host, as with the
   remote (resume, history, marks); something else playing there is replaced only after the PWA asked;
   the browser's own stream of the item ends first (one player per video and person - no second
@@ -314,7 +314,7 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   through `SFDownloads` with the TV menu's choices; tiles follow the chip.
 
 - 2026-11-26: **Sofa im Browser: stored items in every browser, converted on the fly** (user: "das
-  Format on the fly transkodieren"; docs/pwa.md §8). The PWA tells Sofa the codecs it decodes in MP4; a
+  Format on the fly transkodieren"; now docs/streaming.md). The PWA tells Sofa the codecs it decodes in MP4; a
   stored item the browser can't play as it is (a downloaded YouTube video's VP9/AV1 + Opus in Safari,
   two separate WebM tracks anywhere) goes through an in-process segmenter on the FFmpeg libraries libmpv
   already uses: fMP4 HLS, each track copied where the browser decodes it, else H.264 / AAC. Encoder
@@ -343,6 +343,15 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   session; a stream reported `paused` lives 4 h instead of 10 min (background play, PiP - an evening's
   interruption; longer is a forgotten one, since iOS ends suspended apps silently), holding no segments
   meanwhile, and "play again on 404/410" is the documented client rule. Not built: the apps themselves.
+
+- 2026-12-05: **The web API serves the iOS app only** (user: "as if built new for the iOS app"; the PWA
+  and pairing went the same day). `formats` is Apple's HLS codecs (`av01 hvc1 avc1 mp4a`, another
+  refused; `SFWebStreamFormats`, `SFAVHLSCodec`): no VP9/Opus delivery, no Opus copy - a stored VP9/AV1 +
+  Opus video plays copied where Apple decodes the track (AV1 on a 15 Pro), else H.264/AAC. YouTube's
+  client session (`resolveForWebClient:`, `SFYTWebClientCodecs`) is AV1 or H.264 + AAC fMP4 by byte
+  ranges. Kept for the app: the segmenter, `SFWebHLS`, AV1 re-encoding of files/HLS for AV1 phones.
+  What docs/pwa.md knew about the segmenter, its encoders and measurements, the TV and pictures is now
+  docs/streaming.md.
 
 ## Dev loop (closed loop, does not disturb the real app)
 - **Rule (user 2026-11-04): install every change live immediately after testing**
@@ -430,9 +439,6 @@ sweep of the whole app - findings become items here.
 - [ ] **Design system**: app architecture done (2026-11-05). Open when a second user appears:
       settings and context-menu contributions per app, a component gallery (`open gallery`),
       docs/ui-framework.md, motion/spacing tokens.
-- [ ] **Sofa im Browser on the iPhone** - verify on the device: the sound in the background (the
-      carrier), the lock screen's state and picture, the player's controls around the notch and the
-      home indicator. Subtitles of stored items are not offered in the browser yet.
 - [ ] **Test flakes under load** (watch; a failing suite keeps its logs in /tmp/sofa-testall-failed):
       test-downloads 8c "timeline shaded end to end" (2026-11-09, not seen since); test-sofa-yt
       Firefox start hang (mitigated, "firefox.ts: start hung"); test-playback 8 end screen

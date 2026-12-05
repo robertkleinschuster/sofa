@@ -32,17 +32,15 @@ if [ ! -f "$DEV/STAMP" ] || [ "$(cat "$DEV/STAMP")" != "$LOCK" ]; then "$SRC/too
 "$NODE" "$DEV/node_modules/typescript/bin/tsc" -p "$SRC/tools/lib/api/tsconfig.json" >"$T/tsc.log" 2>&1 \
   && echo "  ok    the checker's strict type check" || { echo "  FAIL  the checker's type check"; sed 's/^/        /' "$T/tsc.log"; exit 1; }
 
-# fixtures: a certificate for the example name, the media (an H.264 + AAC DASH pair, a VP9 + Opus WebM
-# pair, a 60-s MP4 file for downloads and the TV), a picture; a Range-capable local source
+# fixtures: a certificate for the example name, the media (an H.264 + AAC DASH pair and an AV1 track
+# beside it, a 60-s MP4 file for downloads and the TV), a picture; a Range-capable local source
 NAME=sofa.tailnet.example
 /opt/local/bin/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$T/k.pem" -out "$T/c.pem" \
   -days 2 -subj "/CN=$NAME" -addext "subjectAltName=DNS:$NAME" 2>/dev/null || { echo "openssl failed"; exit 1; }
 mkdir -p "$T/media" "$T/data"
-cp "$SRC/tests/fixtures/web/video.mp4" "$SRC/tests/fixtures/web/audio.mp4" "$T/media/"
+cp "$SRC/tests/fixtures/web/video.mp4" "$SRC/tests/fixtures/web/video-av1.mp4" "$SRC/tests/fixtures/web/audio.mp4" "$T/media/"
 FF=/opt/local/bin/ffmpeg
-$FF -v error -y -f lavfi -i testsrc2=size=320x180:rate=25 -t 20 -c:v libvpx-vp9 -b:v 150k -g 25 -deadline realtime -cpu-used 8 "$T/media/v.webm" \
-  && $FF -v error -y -f lavfi -i sine=f=440:d=20 -c:a libopus -b:a 32k "$T/media/a.webm" \
-  && $FF -v error -y -f lavfi -i testsrc2=size=96x54:rate=25 -f lavfi -i sine=d=60 -t 60 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 32k \
+$FF -v error -y -f lavfi -i testsrc2=size=96x54:rate=25 -f lavfi -i sine=d=60 -t 60 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 32k \
        -movflags +faststart "$T/media/file.mp4" \
   && $FF -v error -y -f lavfi -i testsrc2=size=320x180 -frames:v 1 "$T/media/picture.png" || { echo "ffmpeg failed"; exit 1; }
 cat > "$T/srv.py" <<'PY'
@@ -77,7 +75,7 @@ PORT=$(/opt/local/bin/python3.14 -I -c 'import socket; s=socket.socket(socket.AF
 
 env SOFA_SRC="$SRC" SOFA_DATA="$T/data" SOFA_TMP="$T" SOFA_NAME=$NAME SOFA_PORT=$PORT SOFA_INSTANCE=$INST SOFA_CERT="$T/c.pem" SOFA_KEY="$T/k.pem" \
     MEDIA_DASH_V="http://127.0.0.1:$MP/video.mp4" MEDIA_DASH_A="http://127.0.0.1:$MP/audio.mp4" \
-    MEDIA_VP9_V="http://127.0.0.1:$MP/v.webm" MEDIA_VP9_A="http://127.0.0.1:$MP/a.webm" \
+    MEDIA_AV1_V="http://127.0.0.1:$MP/video-av1.mp4" \
     MEDIA_FILE="http://127.0.0.1:$MP/file.mp4" MEDIA_IMAGE="$T/media/picture.png" SOFA_AUDIO_OUT=null \
     "$NODE" "$SRC/tools/lib/api/test-api.ts"
 fail=$?

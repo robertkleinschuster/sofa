@@ -1,4 +1,4 @@
 {
-  "code": "not_video",
-  "error": "Das ist kein Video."
+  "code": "bad_request",
+  "error": "Unbekanntes Videoformat."
 }

@@ -1,6 +1,6 @@
 // SFWebTranscode - the plan: what is copied, what is encoded and how, where the segments start.
 // Caps follow from what this Mac encodes in real time with room to spare (measured 2026-11-26 on the
-// i5-2500S, VP9 1080p60 source, docs/pwa.md §8): VideoToolbox 1080p30 2.3x real time (1080p60 only
+// i5-2500S, VP9 1080p60 source, docs/streaming.md "Encoders"): VideoToolbox 1080p30 2.3x real time (1080p60 only
 // 1.17x - too tight), x264 veryfast/zerolatency 1080p30 4.7x. So: at most 1080 lines and at most the
 // pixel rate of 1080p30 - a faster source keeps its size and loses every second frame (720p60 stays 60).
 // AV1 (SVT-AV1, measured 2026-11-27 on 20 s of a 50 fps broadcast): 720p50 2.65x real time, 1080p50
@@ -25,7 +25,7 @@ static const NSTimeInterval kProbeTimeout = 20;
     if (!(p.duration > 0)) { if (why) *why = @"no duration"; return nil; }
     SFSegmentPlan *plan = [SFSegmentPlan new];
     BOOL copyVideo = p.videoTag && [formats containsObject:p.videoTag];
-    // re-encoded where the browser plays the source as it is: into `reencode` (fewer bytes), when the
+    // re-encoded where the client plays the source as it is: into `reencode` (fewer bytes), when the
     // source isn't that already and Sofa has an encoder for it - else copied as before
     BOOL into = copyVideo && reencode && ![p.videoTag isEqualToString:reencode] && [formats containsObject:reencode]
              && [self capPlan:plan probe:p codec:reencode];
@@ -33,8 +33,8 @@ static const NSTimeInterval kProbeTimeout = 20;
     BOOL copyAudio = p.audioTag && p.audioCopyable && [formats containsObject:p.audioTag];
     BOOL noAudio = p.audioCodec == AV_CODEC_ID_NONE;
     if (p.mp4File && copyVideo && (noAudio || copyAudio)) { *asIs = YES; return nil; }
-    // an HLS presentation the browser decodes: its own HLS player reads it (an ADTS audio track isn't
-    // copyable into MP4, but the browser plays it)
+    // an HLS presentation the client decodes: its HLS player reads it (an ADTS audio track isn't
+    // copyable into MP4, but the player plays it)
     if (p.hls && copyVideo && (noAudio || [formats containsObject:p.audioTag ?: @""])) { *asIs = YES; return nil; }
     plan.videoURL = video; plan.audioURL = audio; plan.duration = p.duration; plan.originUs = p.originUs;
     NSArray *keys = keyframes.count > 1 ? keyframes : p.keyframes;
@@ -49,13 +49,13 @@ static const NSTimeInterval kProbeTimeout = 20;
     } else if ([formats containsObject:@"avc1"] && [self capPlan:plan probe:p codec:@"avc1"]) {
         plan.videoMode = SFSegmentModeEncode;
     } else {
-        if (why) *why = [NSString stringWithFormat:@"%@ - the browser decodes neither it nor H.264 (or no H.264 encoder here)", p.summary];
+        if (why) *why = [NSString stringWithFormat:@"%@ - the client decodes neither it nor H.264 (or no H.264 encoder here)", p.summary];
         return nil;
     }
     if (noAudio) plan.audioMode = SFSegmentModeNone;
     else if (copyAudio) plan.audioMode = SFSegmentModeCopy;
     else if ([formats containsObject:@"mp4a"]) plan.audioMode = SFSegmentModeEncode;
-    else { if (why) *why = [NSString stringWithFormat:@"%@ - the browser decodes neither its audio nor AAC", p.summary]; return nil; }
+    else { if (why) *why = [NSString stringWithFormat:@"%@ - the client decodes neither its audio nor AAC", p.summary]; return nil; }
     plan.inputs = [SFAVInputPool new];
     [p keepInputsIn:plan.inputs video:video audio:audio];   // the first job goes on with them
     SFLog(@"transcode: %@ -> %@ (%lu segments)", p.summary, [self describe:plan], (unsigned long)plan.starts.count);

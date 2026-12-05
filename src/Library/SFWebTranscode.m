@@ -11,7 +11,7 @@ static const NSUInteger kCacheBytes = 48 << 20;
 static NSTimeInterval IdleStop(void) { return SFDevSeconds(@"SOFA_TRANSCODE_IDLE", 45); }
 static const NSInteger kInit = -1;             // a waiter for the init segment
 
-NSString *const SFWebTranscodeBusyMessage = @"Gerade wird schon ein anderes Video für einen Browser umgewandelt – bitte später noch einmal versuchen.";
+NSString *const SFWebTranscodeBusyMessage = @"Gerade wird schon ein Video für ein anderes Gerät umgewandelt – bitte später noch einmal versuchen.";
 
 static __weak id gEncoding;                    // the session that encodes video (one at a time; guarded by the class)
 static NSUInteger gJobs;                       // job threads running (tests; guarded by the class)
@@ -93,8 +93,8 @@ static NSUInteger gJobs;                       // job threads running (tests; gu
         longest = MAX(longest, d);
         [body appendFormat:@"#EXTINF:%.3f,\ns/%lu.m4s\n", d, (unsigned long)i];
     }
-    // EXT-X-START: Safari's own player begins at the resume position (it would load segment 0 first, a
-    // job there and another one at the position); hls.js is told the same by its startPosition
+    // EXT-X-START: AVPlayer begins at the resume position (it would load segment 0 first, a job there
+    // and another one at the position)
     NSString *start = _start > 0 ? [NSString stringWithFormat:@"#EXT-X-START:TIME-OFFSET=%.3f,PRECISE=YES\n", _start] : @"";
     return [NSString stringWithFormat:@"#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:%d\n#EXT-X-MEDIA-SEQUENCE:0\n"
             "#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n%@#EXT-X-MAP:URI=\"init.mp4\"\n%@#EXT-X-ENDLIST\n",

@@ -8,7 +8,7 @@
 #   3  plain HTTP on the same port: anything is sent to https
 #   5  pages: info (apps, themes), Home, an app's start page with items and their stored dictionary
 #   6  marks: Später ansehen and watched written to the TV's database
-#   7  a DASH pair (H.264 + AAC fMP4, as YouTube's engine serves it for a browser) plays as HLS: master
+#   7  a DASH pair (H.264 + AAC fMP4, as YouTube's engine serves it to the iOS app) plays as HLS: master
 #      with codecs, media playlists with byte ranges, track bytes with Range through the relay
 #   8  player reports save the position (the store's rule); "closed" ends the stream; "failed" (the
 #      player's own words) is logged
@@ -18,28 +18,28 @@
 #  12  the TV ("Auf dem Fernseher abspielen", docs/api.md): an item opens in the TV's own player; another
 #      video playing there is replaced only when asked (409 names it), the same one plays on; Sofa's
 #      status follows the TV's player (a long poll answers at once on a change, waits when quiet);
-#      pause, play, stop; copy-protected items are refused; the browser's own stream of an item sent to
+#      pause, play, stop; copy-protected items are refused; the client's own stream of an item sent to
 #      the TV ends (one player per video and person)
-#  13  downloads from the browser (docs/api.md): started through the TV's download machinery (its
+#  13  downloads from the client (docs/api.md): started through the TV's download machinery (its
 #      message), progress in Sofa's status, done, Behalten, deleted, cancelled while waiting; a video
-#      without a resolver can't be; a downloaded source file plays in the browser from the media store
+#      without a resolver can't be; a downloaded source file plays on the client from the media store
 #      with its source gone
-#  14  the segmenter (docs/api.md): a downloaded video whose tracks the browser can't read as they are
-#      (VP9 + Opus WebM, as a stored YouTube video's) plays from the media store as HLS segments made on
-#      demand - not downloaded, the app's browser format as before; for H.264/AAC the video is encoded
-#      (the GPU's encoder, else x264) and the audio too, for a browser decoding VP9/Opus both are copied;
-#      checked with ffprobe: codecs, every segment starts with a keyframe at its place, the segments
-#      are continuous, audio and video start together, a seek starts a job there (the source's
-#      timeline), the job pauses ahead and stops when idle, closing ends it; another device's playback
-#      is not encoded meanwhile (its app's browser format instead); without any encoder the app's
-#      browser format; x264 when it is the only one
-#  15  a file (a mediathek's H.264 + AAC MP4) for a browser decoding AV1: re-encoded into AV1 by the segmenter
+#  14  the segmenter (docs/streaming.md): a downloaded video whose tracks Apple's HLS can't play (VP9 +
+#      Opus WebM, as a stored YouTube video's) plays from the media store as HLS segments made on demand
+#      - not downloaded, the app's client format (its session) as before; the video is encoded into H.264
+#      (the GPU's encoder, else x264), the audio into AAC; a stored AV1 track is copied for a client
+#      decoding AV1 (its Opus encoded), encoded for one that doesn't; checked with ffprobe: codecs, every
+#      segment starts with a keyframe at its place, the segments are continuous, audio and video start
+#      together, a seek starts a job there (the source's timeline), the job pauses ahead and stops when
+#      idle, closing ends it; another device's playback is not encoded meanwhile (its app's client format
+#      instead); without any encoder the app's client format; x264 when it is the only one
+#  15  a file (a mediathek's H.264 + AAC MP4) for a client decoding AV1: re-encoded into AV1 by the segmenter
 #      (720p50 kept, a keyframe opening every segment, also after a seek), the AAC copied; as it is for
-#      a browser without AV1
+#      a client without AV1
 #  16  an HLS presentation on demand (as ORF's: a video variant + a separate audio rendition, MPEG-TS
-#      timestamps from 11.4 s) for a browser decoding AV1: re-encoded into AV1, the audio into AAC, both
+#      timestamps from 11.4 s) for a client decoding AV1: re-encoded into AV1, the audio into AAC, both
 #      on the video's timeline from 0, a keyframe per segment, also after a seek; as the playlist for a
-#      browser without AV1
+#      client without AV1
 # Exit code 0 = all ok.
 set -u
 unset DYLD_INSERT_LIBRARIES
@@ -56,7 +56,7 @@ APPS=(); SRV=
 cleanup() {
   for p in ${APPS[@]+"${APPS[@]}"}; do kill "$p" 2>/dev/null; done
   [ -n "$SRV" ] && kill "$SRV" 2>/dev/null
-  for i in a b b2 c d e f g; do { defaults delete de.sofa.dev.$INST$i; rm -f "$HOME/Library/Preferences/de.sofa.dev.$INST$i.plist"; } >/dev/null 2>&1; done
+  for i in a b b2 c d e f g h; do { defaults delete de.sofa.dev.$INST$i; rm -f "$HOME/Library/Preferences/de.sofa.dev.$INST$i.plist"; } >/dev/null 2>&1; done
   [ $fail = 0 ] || [ -z "${WEBTEST_KEEP:-}" ] && rm -rf "$T" || echo "kept: $T"
 }
 trap cleanup EXIT
@@ -143,7 +143,7 @@ has "5: Home has the app tiles" "$(echo "$HOME_" | json '[(i.get("open"), i.get(
 APPPAGE=$(C "$U/api/v1/app/example")
 ITEM=$(echo "$APPPAGE" | json 'json.dumps(next(i for s in d["shelves"] for i in s["items"] if i.get("id")=="example:1")["d"])')
 has "5: an app page item carries its stored dictionary" "$ITEM" '"id": "example:1"'
-has "5: no settings action leaks into the browser" "$(echo "$HOME_" | json '[i.get("id") for s in d["shelves"] for i in s["items"]]')" "history:"
+has "5: no settings action leaks into the client" "$(echo "$HOME_" | json '[i.get("id") for s in d["shelves"] for i in s["items"]]')" "history:"
 case "$HOME_" in *'"settings:"'*) bad "5: the settings tile is a TV action";; *) ok "5: the settings tile is left out";; esac
 
 ST=$(C -d "{\"item\":$ITEM,\"later\":true}" "$U/api/v1/state")
@@ -152,7 +152,7 @@ sleep 1
 check "6: in the TV's database" "$(/opt/local/bin/sqlite3 "$DB" "select count(*) from watch_later where id='example:1'")" 1
 C -d "{\"item\":$ITEM,\"later\":false}" "$U/api/v1/state" >/dev/null
 
-PLAY=$(C -d "{\"item\":$ITEM}" "$U/api/v1/play")
+PLAY=$(C -d "$(body "$ITEM" formats='["hvc1","avc1","mp4a"]')" "$U/api/v1/play")
 check "7: plays as HLS" "$(echo "$PLAY" | json 'd.get("kind")')" hls
 [ "$(echo "$PLAY" | json 'd.get("kind")')" = hls ] || echo "        play answered: $PLAY"
 SURL=$(echo "$PLAY" | json 'd["url"]'); SID=$(echo "$PLAY" | json 'd["stream"]')
@@ -203,9 +203,9 @@ WANT=$(dd if="$T/media/x/file.mp4" bs=1 skip=100 count=32 2>/dev/null | od -An -
 check "9: its bytes with Range (media proxy -> relay)" "$GOT" "$WANT"
 grep -q "media-proxy: example:2 is file:example:2" "$LOG" && ok "9: through the media store (a track of the item)" || bad "9: the media proxy did not take the file"
 
-# a file for a browser decoding AV1 (iPhone 15 Pro and later, recent Macs): re-encoded into AV1, the AAC copied
+# a file for a client decoding AV1 (iPhone 15 Pro and later): re-encoded into AV1, the AAC copied
 P=$(C -d "$(body "$ITEM" formats='["av01","avc1","mp4a"]')" "$U/api/v1/play"); SID=$(echo "$P" | json 'd.get("stream","")')
-check "15: a file for an AV1 browser: AV1 segments (SVT-AV1), the AAC copied" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls libsvtav1+copy"
+check "15: a file for an AV1 client: AV1 segments (SVT-AV1), the AAC copied" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls libsvtav1+copy"
 logged 'transcode: .* -> libsvtav1 1280x720 50 fps' 5 && ok "15: ... 720p50 as the source" || bad "15: plan: $(grep 'transcode: .* ->' "$LOG" | tail -1)"
 check "15: ... 3 segments of 4 s" "$(C "$U/m/$SID/index.m3u8" | grep -c '^#EXTINF:4.000,')" 3
 check "15: init and segments 0-2 answer" "$(segs $SID 0 1 2)" "200 200 200 200"
@@ -218,19 +218,19 @@ check "15: a seek to the last segment" "$(segs $SID 2)" "200 200"
 has "15: ... opens with a keyframe at 8 s (+10 s)" "$(probe "$T/seg.mp4" | facts 4)" "video=200 first=18.000 keys=[18.0]"
 closed "$SID"
 P=$(C -d "$(body "$ITEM" formats='["avc1","mp4a"]')" "$U/api/v1/play")
-check "15: the same file for a browser without AV1: as it is" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "file -"
+check "15: the same file for a client without AV1: as it is" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "file -"
 closed "$(echo "$P" | json 'd["stream"]')"
 
-# the browser hands its playback over to the TV: its own stream of the item ends
+# the client hands its playback over to the TV: its own stream of the item ends
 R=$(C -w "\n%{http_code}" -d "$(body "$ITEM" at=2)" "$U/api/v1/tv/play")
-check "12: sent to the TV while the browser plays it" "$(echo "$R" | tail -1)" 200
+check "12: sent to the TV while the client plays it" "$(echo "$R" | tail -1)" 200
 [ "$(echo "$R" | tail -1)" = 200 ] || echo "        answered: $R"
-check "12: the browser's stream of it ended" "$(C -o /dev/null -w '%{http_code}' "$U$SURL")" 410
+check "12: the client's stream of it ended" "$(C -o /dev/null -w '%{http_code}' "$U$SURL")" 410
 grep -q "web: stream [0-9a-f]* ended (sent to the TV)" "$LOG" && ok "12: ... as sent to the TV" || bad "12: no 'sent to the TV' end in the log"
 logged 'player: resolve .*example:2' && ok "12: the TV's player opens it" || bad "12: the TV's player did not open it"
 C -d '{"action":"stop"}' "$U/api/v1/tv/control" >/dev/null
 
-# a download from the browser fills the media store from the source's file; it then plays from there
+# a download from the client fills the media store from the source's file; it then plays from there
 ST=$(C -d "$(body "$ITEM" download=true)" "$U/api/v1/state")
 has "13: a download starts (the TV's message)" "$(echo "$ST" | json 'd.get("message","")')" "eruntergeladen"
 logged 'downloads: done example:2' 60 && ok "13: done (filled through the media proxy)" || bad "13: the download did not finish: $(grep 'downloads:\|media-proxy' "$LOG" | tail -3)"
@@ -239,7 +239,7 @@ kill $SRV 2>/dev/null; wait $SRV 2>/dev/null; SRV=
 PLAY=$(C -d "$(body "$ITEM")" "$U/api/v1/play")
 SURL=$(echo "$PLAY" | json 'd.get("url","")')
 GOT=$(C -r 100-131 "$U$SURL" | od -An -tx1 | tr -d ' \n')
-check "13: with its source gone it plays in the browser from the media store" "$GOT" "$WANT"
+check "13: with its source gone it plays on the client from the media store" "$GOT" "$WANT"
 echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
 
 echo "==> instance b2: a source that answers with an error"
@@ -249,7 +249,7 @@ U="https://$NAME:$PORT"
 ITEM=$(itemjson example:2)
 for f in '["avc1","mp4a"]' '["av01","avc1","mp4a"]'; do
   R=$(C -w "\n%{http_code}" -d "$(body "$ITEM" formats="$f")" "$U/api/v1/play")
-  check "9: a gone source ($f): 502 upstream, not a stream the browser calls a format it can't play" \
+  check "9: a gone source ($f): 502 upstream, not a stream the player calls a format it can't play" \
     "$(echo "$R" | tail -1) $(echo "$R" | sed '$d' | json 'd.get("code","")')" "502 upstream"
 done
 logged 'web: example:2 - not opened, its source failed \(answered [0-9]+\)' 5 && ok "9: ... logged" || bad "9: no 'its source answers' line"
@@ -306,19 +306,19 @@ echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
 
 echo "==> instance d: the segmenter"
 serve_media
-EXTRA="SOFA_EXAMPLE_FILL=0.05 SOFA_TRANSCODE_IDLE=3 SOFA_EXAMPLE_BROWSER_VIDEO=http://127.0.0.1:$MP/media/x/video.mp4 SOFA_EXAMPLE_BROWSER_AUDIO=http://127.0.0.1:$MP/media/x/audio.mp4"
+EXTRA="SOFA_EXAMPLE_FILL=0.05 SOFA_TRANSCODE_IDLE=3 SOFA_EXAMPLE_CLIENT_VIDEO=http://127.0.0.1:$MP/media/x/video.mp4 SOFA_EXAMPLE_CLIENT_AUDIO=http://127.0.0.1:$MP/media/x/audio.mp4"
 PEERS=$OWN2
 start d "http://127.0.0.1:$MP/media/x/v.webm" "http://127.0.0.1:$MP/media/x/a.webm"
 U="https://$NAME:$PORT"
 ITEM=$(itemjson example:1)
 play() { C -d "$(body "$ITEM" formats="$1")" "$U/api/v1/play"; }
 P=$(play '["avc1","mp4a"]')
-check "14: not downloaded: the app's browser format (byte ranges)" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented", "-")')" "hls -"
+check "14: not downloaded: the app's client format (byte ranges)" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented", "-")')" "hls -"
 closed "$(echo "$P" | json 'd["stream"]')"
 C -d "$(body "$ITEM" download=true)" "$U/api/v1/state" >/dev/null
 logged 'downloads: done example:1' 30 && ok "14: downloaded (the media store)" || bad "14: the download did not finish"
-# H.264 + AAC (Safari): both encoded
-P=$(play '["avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")'); MODE=$(echo "$P" | json 'd.get("segmented","-")')
+# an iPhone (VP9 and Opus are none of Apple's HLS codecs): both encoded
+P=$(play '["av01","hvc1","avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")'); MODE=$(echo "$P" | json 'd.get("segmented","-")')
 case "$MODE" in h264_videotoolbox+aac|libx264+aac) ok "14: downloaded: from the store through the segmenter ($MODE)";; *) bad "14: segmented: '$MODE' ($P)";; esac
 if grep -q 'encoders here: h264_videotoolbox' "$LOG"; then check "14: ... with the GPU's encoder where there is one" "$MODE" h264_videotoolbox+aac
 else echo "  skip  14: no VideoToolbox encoder on this machine (x264 encodes)"; fi
@@ -348,15 +348,15 @@ check "14: after an idle stop a request makes it again" "$(C -o /dev/null -w '%{
 MARK=$(log_mark "$LOG")
 check "14: a seek while a job runs" "$(C -o /dev/null -w '%{http_code}' "$U/m/$SID/s/5.m4s") $(C -o /dev/null -w '%{http_code}' "$U/m/$SID/s/1.m4s")" "200 200"
 log_since $MARK "$LOG" | grep -qE "failed|struck|not used again" && bad "14: ... an encoder failed: $(log_since $MARK "$LOG" | grep -E 'failed|not used' | head -1)" || ok "14: ... no encoder failed"
-# another device meanwhile: not encoded (one at a time) - its app's browser format
+# another device meanwhile: not encoded (one at a time) - its app's client format
 P2=$(IP='[::1]' play '["avc1","mp4a"]')
-check "14: another device while one encodes: the app's browser format" "$(echo "$P2" | json 'd["kind"] + " " + d.get("segmented", "-")')" "hls -"
+check "14: another device while one encodes: the app's client format" "$(echo "$P2" | json 'd["kind"] + " " + d.get("segmented", "-")')" "hls -"
 logged "transcode: refused for stream" 5 && ok "14: ... logged as refused" || bad "14: no refusal logged"
 IP='[::1]' closed "$(echo "$P2" | json 'd["stream"]')"
 closed "$SID"
-logged "web: stream ${SID:0:6} ended \(closed by the browser\)" 5 && ok "14: closing ends it" || bad "14: the stream did not end"
+logged "web: stream ${SID:0:6} ended \(closed by the client\)" 5 && ok "14: closing ends it" || bad "14: the stream did not end"
 check "14: ... its segments are gone" "$(C -o /dev/null -w '%{http_code}' "$U/m/$SID/s/0.m4s")" 410
-# a seek's request, then a late one for far behind it (Safari: its prefetch at the old position) - the
+# a seek's request, then a late one for far behind it (a player's prefetch at the old position) - the
 # late one's job replaced the seek's, which then waited until the player asked again (2026-11-28: ~30 s)
 P=$(play '["avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")')
 MARK=$(log_mark "$LOG")
@@ -369,23 +369,12 @@ log_since $MARK "$LOG" | grep -q "segment 14 still waited for" && ok "14: ... th
 C --max-time 0.3 -o /dev/null "$U/m/$SID/s/12.m4s"
 logged "stream ${SID:0:6} segment 12 given up by the player" 5 && ok "14: a request the player gives up waits no more" || bad "14: the given-up request is not noticed"
 closed "$SID"
-# a browser decoding VP9 and Opus (Firefox, Chrome): both copied
-P=$(play '["vp09","av01","opus","avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")')
-check "14: VP9 + Opus decoded by the browser: copied" "$(echo "$P" | json 'd.get("segmented","-")')" "copy+copy"
-check "14: ... init and two segments" "$(segs $SID 0 1)" "200 200 200"
-F=$(probe "$T/seg.mp4" | facts 4)
-has "14: ... VP9 + Opus in fMP4, from a keyframe" "$F" "codecs=vp9,opus"
-has "14: ... 8 s from 0" "$F" "video=400 first=10.000"
-closed "$SID"
-P=$(play '["vp09","mp4a"]')
-check "14: VP9 but no Opus: video copied, audio encoded" "$(echo "$P" | json 'd.get("segmented","-")')" "copy+aac"
-closed "$(echo "$P" | json 'd["stream"]')"
 echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
 
 for enc in none libx264; do
   inst=e; [ $enc = libx264 ] && inst=f
   echo "==> instance $inst: encoders: $enc"
-  EXTRA="SOFA_EXAMPLE_FILL=0.05 SOFA_TRANSCODE_ENCODERS=$enc SOFA_EXAMPLE_BROWSER_VIDEO=http://127.0.0.1:$MP/media/x/video.mp4 SOFA_EXAMPLE_BROWSER_AUDIO=http://127.0.0.1:$MP/media/x/audio.mp4"
+  EXTRA="SOFA_EXAMPLE_FILL=0.05 SOFA_TRANSCODE_ENCODERS=$enc SOFA_EXAMPLE_CLIENT_VIDEO=http://127.0.0.1:$MP/media/x/video.mp4 SOFA_EXAMPLE_CLIENT_AUDIO=http://127.0.0.1:$MP/media/x/audio.mp4"
   start $inst "http://127.0.0.1:$MP/media/x/v.webm" "http://127.0.0.1:$MP/media/x/a.webm"
   U="https://$NAME:$PORT"
   ITEM=$(itemjson example:1)
@@ -393,7 +382,7 @@ for enc in none libx264; do
   logged 'downloads: done example:1' 30 || bad "14: the download did not finish ($enc)"
   P=$(play '["avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")')
   if [ $enc = none ]; then
-    check "14: no H.264 encoder: the app's browser format" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented", "-")')" "hls -"
+    check "14: no H.264 encoder: the app's client format" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented", "-")')" "hls -"
     logged 'transcode: H.264 encoders here: none' 5 && ok "14: ... none found" || bad "14: encoders not reported"
   else
     check "14: x264 the only encoder: it encodes" "$(echo "$P" | json 'd.get("segmented","-")')" "libx264+aac"
@@ -405,13 +394,43 @@ for enc in none libx264; do
   echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
 done
 
-echo "==> instance g: an HLS presentation for an AV1 browser"
+echo "==> instance h: a stored AV1 + Opus pair"
+EXTRA="SOFA_EXAMPLE_FILL=0.05 SOFA_TRANSCODE_IDLE=3"
+start h "http://127.0.0.1:$MP/media/x/v-av1.webm" "http://127.0.0.1:$MP/media/x/a.webm"
+U="https://$NAME:$PORT"
+ITEM=$(itemjson example:1)
+C -d "$(body "$ITEM" download=true)" "$U/api/v1/state" >/dev/null
+logged 'downloads: done example:1' 30 && ok "14: an AV1 + Opus pair downloaded" || bad "14: the AV1 download did not finish"
+# an iPhone with an AV1 decoder: the AV1 track copied (its keyframes: the WebM cues), the Opus into AAC
+P=$(play '["av01","hvc1","avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")')
+check "14: stored AV1 for an AV1 client: copied, the Opus as AAC" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls copy+aac"
+check "14: ... 15 segments (from keyframe to keyframe, 4 s apart)" "$(C "$U/m/$SID/index.m3u8" | grep -c '^s/')" 15
+check "14: ... init and segments 0-1 answer" "$(segs $SID 0 1)" "200 200 200"
+F=$(probe "$T/seg.mp4" | facts 4)
+has "14: ... AV1 + AAC in fMP4" "$F" "codecs=av1,aac"
+has "14: ... 8 s from 0 (+10 s), the source's keyframes (one a second), no gap" "$F" "video=400 first=10.000 keys=[10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0] maxgap=0.020"
+A0=$(echo "$F" | sed -n 's/.*audio=[0-9]* first=\([0-9.]*\).*/\1/p')
+/opt/local/bin/python3.14 -I -c "import sys; sys.exit(0 if abs($A0 - 10.0) < 0.05 else 1)" && ok "14: ... A/V start together ($A0)" || bad "14: AV1 copy: audio starts at $A0"
+MARK=$(log_mark "$LOG")
+check "14: ... a seek to 20 s" "$(segs $SID 5)" "200 200"
+has "14: ... opens with the source's keyframe at 20 s (+10 s)" "$(probe "$T/seg.mp4" | facts 4)" "video=200 first=30.000 keys=[30.0, 31.0, 32.0, 33.0]"
+log_since $MARK "$LOG" | grep -q "job from segment 5" && ok "14: ... a new job from there" || bad "14: the AV1 seek made no job at 5"
+closed "$SID"
+# a client without an AV1 decoder: the AV1 decoded (dav1d) and encoded into H.264
+P=$(play '["hvc1","avc1","mp4a"]'); SID=$(echo "$P" | json 'd.get("stream","")'); MODE=$(echo "$P" | json 'd.get("segmented","-")')
+case "$MODE" in h264_videotoolbox+aac|libx264+aac) ok "14: stored AV1 for a client without AV1: encoded ($MODE)";; *) bad "14: AV1 for H.264: '$MODE' ($P)";; esac
+check "14: ... init and segment 0 answer" "$(segs $SID 0)" "200 200"
+has "14: ... H.264 + AAC, a keyframe opening the segment" "$(probe "$T/seg.mp4" | facts 4)" "codecs=h264,aac"
+closed "$SID"
+echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
+
+echo "==> instance g: an HLS presentation for an AV1 client"
 EXTRA=""
 start g "http://127.0.0.1:$MP/media/hls/master.m3u8"
 U="https://$NAME:$PORT"
 ITEM=$(itemjson example:2)
 P=$(C -d "$(body "$ITEM" formats='["av01","avc1","mp4a"]')" "$U/api/v1/play"); SID=$(echo "$P" | json 'd.get("stream","")')
-check "16: HLS (video variant + audio rendition) for an AV1 browser: AV1 segments, the audio as AAC" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls libsvtav1+aac"
+check "16: HLS (video variant + audio rendition) for an AV1 client: AV1 segments, the audio as AAC" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls libsvtav1+aac"
 check "16: ... 3 segments of 4 s" "$(C "$U/m/$SID/index.m3u8" | grep -c '^#EXTINF:4.000,')" 3
 check "16: init and segments 0-2 answer" "$(segs $SID 0 1 2)" "200 200 200 200"
 F=$(probe "$T/seg.mp4" | facts 4)
@@ -426,7 +445,7 @@ A0=$(echo "$F" | sed -n 's/.*audio=[0-9]* first=\([0-9.]*\).*/\1/p')
 /opt/local/bin/python3.14 -I -c "import sys; sys.exit(0 if abs($A0 - 18.0) < 0.05 else 1)" && ok "16: ... the audio with it ($A0)" || bad "16: audio of the seek starts at $A0"
 closed "$SID"
 P=$(C -d "$(body "$ITEM" formats='["avc1","mp4a"]')" "$U/api/v1/play")
-check "16: the same for a browser without AV1: the playlist as it is" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls -"
+check "16: the same for a client without AV1: the playlist as it is" "$(echo "$P" | json 'd["kind"] + " " + d.get("segmented","-")')" "hls -"
 closed "$(echo "$P" | json 'd["stream"]')"
 echo quit 1<>"$FIFO" 2>/dev/null; dev_wait_exit $APP || kill $APP 2>/dev/null
 

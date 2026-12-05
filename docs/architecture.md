@@ -55,34 +55,35 @@ Dependency rules, enforced by `tools/check-arch` (part of `tools/test-all`):
 - No app identifiers or ref namespaces as string literals (`@"youtube"`, `@"yt:…"`) outside
   `src/Apps`.
 
-## Sofa im Browser (docs/pwa.md)
+## The web API (docs/api.md, docs/streaming.md)
 
-A second UI - the PWA in `pwa/` (TypeScript, GitHub Pages) - on the same backend, served by
-`SFWebServer` (Shell, port 7443, TLS on the tailnet addresses only):
+The iOS app (`ios/`, docs/ios.md) uses the same backend through a web API served by `SFWebServer`
+(Shell, port 7443, TLS on the tailnet addresses only):
 - Core: `SFLocalHTTP` (+ `SFHTTPSecurity`: TLS by `SFTLS`, all addresses with an accept filter),
-  `SFTailnet` (read-only `tailscale status`/`cert`), `SFLoopbackClient` (relays Sofa's own local
+  `SFTailnet` (read-only `tailscale status`/`whois`/`cert`), `SFLoopbackClient` (relays Sofa's own local
   routes).
-- Library: `SFWebDevices` (pairing, token hashes, table `web_devices`), `SFWebItems` (pages and
-  items as JSON, page handles), `SFWebImages` (signed picture paths), `SFWebHLS` (a DASH pair's
-  init as HLS playlists), `SFWebStreams` (+Serve: the browser's playbacks through the media proxy,
-  the engines and downloads; capability paths), `SFWebTV` (an item sent to the TV's own player through
-  the shell's `SFPlayerHost`; what the TV plays, pause/play/stop), `SFWebStatus` (the long-polled
-  status: the TV and the downloads on their way). Downloads from the browser go to `SFDownloads` itself.
-  The segmenter (docs/pwa.md §8: what the browser can't play as it is, as HLS segments made on demand,
-  tracks copied or encoded): `SFAVInput` (+`SFAVProbe`), `SFSegmentTrack` (`SFSegmentCopy`,
-  `SFSegmentVideo`, `SFSegmentAudio`), `SFSegmentJob`, `SFWebTranscode` (+Plan), `SFWebStreams+Transcode`
-  - on the FFmpeg libraries libmpv uses (Sofa links them itself).
-- Apps reach it only through the `SFApp` contract: `resolveForBrowser:formats:done:` (a format the
-  client decodes, chosen from its `formats` in its order - YouTube: the engine's session in those codecs; an item complete in the media store resolves as on
-  the TV and goes through the segmenter, this only as the fallback) and `playback:reports:`.
-- Shell: `SFWebServer` (+API: the routes - `/api/v1/...` and the unversioned alias, `/discover` on plain
-  HTTP; hands its player host to `SFWebTV` at launch), `SFWebPairScreen` (Einstellungen → Sofa im
-  Browser: the code and its pairing link as a QR code, the devices with their client).
-- The contract: `api/openapi.yaml` (docs/api.md), the one source for the PWA and the native apps;
-  `tools/test-api` checks the server against it. Every error answer is `SFWebError(code, message)`
-  (Library `SFWebErrors`: the stable codes, listed in the spec - the test compares both lists).
-  `SFWebDevices` also keeps each device's client (`SFWebClient`: web/ios/android, app, version).
-  Framework `SFQRCode`: a QR encoder (ISO 18004, no dependency) for the pairing screen.
+- Library: `SFWebAccess` (who may: the tailnet's identity of a request's address, the owner's untagged
+  devices), `SFWebItems` (pages and items as JSON, page handles), `SFWebImages` (signed picture paths),
+  `SFWebStreams` (+Serve: the client's playbacks through the media proxy, the engines and downloads;
+  capability paths), `SFWebHLS` (a DASH pair's init as HLS playlists), `SFWebTV` (an item sent to the
+  TV's own player through the shell's `SFPlayerHost`; what the TV plays, pause/play/stop),
+  `SFWebStatus` (the long-polled status: the TV and the downloads on their way), `SFWebIOSApp` (the
+  app's install page). Downloads go to `SFDownloads` itself. The segmenter (docs/streaming.md: what the
+  client can't play as it is, as HLS segments made on demand, tracks copied or encoded): `SFAVInput`
+  (+`SFAVProbe`), `SFSegmentTrack` (`SFSegmentCopy`, `SFSegmentVideo`, `SFSegmentAudio`), `SFSegmentJob`,
+  `SFWebTranscode` (+Plan), `SFWebStreams+Transcode` - on the FFmpeg libraries libmpv uses (Sofa links
+  them itself).
+- Apps reach it only through the `SFApp` contract: `resolveForWebClient:formats:done:` (a format the
+  client decodes, chosen from its `formats` in its order - YouTube: the engine's session in those
+  codecs; an item complete in the media store resolves as on the TV and goes through the segmenter, this
+  only as the fallback) and `playback:reports:`.
+- Shell: `SFWebServer` (+API: the routes - `/api/v1/...`, `/discover` on plain HTTP; hands its player
+  host to `SFWebTV` at launch), `SFWebAccessScreen` (Einstellungen → Sofa auf dem iPhone: the install
+  page's address and QR code, the owner, the devices seen). Framework `SFQRCode`: a QR encoder (ISO
+  18004, no dependency).
+- The contract: `api/openapi.yaml` (docs/api.md); `tools/test-api` checks the server against it. Every
+  error answer is `SFWebError(code, message)` (Library `SFWebErrors`: the stable codes, listed in the
+  spec - the test compares both lists).
 
 ## The app contract: `SFApp`
 

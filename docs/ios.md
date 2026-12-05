@@ -1,9 +1,9 @@
 # Sofa for iOS
 
 Status: design 2026-12-05, being built. The native client of Sofa for iPhone and iPad. It talks to the Sofa
-on the TV over the tailnet through the web API (docs/api.md, `api/openapi.yaml`), like the PWA does today.
-**The iOS app is the only client besides the TV.** Once it can do everything the PWA does, the PWA goes,
-and the API is reshaped for what the app needs (below, "API after the PWA") - no Android client.
+on the TV over the tailnet through the web API (docs/api.md, `api/openapi.yaml`; playback:
+docs/streaming.md). **The iOS app is the only client besides the TV** - the PWA went on 2026-12-05 and
+the API is shaped for what the app needs (Apple's HLS codecs; below, "Open in the API") - no Android client.
 
 ## Toolchain: built on the iMac (Mac OS X 10.9), no Xcode
 
@@ -132,5 +132,4 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
 ## Open in the API
 
 - what the TV's options menu offers for its own library and the API doesn't reach yet: Platz schaffen,
-  Alle Downloads löschen (a show's);
-- `formats` negotiation for browsers (hls.js, MSE) goes; the app's set is Apple's HLS codecs.
+  Alle Downloads löschen (a show's).

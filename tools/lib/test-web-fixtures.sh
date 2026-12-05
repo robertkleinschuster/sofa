@@ -1,6 +1,6 @@
 # test-web's fixtures (sourced by tools/test-web; $SRC, $T set): a certificate for the test name, the
-# media (H.264/AAC fMP4 pair, a stored YouTube video's VP9 + Opus WebM, a mediathek's MP4, an ORF-like
-# HLS presentation), and a Range-capable local source (serve_media, its port in MP).
+# media (H.264/AAC fMP4 pair, a stored YouTube video's VP9 or AV1 + Opus WebM, a mediathek's MP4, an
+# ORF-like HLS presentation), and a Range-capable local source (serve_media, its port in MP).
 NAME=sofa-test.invalid
 /opt/local/bin/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$T/k.pem" -out "$T/c.pem" \
   -days 2 -subj "/CN=$NAME" -addext "subjectAltName=DNS:$NAME" 2>/dev/null || { echo "openssl failed"; exit 1; }
@@ -10,6 +10,9 @@ cp "$SRC/tests/fixtures/web/video.mp4" "$SRC/tests/fixtures/web/audio.mp4" "$T/m
 /opt/local/bin/ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=50 -t 60 -c:v libvpx-vp9 -b:v 300k -g 50 -deadline realtime -cpu-used 8 \
   "$T/media/x/v.webm" && /opt/local/bin/ffmpeg -v error -y -f lavfi -i sine=f=440:d=60 -c:a libopus -b:a 48k "$T/media/x/a.webm" \
   || { echo "ffmpeg failed"; exit 1; }
+# ... and its AV1 kind (SVT-AV1, closed GOPs, a keyframe every second; SVT reports to stderr itself)
+/opt/local/bin/ffmpeg -v error -y -f lavfi -i testsrc2=size=640x360:rate=50 -t 60 -c:v libsvtav1 -preset 12 -crf 45 -g 50 \
+  -svtav1-params irefresh-type=2 "$T/media/x/v-av1.webm" 2>"$T/svtav1.log" || { echo "ffmpeg (AV1) failed"; cat "$T/svtav1.log"; exit 1; }
 # a mediathek's kind of file: H.264 720p50 + AAC in one MP4 (small: 12 s, a static-ish pattern)
 /opt/local/bin/ffmpeg -v error -y -f lavfi -i testsrc2=size=1280x720:rate=50 -f lavfi -i sine=d=12 -t 12 -c:v libx264 -preset ultrafast \
   -b:v 400k -pix_fmt yuv420p -c:a aac -movflags +faststart "$T/media/x/file.mp4" || { echo "ffmpeg failed"; exit 1; }

@@ -25,7 +25,7 @@ static const NSUInteger kPerDevice = 3;             // a device's streams at onc
 static const NSTimeInterval kHeaderTimeout = 60;    // a track's header ranges (the engine's first SABR answer)
 static const NSUInteger kHeaderPiece = 16;
 
-static NSString *const kNotForBrowser = @"Dieses Video lässt sich im Browser nicht abspielen.";
+static NSString *const kNotPlayable = @"Dieses Video lässt sich auf diesem Gerät nicht abspielen.";
 static NSString *const kSourceFailed = @"Die Quelle des Videos antwortet nicht – vielleicht ist es nicht mehr verfügbar.";
 static const NSTimeInterval kSourceCheckTimeout = 20;   // the first two bytes of a source the segmenter could not open
 
@@ -95,7 +95,19 @@ static NSString *NewID(void) {
 
 #pragma mark Opening
 
-// A codec string's sample entry ("avc1.64002a" -> "avc1", "mp4a.40.2" -> "mp4a"), as SFAVBrowserCodec names it
+NSArray *SFWebStreamFormats(id formats) {
+    if (!formats) return @[@"avc1", @"mp4a"];
+    if (![formats isKindOfClass:[NSArray class]]) return nil;
+    NSArray *known = @[@"avc1", @"hvc1", @"av01", @"mp4a"];   // SFAVHLSCodec's names
+    NSMutableOrderedSet *f = [NSMutableOrderedSet new];
+    for (id c in formats) {
+        if (![c isKindOfClass:[NSString class]] || ![known containsObject:c]) return nil;
+        [f addObject:c];
+    }
+    return f.array;
+}
+
+// A codec string's sample entry ("avc1.64002a" -> "avc1", "mp4a.40.2" -> "mp4a"), as SFAVHLSCodec names it
 static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByString:@"."].firstObject lowercaseString]; }
 
 - (void)play:(SFItem *)item device:(NSString *)device formats:(NSArray *)order done:(void (^)(NSDictionary *, NSInteger, NSString *, NSString *))done {
@@ -113,13 +125,13 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
             });
         };
     };
-    if (![app respondsToSelector:@selector(resolveForBrowser:formats:done:)] || ![[app refPrefixes] containsObject:SFRefPrefix(ref) ?: @""]) {
+    if (![app respondsToSelector:@selector(resolveForWebClient:formats:done:)] || ![[app refPrefixes] containsObject:SFRefPrefix(ref) ?: @""]) {
         [item resolveURL:resolved(nil)];
         return;
     }
-    dispatch_block_t online = ^{ [app resolveForBrowser:ref formats:order done:resolved(nil)]; };
-    // an app with a browser format of its own (YouTube: an H.264 session) - but a copy complete in the media
-    // store plays from there (the segmenter makes it playable, docs/pwa.md §8); online if that can't be
+    dispatch_block_t online = ^{ [app resolveForWebClient:ref formats:order done:resolved(nil)]; };
+    // an app with a client format of its own (YouTube: a session in the client's codecs) - but a copy complete
+    // in the media store plays from there (the segmenter makes it playable, docs/streaming.md); online if that can't be
     if ([[SFDownloads shared].mediaStore itemIsComplete:item.identifier]) [item resolveURL:resolved(online)];
     else online();
 }
@@ -133,12 +145,12 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     s.source = SFMPVSourceFor(url) ?: @{};
     s.live = item.kind == SFItemLive || [s.source[@"live"] boolValue];
     s.lastUsed = s.opened = [NSDate timeIntervalSinceReferenceDate];
-    if (!s.identifier) { done(nil, 500, SFWebErrInternal, kNotForBrowser); return; }
-    // what can't be: the fallback (the app's browser format) or the viewer is told
+    if (!s.identifier) { done(nil, 500, SFWebErrInternal, kNotPlayable); return; }
+    // what can't be: the fallback (the app's client format) or the viewer is told
     void (^cannot)(NSString *) = ^(NSString *message) {
         [self endSession:s app:app];
         if (fallback) fallback();
-        else done(nil, 415, [message isEqualToString:SFWebTranscodeBusyMessage] ? SFWebErrEncoderBusy : SFWebErrNotPlayable, message ?: kNotForBrowser);
+        else done(nil, 415, [message isEqualToString:SFWebTranscodeBusyMessage] ? SFWebErrEncoderBusy : SFWebErrNotPlayable, message ?: kNotPlayable);
     };
     NSString *v = str(s.source[@"video"]), *a = str(s.source[@"audio"]);
     if (v && a) { [self openPair:s video:v audio:a app:app formats:formats cannot:cannot done:done]; return; }
@@ -162,8 +174,8 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
         if (!prefix) { cannot(nil); return; }
         s.prefixes = @[prefix];
     }
-    // on demand (a mediathek's MP4 or HLS, online or downloaded) for a browser decoding AV1: re-encoded
-    // into it - less than half the bytes over the viewer's line (docs/pwa.md §8); as before when that can't be
+    // on demand (a mediathek's MP4 or HLS, online or downloaded) for a client decoding AV1: re-encoded
+    // into it - less than half the bytes over the viewer's line (docs/streaming.md); as before when that can't be
     NSString *reencode = !s.live && [formats containsObject:@"av01"] ? @"av01" : nil;
     if (s.kind == SFWebStreamHLS && reencode) {
         [self reencodeHLS:s formats:formats done:^(BOOL segmented) {
@@ -173,7 +185,7 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     }
     if (s.kind == SFWebStreamHLS || s.live) { [self opened:s app:app duration:item.duration done:done]; return; }
     if (!stored && !reencode) { [self source:s answers:local app:app then:^{ [self opened:s app:app duration:item.duration done:done]; } done:done]; return; }
-    // a stored file: as it is where the browser plays it (an MP4 of its codecs), else through the segmenter
+    // a stored file: as it is where the client plays it (an MP4 of its codecs), else through the segmenter
     NSString *input = url.isFileURL ? url.path : local.absoluteString;
     [self segment:s video:input audio:nil keyframes:nil formats:formats reencode:reencode done:^(BOOL segmented, BOOL asIs, NSString *why) {
         void (^go)(void) = ^{ [self opened:s app:app duration:segmented ? s.transcode.duration : item.duration done:done]; };
@@ -183,8 +195,8 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     }];
 }
 
-// An online file is handed to the browser only while its source answers: a dead one (a depublished
-// item, a server failing) would reach the browser as an error it calls a format it can't play - the
+// An online file is handed to the client only while its source answers: a dead one (a depublished
+// item, a server failing) would reach the player as an error it calls a format it can't play - the
 // viewer is told the source failed instead (2026-12-01)
 - (void)source:(SFWebStream *)s answers:(NSURL *)local app:(Class<SFApp>)app then:(dispatch_block_t)then
           done:(void (^)(NSDictionary *, NSInteger, NSString *, NSString *))done {
@@ -199,8 +211,8 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     });
 }
 
-// A DASH pair: the browser reads the tracks' byte ranges itself where they are fragmented MP4 of codecs it
-// decodes (YouTube's browser session: H.264 or AV1 + AAC); else the segmenter (a stored video's WebM, Opus)
+// A DASH pair: the client reads the tracks' byte ranges itself where they are fragmented MP4 of codecs it
+// decodes (YouTube's session: AV1 or H.264 + AAC); else the segmenter (a stored video's WebM: VP9/AV1, Opus)
 - (void)openPair:(SFWebStream *)s video:(NSString *)v audio:(NSString *)a app:(Class<SFApp>)app formats:(NSSet *)formats
           cannot:(void (^)(NSString *))cannot done:(void (^)(NSDictionary *, NSInteger, NSString *, NSString *))done {
     s.video = [NSURL URLWithString:v]; s.audio = [NSURL URLWithString:a];
@@ -222,9 +234,9 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
             if (vt) { keys = [NSMutableArray new]; double t = 0; for (NSArray *seg in vt.segments) { [keys addObject:@(t)]; t += [seg[2] doubleValue]; } }
             [self segment:s video:v audio:a keyframes:keys formats:formats reencode:nil done:^(BOOL segmented, BOOL asIs, NSString *why2) {
                 if (segmented) { [self opened:s app:app duration:s.transcode.duration done:done]; return; }
-                SFLog(@"web: %@ - no segments (%@; the browser decodes %@)", s.item.identifier, why2 ?: why ?: @"?",
+                SFLog(@"web: %@ - no segments (%@; the client decodes %@)", s.item.identifier, why2 ?: why ?: @"?",
                       [[formats.allObjects sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@" "]);
-                if (pair) byRanges();   // the browser says itself what it can't decode
+                if (pair) byRanges();   // the player says itself what it can't decode (its "failed" report)
                 else cannot([why2 isEqualToString:SFWebTranscodeBusyMessage] ? why2 : nil);
             }];
         });
@@ -283,7 +295,7 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     if (!s || (device && ![s.device isEqualToString:device])) return 404;   // nil: asked on the stream's own capability path
     NSString *st = str(state[@"state"]);
     if (![@[@"playing", @"paused", @"buffering", @"ended", @"closed", @"failed"] containsObject:st ?: @""]) return 400;
-    // the player's own error (its words, for the log: what the browser saw - a format, the network, a
+    // the player's own error (its words, for the log: what the player saw - a format, the network, a
     // decoder); the stream stays for a retry or the close that follows
     if ([st isEqualToString:@"failed"]) {
         NSString *why = str(state[@"error"]) ?: @"?";
@@ -316,7 +328,7 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     }
     if ([st isEqualToString:@"closed"]) {
         @synchronized (self) { [_streams removeObjectForKey:s.identifier]; }
-        [self ended:s why:@"closed by the browser"];
+        [self ended:s why:@"closed by the client"];
     }
     return 200;
 }
@@ -382,7 +394,7 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
     SFLog(@"web: stream %@ ended (%@)", [s.identifier substringToIndex:6], why);
 }
 
-// the app's side of a stream that ends without the browser's "closed" (its view is over)
+// the app's side of a stream that ends without the client's "closed" (its view is over)
 - (void)endSession:(SFWebStream *)s app:(Class<SFApp>)app {
     if ([app respondsToSelector:@selector(playback:reports:)]) [app playback:s.source reports:@{@"state": @"closed"}];
 }

@@ -43,13 +43,13 @@ extern NSString *const SFYTEngineSessionsLostNotification;
 - (BOOL)preloadOnFocus:(NSString *)videoID;
 @end
 
-@interface SFYTEngine (Browser)   // SFYTEngine+Browser.m
-// A session for a client of the web API (Sofa im Browser, the native apps; docs/pwa.md §3, docs/api.md
-// "Formats"): the same page, identity and pacing as the TV's sessions - one more session of the one
-// client, never another client - up to 1080p, in the codecs the client decodes (`formats`, its order of
-// preference: SFYTBrowserCodecs): browsers and iOS H.264 + AAC, a native Android VP9/AV1 + Opus as on
-// the TV. Its tracks are buffer in the media store; the item's own format (downloads) stays the TV's.
-- (void)openForBrowser:(NSString *)videoID formats:(NSArray *)formats done:(void (^)(NSDictionary *r, NSError *e))done;
+@interface SFYTEngine (WebClient)   // SFYTEngine+WebClient.m
+// A session for the web API's client (the iOS app; docs/streaming.md, docs/api.md "Playing: formats"):
+// the same page, identity and pacing as the TV's sessions - one more session of the one client, never
+// another client - up to 1080p, in the codecs the client decodes (`formats`, its order of preference:
+// SFYTWebClientCodecs): AV1 or H.264 + AAC, fragmented MP4 it reads by byte ranges. Its tracks are
+// buffer in the media store; the item's own format (downloads) stays the TV's.
+- (void)openForWebClient:(NSString *)videoID formats:(NSArray *)formats done:(void (^)(NSDictionary *r, NSError *e))done;
 @end
 
 @interface SFYTEngine (Rest)   // SFYTEngine+Rest.m

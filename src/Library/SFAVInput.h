@@ -1,16 +1,17 @@
 // SFAVInput - one track of a media source read with libavformat (the FFmpeg libraries libmpv uses,
-// bundled in Contents/Frameworks), for the browser segmenter (SFSegmentJob, docs/pwa.md §8): a file
+// bundled in Contents/Frameworks), for the segmenter (SFSegmentJob, docs/streaming.md): a file
 // or a local route (Sofa's media proxy, the YouTube engine's stored sessions - http://127.0.0.1),
 // only the packets of the chosen stream, every blocking read bounded by a deadline and cancellable
-// from another thread. Also what a source is (SFAVProbe): codecs as the browser names them, size,
+// from another thread. Also what a source is (SFAVProbe): codecs as Apple's HLS names them, size,
 // frame rate, duration and the keyframes its index names - read from the container, never guessed.
 #import <Foundation/Foundation.h>
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
 
-// RFC 6381 sample entry of a codec as browsers name it in MediaSource.isTypeSupported - avc1, hvc1,
-// vp09, av01, mp4a (AAC), opus; nil for codecs a browser plays in no MP4 (the segmenter encodes those)
-NSString *SFAVBrowserCodec(enum AVCodecID codec);
+// The sample entry (RFC 6381) of a codec Apple's HLS plays in fragmented MP4 - avc1, hvc1, av01, mp4a
+// (AAC) - the names of the web API's `formats`; nil for any other (the segmenter encodes those: VP9,
+// Opus, MPEG-2, AC-3, ...)
+NSString *SFAVHLSCodec(enum AVCodecID codec);
 
 @interface SFAVInput : NSObject
 // Opens `url` (a path or an http://127.0.0.1 route) and picks the best stream of `type`; nil + *why
@@ -50,12 +51,12 @@ NSString *SFAVBrowserCodec(enum AVCodecID codec);
 @interface SFAVProbe : NSObject
 + (instancetype)probeVideo:(NSString *)videoURL audio:(NSString *)audioURL timeout:(NSTimeInterval)seconds error:(NSString **)why;
 @property (nonatomic, readonly) enum AVCodecID videoCodec, audioCodec;   // AV_CODEC_ID_NONE: no such track
-@property (nonatomic, readonly, copy) NSString *videoTag, *audioTag;     // SFAVBrowserCodec (nil: none / not in MP4)
-@property (nonatomic, readonly) BOOL audioCopyable;   // its packets go into MP4 as they are (AAC with its config, Opus)
+@property (nonatomic, readonly, copy) NSString *videoTag, *audioTag;     // SFAVHLSCodec (nil: none / not one of Apple's HLS codecs)
+@property (nonatomic, readonly) BOOL audioCopyable;   // its packets go into MP4 as they are (AAC with its config)
 @property (nonatomic, readonly) int width, height, bitDepth;
 @property (nonatomic, readonly) double fps, duration;                    // frames per second, seconds
-@property (nonatomic, readonly) BOOL mp4File;                            // one MP4 file (video + audio) a browser reads as is
-@property (nonatomic, readonly) BOOL hls;                                // an HLS media playlist (the browser's HLS player reads it as is)
+@property (nonatomic, readonly) BOOL mp4File;                            // one MP4 file (video + audio) the client's player reads as is
+@property (nonatomic, readonly) BOOL hls;                                // an HLS media playlist (the client's player reads it as is)
 // The timeline's start in the video's timestamps (µs): a broadcast container's (HLS, MPEG-TS) first
 // video timestamp - they don't start at 0 by design (a packager's 10 s, a channel's clock); 0 for a
 // file (MP4, WebM: their timestamps are the timeline, edit lists and pre-skip included). The audio of

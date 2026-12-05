@@ -62,15 +62,15 @@ typedef void (^SFAvailabilityDone)(NSInteger online);
 + (void)storedRangesOf:(NSDictionary *)source done:(void (^)(NSArray *ranges))done;   // what of a session's video is on disk, @[@[start s, end s]] exact (nil: not known); done on main
 + (BOOL)playbackLiveEnded:(NSDictionary *)source done:(void (^)(BOOL ended))done;   // session live playlist ended: broadcast over or lost? NO = not a live session stream (done not called)
 + (void)upNextForItem:(SFItem *)item done:(void (^)(SFItem *next))done;   // autoplay recommendation (from half time)
-// --- playback in a client of the web API (Sofa im Browser, the native apps; docs/pwa.md, docs/api.md):
-//     the same resolver, in a format the client decodes - `formats`: its codecs (SFAVBrowserCodec names:
-//     avc1, hvc1, vp09, av01, mp4a, opus) in its order of preference. done(url, nil) with the stream
-//     description attached (SFMPVSourceFor): a `video` + `audio` pair of tracks (fragmented MP4 is read
-//     by byte ranges; anything else goes through the segmenter, copied), or url itself a file or an HLS
-//     playlist. Absent: resolve: (a source whose files and HLS play in a browser as they are). ---
-+ (void)resolveForBrowser:(NSString *)ref formats:(NSArray *)formats done:(SFURLDone)done;
-// A player outside Sofa (the browser) reports the state of a session stream: {state: playing|paused|
-// buffering|ended|closed, position, lactMs} - as Sofa's own player does for its view reporting.
+// --- playback in the web API's client (the iOS app; docs/api.md, docs/streaming.md): the same
+//     resolver, in a format the client decodes - `formats`: its codecs (Apple's HLS sample entries,
+//     SFAVHLSCodec: avc1, hvc1, av01, mp4a) in its order of preference. done(url, nil) with the stream
+//     description attached (SFMPVSourceFor): a `video` + `audio` pair of tracks (fragmented MP4 of the
+//     client's codecs is read by byte ranges; anything else goes through the segmenter), or url itself
+//     a file or an HLS playlist. Absent: resolve: (a source whose files and HLS play as they are). ---
++ (void)resolveForWebClient:(NSString *)ref formats:(NSArray *)formats done:(SFURLDone)done;
+// A player outside Sofa (the web API's client) reports the state of a session stream: {state: playing|
+// paused|buffering|ended|closed, position, lactMs} - as Sofa's own player does for its view reporting.
 + (void)playback:(NSDictionary *)source reports:(NSDictionary *)state;
 // info panel: description/channel and related videos (done on main; related empty + details nil =
 // failed). details keys: title (the source's own name of the video), description, channel, showRef,

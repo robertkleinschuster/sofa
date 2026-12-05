@@ -1,4 +1,4 @@
-// SFWebServer - the JSON routes of Sofa im Browser (docs/pwa.md, "API"). Main thread: the same
+// SFWebServer - the JSON routes of the web API (docs/api.md, api/openapi.yaml). Main thread: the same
 // modules the TV's screens use (SFHome's pages, the apps, SFStore, SFWatchLater, SFFollows,
 // SFDownloads, the TV's player through SFWebTV).
 #import "SFWebServer+Private.h"
@@ -54,7 +54,7 @@ static NSDictionary *ThemeJSON(SFTheme *t) {
     return d;
 }
 
-// A page loader's first answer (some answer again with fresher data - the TV takes each; the browser
+// A page loader's first answer (some answer again with fresher data - the TV takes each; the client
 // asks again when it wants), bounded in time
 static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
     if (!loader) { SFWebReply(x, 410, SFWebError(SFWebErrPageGone, @"Diese Seite ist nicht mehr da – bitte neu laden.")); return; }
@@ -108,14 +108,12 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
     if ([what isEqualToString:@"search"] && get) { [self search:x]; return; }
     if ([what isEqualToString:@"suggest"] && get) { [self suggest:x]; return; }
     if ([what isEqualToString:@"play"] && post) {
-        SFItem *item = [SFWebItems itemFromBrowser:dict(body[@"item"])];
+        SFItem *item = [SFWebItems itemFromClient:dict(body[@"item"])];
         if (!item) { SFWebReply(x, 400, SFWebError(SFWebErrUnknownItem, @"Unbekanntes Video.")); return; }
-        // the codecs the client decodes, in its order of preference (it says so; an older PWA: H.264 + AAC,
-        // what every browser plays)
-        NSMutableOrderedSet *formats = [NSMutableOrderedSet new];
-        for (id f in [body[@"formats"] isKindOfClass:[NSArray class]] ? body[@"formats"] : @[@"avc1", @"mp4a"])
-            if ([f isKindOfClass:[NSString class]]) [formats addObject:[f lowercaseString]];
-        [[SFWebStreams shared] play:item device:device formats:formats.array done:^(NSDictionary *answer, NSInteger status, NSString *code, NSString *message) {
+        // the codecs the client decodes, in its order of preference
+        NSArray *formats = SFWebStreamFormats(body[@"formats"]);
+        if (!formats) { SFWebReply(x, 400, SFWebError(SFWebErrBadRequest, @"Unbekanntes Videoformat.")); return; }
+        [[SFWebStreams shared] play:item device:device formats:formats done:^(NSDictionary *answer, NSInteger status, NSString *code, NSString *message) {
             SFWebReply(x, status, answer ?: SFWebError(code, message ?: @"Das Video ließ sich nicht abspielen."));
         }];
         return;
@@ -181,7 +179,7 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
 - (void)tv:(NSString *)what body:(NSDictionary *)body device:(NSString *)device to:(SFHTTPExchange *)x {
     SFWebTV *tv = [SFWebTV shared];
     if ([what isEqualToString:@"play"]) {
-        SFItem *item = [SFWebItems itemFromBrowser:dict(body[@"item"])];
+        SFItem *item = [SFWebItems itemFromClient:dict(body[@"item"])];
         if (!item) { SFWebReply(x, 400, SFWebError(SFWebErrUnknownItem, @"Unbekanntes Video.")); return; }
         [tv play:item fromStart:[body[@"fromStart"] boolValue] at:MAX(0, [num(body[@"at"]) doubleValue]) replace:[body[@"replace"] boolValue]
           device:device done:^(NSInteger status, NSDictionary *answer) { SFWebReply(x, status, answer); }];
@@ -199,9 +197,9 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
 // Marks on an item: {item, later?, watched?, follow?, forget?, download?, keep?} -> the item as it is
 // now; a download started also says what the TV would tell ({message}: SFDownloads download:told:).
 // download false cancels a waiting or running one, or deletes it (as "Download löschen" on the TV:
-// asking first, for a kept one or one no longer online, is the browser's - as it is the TV's menu's).
+// asking first, for a kept one or one no longer online, is the client's - as it is the TV's menu's).
 - (void)state:(NSDictionary *)body to:(SFHTTPExchange *)x {
-    SFItem *item = [SFWebItems itemFromBrowser:dict(body[@"item"])];
+    SFItem *item = [SFWebItems itemFromClient:dict(body[@"item"])];
     if (!item) { SFWebReply(x, 400, SFWebError(SFWebErrUnknownItem, @"Unbekannter Eintrag.")); return; }
     BOOL startDownload = num(body[@"download"]) && [body[@"download"] boolValue];
     if (startDownload && (item.kind != SFItemVideo || item.drm || !item.resolverRef)) {

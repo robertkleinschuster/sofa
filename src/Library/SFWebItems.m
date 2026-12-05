@@ -37,7 +37,7 @@ static NSString *HexOf(NSColor *c) {
 }
 
 // The item's place in the offline layer, as the TV's options menu reads it (SFBrowseScreen+Context):
-// none (can be downloaded: a resolver ref the browser can send back), queued, running (progress),
+// none (can be downloaded: a resolver ref the client can send back), queued, running (progress),
 // done (kept; gone = no longer at its source - the copy here is the only one), failed (why). nil =
 // nothing to offer (copy-protected, no resolver ref, a file of the old library).
 static NSDictionary *DownloadState(SFItem *i) {
@@ -103,7 +103,7 @@ static NSString *Remember(id block) {
     return out;
 }
 
-// What the browser can do with an action tile: open an app's start page, an app's search. Every
+// What the client can do with an action tile: open an app's start page, an app's search. Every
 // other action runs something on the TV (settings, the keyboard) and is left out.
 static NSString *ActionKind(SFItem *i, NSString **arg) {
     NSString *ident = i.identifier ?: @"";
@@ -176,7 +176,7 @@ static NSString *ActionKind(SFItem *i, NSString **arg) {
     return d;
 }
 
-+ (SFItem *)itemFromBrowser:(NSDictionary *)d {
++ (SFItem *)itemFromClient:(NSDictionary *)d {
     if (![d isKindOfClass:[NSDictionary class]] || !str(d[@"id"]).length) return nil;
     NSMutableDictionary *m = [d mutableCopy];
     [m removeObjectForKey:@"localPath"];

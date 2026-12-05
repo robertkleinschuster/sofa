@@ -149,26 +149,27 @@ static NSDictionary *publishedInfo(NSDictionary *r) {
     else [self resolve:ref done:done];
 }
 
-// Sofa im Browser (docs/pwa.md): a session of the same engine page in H.264 + AAC; lives as on the TV
-// (the engine's HLS). Like a play here: the watch page follows a few seconds in, as a browser's would.
-+ (void)resolveForBrowser:(NSString *)ref formats:(NSArray *)formats done:(SFURLDone)done {
+// The web API's client (the iOS app, docs/streaming.md): a session of the same engine page in the
+// client's codecs (AV1 or H.264 + AAC); lives as on the TV (the engine's HLS). Like a play here: the
+// watch page follows a few seconds in, as a browser's would.
++ (void)resolveForWebClient:(NSString *)ref formats:(NSArray *)formats done:(SFURLDone)done {
     NSString *p = SFRefPrefix(ref), *vid = SFRefID(ref);
     if ([p isEqualToString:@"ytlive"]) { playLive(vid, done); return; }
     if (![p isEqualToString:@"yt"]) { done(nil, SFError(@"Quelle nicht verfügbar")); return; }
     SFYTEngine *engine = [SFYTEngine shared];
-    if (!engine.available) { SFCount(@"yt.browser.no-engine"); done(nil, SFError(kNoEngineMsg)); return; }
-    [engine openForBrowser:vid formats:formats done:^(NSDictionary *r, NSError *e) {
+    if (!engine.available) { SFCount(@"yt.web.no-engine"); done(nil, SFError(kNoEngineMsg)); return; }
+    [engine openForWebClient:vid formats:formats done:^(NSDictionary *r, NSError *e) {
         if (!r) {
-            SFCount([@"yt.browser." stringByAppendingString:outcome(e)]);
+            SFCount([@"yt.web." stringByAppendingString:outcome(e)]);
             done(nil, SFError(sabrMessage(e))); return;
         }
-        SFCount(r[@"hls"] ? @"yt.browser.sabr-hls" : @"yt.browser.sabr");
+        SFCount(r[@"hls"] ? @"yt.web.sabr-hls" : @"yt.web.sabr");
         sabrPlay(vid, r, done);
         watchPageSoon(vid);
     }];
 }
 
-// the browser's player state -> the engine's view reporting (SFYTViewReport does it for Sofa's player)
+// the web API client's player state -> the engine's view reporting (SFYTViewReport does it for Sofa's player)
 + (void)playback:(NSDictionary *)source reports:(NSDictionary *)state {
     NSString *sid = [source[@"sid"] isKindOfClass:[NSString class]] ? source[@"sid"] : nil;
     if (![source[@"sabr"] boolValue] || [source[@"hls"] boolValue] || !sid) return;   // lives report nothing (as on the TV)

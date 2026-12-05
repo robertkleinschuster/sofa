@@ -3,14 +3,12 @@
 #include <libavutil/pixdesc.h>
 #include <libavutil/time.h>
 
-NSString *SFAVBrowserCodec(enum AVCodecID codec) {
+NSString *SFAVHLSCodec(enum AVCodecID codec) {
     switch (codec) {
         case AV_CODEC_ID_H264: return @"avc1";
         case AV_CODEC_ID_HEVC: return @"hvc1";
-        case AV_CODEC_ID_VP9:  return @"vp09";
         case AV_CODEC_ID_AV1:  return @"av01";
         case AV_CODEC_ID_AAC:  return @"mp4a";
-        case AV_CODEC_ID_OPUS: return @"opus";
         default: return nil;
     }
 }
@@ -166,7 +164,7 @@ static NSString *PoolKey(NSString *url, enum AVMediaType type) { return [NSStrin
 - (void)describeVideo:(SFAVInput *)v audio:(SFAVInput *)a separate:(BOOL)separate {
     AVCodecParameters *vp = v.stream->codecpar;
     _videoCodec = vp->codec_id;
-    _videoTag = SFAVBrowserCodec(vp->codec_id);
+    _videoTag = SFAVHLSCodec(vp->codec_id);
     _width = vp->width; _height = vp->height;
     const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(vp->format);
     _bitDepth = d ? d->comp[0].depth : 8;
@@ -178,9 +176,9 @@ static NSString *PoolKey(NSString *url, enum AVMediaType type) { return [NSStrin
     if (a) {
         AVCodecParameters *ap = a.stream->codecpar;
         _audioCodec = ap->codec_id;
-        _audioTag = SFAVBrowserCodec(ap->codec_id);
-        // AAC needs its AudioSpecificConfig (an ADTS stream from a TS has none); Opus always has its header
-        _audioCopyable = (ap->codec_id == AV_CODEC_ID_AAC && ap->extradata_size > 0) || ap->codec_id == AV_CODEC_ID_OPUS;
+        _audioTag = SFAVHLSCodec(ap->codec_id);
+        // AAC needs its AudioSpecificConfig (an ADTS stream from a TS has none)
+        _audioCopyable = ap->codec_id == AV_CODEC_ID_AAC && ap->extradata_size > 0;
     }
     _mp4File = !separate && strstr(v.format->iformat->name, "mp4") != NULL;
     const char *fmt = v.format->iformat->name;

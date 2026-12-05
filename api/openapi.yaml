@@ -286,12 +286,13 @@ paths:
       tags: [play]
       summary: Play an item on this device - a stream with a capability URL.
       description: |
-        `formats`: the codecs this client decodes in (fragmented) MP4, in its order of preference
-        (docs/api.md "Formats"). Sofa serves stored tracks as they are where the client decodes them
-        and converts the rest (H.264/AAC); an app with a session format of its own (YouTube) opens it in
-        the client's preferred codecs that it offers - the biggest picture first (up to 1080p), the
-        client's order among equal ones. Without `formats`: H.264 + AAC. iOS: `[avc1, hvc1, mp4a]`;
-        Android: what MediaCodec decodes, e.g. `[av01, vp09, avc1, opus, mp4a]`.
+        `formats`: the codecs this client decodes in (fragmented) MP4 - Apple's HLS codecs, in its order
+        of preference (docs/api.md "Playing: formats"); another codec is refused (400 `bad_request`).
+        Sofa serves tracks as they are where the client decodes them and converts the rest (H.264/AAC);
+        a file or HLS on demand is re-encoded into AV1 for a client naming `av01`. An app with a session format of its own (YouTube)
+        opens it in the client's codecs that it offers - the biggest picture first (up to 1080p), the
+        client's order among equal ones. Without `formats`: H.264 + AAC. The iOS app: what it decodes in
+        hardware, e.g. `[av01, hvc1, avc1, mp4a]`.
 
         The stream starts at `start` (the stored position, as the TV resumes). Report the player's state
         (`POST /stream/{stream}`). A stream ends when the client says `closed`, after 10 minutes unused,
@@ -1054,8 +1055,8 @@ components:
             type: string
     Codec:
       type: string
-      description: A sample entry name, as in an MP4 / the HLS CODECS attribute.
-      enum: [avc1, hvc1, vp09, av01, mp4a, opus]
+      description: A sample entry name, as in an MP4 / the HLS CODECS attribute - Apple's HLS codecs.
+      enum: [avc1, hvc1, av01, mp4a]
     PlayRequest:
       type: object
       required: [item]

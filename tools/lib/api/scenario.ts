@@ -143,13 +143,16 @@ export async function scenario(t: Tools): Promise<State> {
   const ended = await api(url);
   check('media: a closed stream: 410 stream_gone (play again)', ended.status === 410 && codeOf(ended) === 'stream_gone', ended.json);
 
-  const vp9 = await play(one, ['vp09', 'opus', 'avc1', 'mp4a']);
-  check('play: a client preferring VP9 + Opus gets the app\'s VP9 session, copied into segments', vp9.status === 200 && vp9.json?.segmented === 'copy+copy', vp9.json);
-  check('play: ... the app was asked in the client\'s order', /example: browser format for example:1 \(vp09\+opus\)/.test(t.log()));
-  const seg: string = vp9.json?.url ?? '';
-  check('media: the segmented playlist, its init and first segment', (await api(seg)).status === 200
-    && (await api(seg.replace('index.m3u8', 'init.mp4'))).status === 200 && (await api(seg.replace('index.m3u8', 's/0.m4s'))).headers['content-type'] === 'video/mp4');
-  await api(`${V1}/stream/${vp9.json?.stream}`, { json: { state: 'closed' } });
+  // an iPhone with an AV1 decoder (iOS: SFIFormats): the app's session in AV1, its fMP4 by byte ranges
+  const av1 = await play(one, ['av01', 'hvc1', 'avc1', 'mp4a']);
+  check('play: a client preferring AV1 gets the app\'s AV1 session as HLS', av1.status === 200 && av1.json?.kind === 'hls' && !av1.json?.segmented, av1.json);
+  check('play: ... the app was asked in the client\'s order', /example: client format for example:1 \(av01\+mp4a\)/.test(t.log()));
+  const av1Master = (await api(av1.json?.url ?? '')).body.toString('utf8');
+  check('media: ... its master names AV1 and AAC', /CODECS="av01\.[^"]*,mp4a\.40\.2"/.test(av1Master), av1Master);
+  await api(`${V1}/stream/${av1.json?.stream}`, { json: { state: 'closed' } });
+  // a codec outside Apple's HLS (the contract names none): refused
+  const other = await api(`${V1}/play`, { json: { item: one, formats: ['vp09', 'opus'] }, invalid: true });
+  check('play: a codec the contract doesn\'t name: 400 bad_request', other.status === 400 && codeOf(other) === 'bad_request', other.json);
   const drm = await play({ ...one, drm: true });
   check('play: copy-protected: 403 drm', drm.status === 403 && codeOf(drm) === 'drm', drm.json);
   const folder = await play(show);

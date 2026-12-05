@@ -17,7 +17,7 @@
     i.kind = SFItemAction;
     i.identifier = @"settings:";
     i.title = @"Einstellungen";
-    i.subtitle = @"Start, Fernbedienung, Untertitel, Browser, Updates";
+    i.subtitle = @"Start, Fernbedienung, Untertitel, iPhone, Updates";
     i.plot = @"Festlegen, ob Sofa beim Anmelden startet, ob die Apple Remote Sofa öffnet und wann Untertitel mitlaufen. Nach Updates suchen und sehen, was neu ist.";
     i.themeName = @"home";
     i.style = SFTileStyleApp; i.tint = SFHex(0x566573);
