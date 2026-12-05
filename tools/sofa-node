@@ -1,0 +1,30 @@
+#!/bin/bash
+# sofa-node -- Sofa's own tailnet node (SFTailnetNode, docs/api.md "Finding Sofa"): what the running
+# Sofa last wrote to <data>/node.json - its state, name, addresses, tags, health, the login link while
+# it isn't in - and whether the auth key is still waiting to be used.
+#   tools/sofa-node [status] [DATA]   DATA: Sofa's data folder (default: the real app's)
+#   tools/sofa-node key               put an auth key (from the clipboard) where Sofa reads it (0600)
+set -u
+DATA="${2:-$HOME/Library/Application Support/Sofa}"
+KEY="$HOME/.config/sofa/authkey"
+case "${1:-status}" in
+  status)
+    J="$DATA/node.json"
+    [ -f "$J" ] || { echo "no node status yet ($J): Sofa has not started its node"; exit 1; }
+    /opt/local/bin/python3.14 -I - "$J" <<'EOF'
+import json, sys, time
+d = json.load(open(sys.argv[1]))
+age = int(time.time()) - int(d.get("updated", 0))
+print("state:   %s (%d s ago)" % (d.get("state", "?"), age))
+for k, label in (("name", "name"), ("certDomain", "cert"), ("ips", "ips"), ("tags", "tags"), ("health", "health"),
+                 ("authURL", "login"), ("error", "error")):
+    v = d.get(k)
+    if v: print("%-8s %s" % (label + ":", ", ".join(v) if isinstance(v, list) else v))
+EOF
+    [ -f "$KEY" ] && echo "auth key: waiting in $KEY (removed once the node is in)" || true ;;
+  key)
+    mkdir -p "$(dirname "$KEY")" && chmod 700 "$(dirname "$KEY")"
+    (umask 077; pbpaste | tr -d '[:space:]' > "$KEY")
+    [ -s "$KEY" ] && echo "auth key saved to $KEY - Sofa uses it within a minute" || { rm -f "$KEY"; echo "the clipboard holds no key"; exit 1; } ;;
+  *) echo "usage: sofa-node [status [DATA]] | key" >&2; exit 2 ;;
+esac

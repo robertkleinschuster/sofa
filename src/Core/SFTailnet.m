@@ -16,12 +16,15 @@ static const NSTimeInterval kCertTimeout = 180;   // ACME through the coordinati
     return nil;
 }
 
-+ (NSDictionary *)status {
++ (NSDictionary *)hostStatus {
     NSString *cli = [self cliPath];
     if (!cli) return nil;
     NSData *out = nil;
     if (SFRunProcess(cli, @[@"status", @"--json"], kStatusTimeout, NO, &out) != 0 || !out.length) return nil;
-    NSDictionary *j = dict([NSJSONSerialization JSONObjectWithData:out options:0 error:nil]);
+    return [self statusFromJSON:dict([NSJSONSerialization JSONObjectWithData:out options:0 error:nil])];
+}
+
++ (NSDictionary *)statusFromJSON:(NSDictionary *)j {
     if (![str(j[@"BackendState"]) isEqualToString:@"Running"]) return nil;
     NSDictionary *me = dict(j[@"Self"]);
     NSString *dns = str(me[@"DNSName"]);

@@ -1,6 +1,7 @@
 #import "SFIHello.h"
 #import "SFIAPI.h"
 #import "SFIModel.h"   // SFIDict, SFIStr, SFINum
+#import "SFIConnection.h"   // SFITailnetHost
 
 BOOL SFIUndecided(NSError *error) {
     return [error.domain isEqualToString:NSURLErrorDomain] || [[SFIAPI codeOf:error] isEqualToString:SFINotReady];
@@ -27,6 +28,8 @@ BOOL SFIUndecided(NSError *error) {
         h->_message = @"Dort antwortet kein Sofa.";
     } else if (SFINum(d[@"allowed"]).boolValue) {
         h->_access = SFIAccessAllowed;
+        NSString *address = [SFIStr(d[@"address"]) lowercaseString];
+        if (SFITailnetHost(address)) h->_address = address;
     } else {
         h->_access = SFIAccessRefused;
         h->_message = SFIStr(d[@"refusal"]).length ? d[@"refusal"] : @"Dieses Gerät darf Sofa nicht benutzen.";

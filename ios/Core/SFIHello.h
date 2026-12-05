@@ -23,6 +23,9 @@ typedef NS_ENUM(NSInteger, SFIAccess) {
 @property (nonatomic, readonly, nullable) NSString *message;
 // Sofa says it can't decide yet (not_ready) - as opposed to the network failing
 @property (nonatomic, readonly) BOOL notReady;
+// where Sofa is to be used ("<full name>:<port>", feature `address`): a Sofa that moved to its own
+// tailnet node names it at the old address too; nil when not said (an older Sofa) or not a tailnet host
+@property (nonatomic, readonly, nullable) NSString *address;
 // the connection's refusal after this answer: a decision replaces it, anything else keeps `current`
 - (nullable NSString *)refusalAfter:(nullable NSString *)current;
 @end

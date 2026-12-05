@@ -24,11 +24,12 @@ code. Answers as Sofa really gives them: `api/examples/` (recorded by `tools/tes
 ## Versions and features
 
 Every route is under `/api/v1/`. `GET /api/v1/hello` answers `{name, version, allowed, device | refusal,
-api: {version, min}, features: [...]}`:
+address, api: {version, min}, features: [...]}`:
 - a client built for API version N works while `api.min <= N <= api.version`; otherwise it asks the
   user to update (the app, or Sofa);
 - it asks for **features**, never for Sofa's version: `error-codes`, `client-identity`, `discover`,
-  `formats`, `session-formats`, `paused-streams`, `persistent-images`, `tv`, `tv-seek`, `downloads`, `status`.
+  `formats`, `session-formats`, `paused-streams`, `persistent-images`, `tv`, `tv-seek`, `downloads`, `status`,
+  `address` (hello names where Sofa is to be used: "Moving to Sofa's own node").
   Unknown features are ignored.
 
 An unknown version (`/api/v7/...`) answers 404 `unsupported_version`.
@@ -46,21 +47,50 @@ answers with an error, e.g. depublished; Sofa checks before handing out a stream
 
 ## Finding Sofa
 
-Sofa serves its **tailnet addresses only**: port 7443, and 443/80 when the standard ports are set up
-(`tools/standard-ports`, docs/ios.md "Distribution"). TLS with the certificate of its full MagicDNS
-name (Let's Encrypt via `tailscale cert`: trusted by every platform, no exception). A device needs
-Tailscale. The full name:
+Sofa is a device of the tailnet of its own: its **own Tailscale node** (`SFTailnetNode`: Tailscale in
+userspace inside Sofa, the overlay port `devel/libtailscale`), named `sofa`, tagged `tag:sofa`. It serves
+the node's addresses only, on the standard ports: **443** (TLS with the certificate of the node's full
+MagicDNS name - Let's Encrypt through the coordination server: trusted by every platform, no exception)
+and **80** (plain HTTP: `discover`, else a redirect to https). "sofa/" in Safari is the install page. A
+device needs Tailscale; the tailnet policy decides who reaches the node (the owner's devices), Sofa then
+decides who may use it ("Access"). The full name:
 
 1. **From the install page.** The page that installs the app (`https://<full name>/`) opens it with
    `sofa://connect?host=<full name>&port=<port>` (its "Sofa öffnen" button): the app keeps the host.
-2. **Typing the short name** ("imac"): `GET http://<short>/discover` (plain HTTP, tailnet only,
-   `no-store`) → `{name: "Sofa", host, port, api}`. Then `https://<host>:<port>`.
+2. **Typing the short name** ("sofa"): `GET http://<short>/discover` (plain HTTP, tailnet only,
+   `no-store`) → `{name: "Sofa", host, port, api}`. Then `https://<host>:<port>`. (A Sofa from before
+   its node answers on port 7443 - the app asks there second.)
+
+The node logs in once with an auth key (`~/.config/sofa/authkey`, `tools/sofa-node key`: not reusable,
+pre-approved; the node tags itself, the user owns `tag:sofa`), deletes the file once it is in and keeps
+its state in `<data>/node` (one Sofa at a time). A refused key is tried again every 5 minutes. Without a
+key the node offers a login link (the log, `tools/sofa-node status`); the TV's "Sofa auf dem iPhone" says
+what is missing. Nothing Sofa fetches (sources, YouTube, updates) goes through the node - it only listens.
+
+## Moving to Sofa's own node
+
+Before its node, Sofa answered at the Mac's own tailnet name ("imac": port 7443, and 443/80 through the
+LaunchDaemon `de.sofa.ports`, `tools/standard-ports`), and app builds from then keep that host. During
+the move Sofa serves both (`SFWebServer+OldAddress`, the Mac's Tailscale read-only for that address's
+name and certificate):
+- Until a device of the owner has reached Sofa through the node, the old address names itself (its
+  `discover`, hello's `address`, the TV, the install page).
+- The first allowed device that comes through the node proves that the tailnet lets the owner's devices
+  in there (`web: … reached Sofa through its own node`, stored). From then on everything names the node:
+  the TV ("sofa/", the QR code); at the old address `discover`, hello's `address`, the install page (308)
+  and plain HTTP (308). The API keeps answering there for app builds from before the node.
+- **App builds knowing `address`** connect to the address hello names and keep it once its hello says
+  allowed (docs/ios.md "Connecting") - no action needed.
+- **Dropping the old address**: once every device runs such a build - the log names each device still
+  using the old address, at most hourly (`grep "old address" ~/Library/Logs/Sofa.log`); none for two weeks
+  - delete `SFWebServer+OldAddress.m` (and its uses), `SFTailnet`'s host part, `ports/SofaPorts.c`,
+  `tools/standard-ports` (after `tools/standard-ports uninstall`), and the iOS app's 7443 discover port.
 
 ## Access
 
-No pairing, no token, no header. The tailnet knows every client: Sofa reads `tailscale status` (one
-snapshot names every device it sees by its addresses: stable id, name, owner's login, tags, shared in or
-not) and admits the **untagged devices of one person** - the owner (`SFWebAccess`, `SFWebIdentity`):
+No pairing, no token, no header. The tailnet knows every client: Sofa reads its node's status (one
+snapshot names every device the node sees by its addresses: stable id, name, owner's login, tags, shared
+in or not; until the node is in, the Mac's `tailscale status`) and admits the **untagged devices of one person** - the owner (`SFWebAccess`, `SFWebIdentity`):
 - the owner is settled once and kept: the tailnet's only person when Sofa first sees the tailnet (the
   logins owning untagged devices of this tailnet - a tagged device belongs to no person, a device shared
   in from another tailnet to none of its people), or the one chosen on the TV (Einstellungen → Sofa auf
@@ -72,7 +102,8 @@ not) and admits the **untagged devices of one person** - the owner (`SFWebAccess
 - a device is blocked by removing it from the tailnet (Tailscale's admin) - nothing to revoke at Sofa;
 - a snapshot answers for 5 minutes; an address it lacks asks for a fresh one (a device that just
   joined), at most one attempt every 10 s, one at a time. Connections are accepted only from tailnet
-  addresses to tailnet addresses. The devices that used Sofa are listed on the TV (name, last seen).
+  addresses (the node passes each connection's peer address; the old address: to the Mac's tailnet
+  addresses only). The node is tagged, so it is nobody's device and no person of its own. The devices that used Sofa are listed on the TV (name, last seen).
 Media (`/m/<stream>/...`) and pictures (`/img/<signature>`) are capability URLs handed out only in
 allowed answers - players fetch them without any header.
 

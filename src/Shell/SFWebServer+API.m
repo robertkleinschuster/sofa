@@ -27,7 +27,7 @@ static const NSTimeInterval kPageTimeout = 45;
 // `Feature`): a client asks for a feature, never for a Sofa version.
 static NSArray *Features(void) {
     return @[@"error-codes", @"discover", @"formats", @"session-formats", @"paused-streams",
-             @"persistent-images", @"tv", @"tv-seek", @"downloads", @"status"];
+             @"persistent-images", @"tv", @"tv-seek", @"downloads", @"status", @"address"];
 }
 
 // The components the TV draws: its tokens are device RGB (SFHex), put on the screen unconverted. A
@@ -82,7 +82,8 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
 
 @implementation SFWebServer (API)
 
-- (void)api:(SFHTTPExchange *)x parts:(NSArray *)parts verdict:(SFWebVerdict)verdict peer:(SFWebPeer *)peer text:(NSString *)text {
+- (void)api:(SFHTTPExchange *)x parts:(NSArray *)parts address:(SFWebAddress *)address verdict:(SFWebVerdict)verdict
+       peer:(SFWebPeer *)peer text:(NSString *)text {
     SFHTTPRequest *r = x.request;
     NSString *what = parts.firstObject ?: @"", *m = r.method;
     BOOL get = [m isEqualToString:@"GET"], post = [m isEqualToString:@"POST"];
@@ -94,11 +95,12 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
         NSMutableDictionary *h = [@{@"name": @"Sofa", @"version": [SFUpdater shared].installedVersion ?: @"", @"allowed": peer ? @YES : @NO,
                                     @"api": @{@"version": @(SFWebAPIVersion), @"min": @(SFWebAPIMinVersion)}, @"features": Features()} mutableCopy];
         if (peer) h[@"device"] = peer.name; else h[@"refusal"] = text ?: @"";
+        if (address) h[@"address"] = address.hostPort;   // where to use Sofa: a client elsewhere moves there
         SFWebReply(x, 200, h);
         return;
     }
     if (verdict != SFWebAllowed || !peer) { SFWebReply(x, 403, SFWebError(SFWebErrNotAllowed, text ?: @"Dieses Gerät darf Sofa nicht benutzen.")); return; }
-    if ([what isEqualToString:@"info"] && get) { [self info:x peer:peer]; return; }
+    if ([what isEqualToString:@"info"] && get) { [self info:x peer:peer host:address.shortName]; return; }
     if ([what isEqualToString:@"home"] && get) { RunLoader([SFHome homeLoader], x); return; }
     if ([what isEqualToString:@"app"] && get && parts.count == 2) {
         SFPageLoader loader = [SFHome appLoader:parts[1]];
@@ -137,7 +139,7 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
     SFWebReply(x, 404, SFWebError(SFWebErrNotFound, @"Nicht gefunden."));
 }
 
-- (void)info:(SFHTTPExchange *)x peer:(SFWebPeer *)peer {
+- (void)info:(SFHTTPExchange *)x peer:(SFWebPeer *)peer host:(NSString *)host {
     NSMutableArray *apps = [NSMutableArray new];
     NSMutableDictionary *themes = [@{@"home": ThemeJSON([SFTheme themeNamed:@"home"])} mutableCopy];
     for (Class<SFApp> a in [SFAppRegistry apps]) {
@@ -148,7 +150,7 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
         if ([a respondsToSelector:@selector(searchPlaceholder)]) d[@"searchPlaceholder"] = [a searchPlaceholder];
         [apps addObject:d];
     }
-    SFWebReply(x, 200, @{@"apps": apps, @"themes": themes, @"device": peer.name ?: @"", @"host": self.shortName ?: @""});
+    SFWebReply(x, 200, @{@"apps": apps, @"themes": themes, @"device": peer.name ?: @"", @"host": host ?: @""});
 }
 
 - (void)more:(NSString *)handle to:(SFHTTPExchange *)x {

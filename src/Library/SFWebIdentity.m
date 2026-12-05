@@ -1,5 +1,6 @@
 #import "SFWebIdentity.h"
 #import "SFTailnet.h"
+#import "SFTailnetNode.h"
 #import "SFJSON.h"
 
 NSString *const SFWebIdentityDidChangeNotification = @"SFWebIdentityDidChangeNotification";
@@ -68,6 +69,14 @@ static const NSTimeInterval kFreshFor = 10;       // an address it lacks: a new 
     [self take:done];
 }
 
+// The tailnet as Sofa's own node sees it; while the node isn't in (it starts, or isn't logged in yet),
+// as the Mac's Tailscale does (the old address) - the same devices and owners. Blocking.
+- (NSDictionary *)status {
+    SFTailnetNode *node = [SFTailnetNode shared];
+    NSDictionary *j = node.running ? [node statusJSON] : nil;
+    return j ? [SFTailnet statusFromJSON:j] : [SFTailnet hostStatus];
+}
+
 // one snapshot at a time: a request while one is taken waits for it
 - (void)take:(void (^)(BOOL ok))done {
     if (_waiting) { [_waiting addObject:[done copy]]; return; }
@@ -75,7 +84,7 @@ static const NSTimeInterval kFreshFor = 10;       // an address it lacks: a new 
     _tried = [NSDate date];
     SFBackground(^{
         // a dev instance can play Tailscale not answering (tools/test-web: the API's not_ready)
-        NSDictionary *st = SFDevMode && SFDevEnv(@"SOFA_WEB_TEST_TAILSCALE_DOWN").length ? nil : [SFTailnet status];
+        NSDictionary *st = SFDevMode && SFDevEnv(@"SOFA_WEB_TEST_TAILSCALE_DOWN").length ? nil : [self status];
         SFMain(^{
             NSArray *waiting = self->_waiting;
             self->_waiting = nil;

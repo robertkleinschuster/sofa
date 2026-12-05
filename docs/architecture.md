@@ -58,11 +58,14 @@ Dependency rules, enforced by `tools/check-arch` (part of `tools/test-all`):
 ## The web API (docs/api.md, docs/streaming.md)
 
 The iOS app (`ios/`, docs/ios.md) uses the same backend through a web API served by `SFWebServer`
-(Shell, port 7443, TLS on the tailnet addresses only):
-- Core: `SFLocalHTTP` (+ `SFHTTPSecurity`: TLS by `SFTLS`, all addresses with an accept filter),
-  `SFTailnet` (read-only `tailscale status`/`cert`), `SFLoopbackClient` (relays Sofa's own local
-  routes).
-- Library: `SFWebIdentity` (who a request's address is: a `tailscale status` snapshot), `SFWebAccess`
+(Shell; +Node: on Sofa's own tailnet node, ports 443/80; +OldAddress: the Mac's own tailnet address while
+clients move, docs/api.md "Moving to Sofa's own node"):
+- Core: `SFTailnetNode` (Sofa's own Tailscale node: libtailscale, Tailscale in userspace linked into
+  Sofa - a Go runtime in the process, see "The node's runtime" below), `SFLocalHTTP` (+ `SFHTTPSecurity`:
+  TLS by `SFTLS`; on a node listener through an acceptor, or all addresses with an accept filter),
+  `SFTailnet` (reads a tailnet status; the Mac's read-only `tailscale status`/`cert` for the old
+  address), `SFLoopbackClient` (relays Sofa's own local routes).
+- Library: `SFWebIdentity` (who a request's address is: a snapshot of the node's status), `SFWebAccess`
   (who may: the owner's untagged devices - allowed, refused or undecided), `SFWebDevices` (the devices
   that used Sofa, for the TV's list), `SFWebItems` (pages and items as JSON, page handles), `SFWebImages` (signed picture paths),
   `SFWebStreams` (+Serve: the client's playbacks through the media proxy, the engines and downloads;
@@ -86,6 +89,16 @@ The iOS app (`ios/`, docs/ios.md) uses the same backend through a web API served
   error answer is `SFWebError(code, message)` (Library `SFWebErrors`: the stable codes, listed in the
   spec - the test compares both lists).
 
+
+**The node's runtime.** libtailscale is a Go c-archive (overlay port `devel/libtailscale`), linked
+statically with what its pkg-config file names (LegacySupport, CoreFoundation, Security, IOKit,
+libresolv): nothing to bundle. Its Go runtime starts when Sofa loads and keeps to its own threads; as a
+c-archive it handles only the synchronous signals (a fault in Go code) and its own preemption signal
+(SIGURG), and hands any signal not meant for Go to the handler before it (Sofa installs none; SIGTERM is
+a dispatch source). Every libtailscale call but accept runs on the node's serial queue, never on the main
+thread, so a certificate being issued holds up nothing. A library inserted into Sofa
+(`DYLD_INSERT_LIBRARIES`) corrupts Go's runtime: `main` starts Sofa again without it. The node only
+listens - Sofa's own requests (sources, YouTube's Firefox, updates) go through the Mac's network.
 ## The app contract: `SFApp`
 
 One class per app conforming to `SFApp` (`src/Core/SFApp.h`, class methods: apps are

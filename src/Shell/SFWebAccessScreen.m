@@ -5,11 +5,12 @@
 #import "SFLayers.h"
 #import "SFMenuScreen.h"
 #import "SFQRCode.h"
+#import "SFTailnetNode.h"
 
 static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 mm on a 27" screen) - a phone reads it from a few metres
 
 @implementation SFWebAccessScreen {
-    SFLabel *_title, *_steps, *_address, *_hint, *_access, *_devices, *_qrCaption;
+    SFLabel *_title, *_steps, *_address, *_hint, *_access, *_devices, *_node, *_qrCaption;
     CALayer *_qrCard, *_qr;
     NSString *_qrLink;     // what the QR code says now
     NSInteger _qrModules;  // its size in modules (0 = none)
@@ -30,6 +31,8 @@ static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 m
         _access.maxLines = 0;
         _devices = [SFLabel labelWithFont:[theme medium:30] color:theme.accent];
         _devices.maxLines = 0;
+        _node = [SFLabel labelWithFont:[theme regular:26] color:theme.textDim];
+        _node.maxLines = 0;
         // the QR code: dark on white whatever the theme (cameras read dark modules on light), on a card
         // with the theme's corner; scaled up module by module without smoothing (sharp edges)
         _qrCard = [CALayer layer]; _qrCard.backgroundColor = [NSColor whiteColor].CGColor;
@@ -37,12 +40,13 @@ static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 m
         [_qrCard addSublayer:_qr];
         _qrCaption = [SFLabel labelWithFont:[theme medium:30] color:theme.text];
         _qrCaption.text = @"Oder mit der iPhone-Kamera scannen";
-        for (CALayer *l in @[_title, _steps, _address, _hint, _access, _devices, _qrCard, _qrCaption]) [self.layer addSublayer:l];
+        for (CALayer *l in @[_title, _steps, _address, _hint, _access, _devices, _node, _qrCard, _qrCaption]) [self.layer addSublayer:l];
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
         [nc addObserver:self selector:@selector(update) name:SFWebAccessDidChangeNotification object:nil];
         [nc addObserver:self selector:@selector(update) name:SFWebDevicesDidChangeNotification object:nil];
         [nc addObserver:self selector:@selector(update) name:SFWebIdentityDidChangeNotification object:nil];
         [nc addObserver:self selector:@selector(update) name:SFWebServerStatusDidChangeNotification object:nil];
+        [nc addObserver:self selector:@selector(update) name:SFTailnetNodeDidChangeNotification object:nil];
     }
     return self;
 }
@@ -74,6 +78,12 @@ static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 m
     NSMutableArray *names = [NSMutableArray new];
     for (SFWebDevice *d in [[SFWebDevices shared] devices]) if (names.count < 6) [names addObject:d.name];
     _devices.text = names.count ? [NSString stringWithFormat:@"Zuletzt benutzt von: %@\nOK drücken: Zugang und Geräte", [names componentsJoinedByString:@", "]] : @"Noch kein Gerät hat Sofa benutzt.";
+    // Sofa's own tailnet node: in, or what is missing (docs/api.md "Finding Sofa")
+    SFTailnetNode *node = [SFTailnetNode shared];
+    _node.text = !node.enabled ? @"" : node.running
+        ? [NSString stringWithFormat:@"Tailscale: Sofa ist im Tailnet als „%@“ (%@)", [node.name componentsSeparatedByString:@"."].firstObject,
+           [node.ips.firstObject description] ?: @"–"]
+        : [@"Tailscale: " stringByAppendingString:node.problem ?: @"–"];
     [self updateQR:ready ? w.installURL : nil];
     if (self.size.width > 0) [self layoutForSize:self.size];
 }
@@ -111,7 +121,8 @@ static const CGFloat kQRSide = 460;   // design units: modules of ~10 units (3 m
         self->_hint.position = CGPointMake(x, y); [self->_hint sizeToFitWidth:w]; y += self->_hint.bounds.size.height + U(36);
         y = MAX(y, right);
         self->_access.position = CGPointMake(x, y); [self->_access sizeToFitWidth:full]; y += self->_access.bounds.size.height + U(16);
-        self->_devices.position = CGPointMake(x, y); [self->_devices sizeToFitWidth:full];
+        self->_devices.position = CGPointMake(x, y); [self->_devices sizeToFitWidth:full]; y += self->_devices.bounds.size.height + U(16);
+        self->_node.position = CGPointMake(x, y); [self->_node sizeToFitWidth:full];
     });
 }
 

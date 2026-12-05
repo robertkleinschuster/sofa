@@ -1,4 +1,4 @@
-// sources: src/Core/SFLocalHTTP.m src/Core/SFWebSocket.m src/Core/SFHTTPBudget.m src/Library/SFMediaStore.m src/Library/SFExtentSet.m src/Apps/YouTube/SFYTEngine+Media.m src/Apps/YouTube/SFYTEngine+Store.m
+// sources: src/Core/SFLocalHTTP.m src/Core/SFHTTPRange.m src/Core/SFWebSocket.m src/Core/SFHTTPBudget.m src/Library/SFMediaStore.m src/Library/SFExtentSet.m src/Apps/YouTube/SFYTEngine+Media.m src/Apps/YouTube/SFYTEngine+Store.m
 // flags: -Isrc/Library -Isrc/Player -Isrc/Browse -Isrc/Shell -Isrc/Apps/YouTube -I/opt/local/include -lsqlite3
 // The player's requests on a YouTube track, newest wins (SFYTEngine+Media/Store): a request is
 // superseded once a newer one on the same track began (per track, per session; a session not in the

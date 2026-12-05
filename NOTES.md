@@ -177,6 +177,24 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   manual fallback until the user releases it.
 
 ## Decision log
+- 2026-12-05: **Sofa is its own Tailscale node** (user; docs/api.md "Finding Sofa", "Moving to Sofa's own
+  node"). Sofa links libtailscale (Tailscale's tsnet as a C library; overlay port `devel/libtailscale`,
+  built with the Mavericks Go 1.27.4 and cgo through clang-22) and runs a node of its own, `sofa`, tagged
+  `tag:sofa`, in userspace: "sofa/" in Safari, ports 443 and 80 without root, without touching the Mac's
+  own Tailscale and without the LaunchDaemon `de.sofa.ports`. Its own certificate (Let's Encrypt through
+  the node), and who a client is comes from the node's status (`tailscale_status_json` read by SFTailnet -
+  SFWebIdentity/SFWebAccess unchanged; one snapshot answers for every address, as before). Per-connection
+  WhoIs would need another patch to libtailscale and change nothing a client sees. The node logs in once
+  with an auth key file (deleted once in; a refused key is retried every 5 min), its state in
+  `<data>/node` (flock: one Sofa); no log upload (`tailscale_set_no_logs_no_support`). Patches to
+  libtailscale (documented in the port): advertise tags, the certificate pair, no-logs, and
+  `ts_omit_certstore` (keychain machine certificates need Security APIs newer than 10.9). The move from
+  the old address follows the dev portal's: everything names the old address until an owner's device
+  came through the node, then the node; hello's new `address` (feature) moves new app builds; the old
+  address is dropped once the log names no device using it for two weeks. Tested in a tailnet of its own
+  (`tools/test-node`: Tailscale's test control server, libtailscale peers). Measured there: 48 MB/s
+  (≈390 Mbit/s) for a 200 MB answer through the node with both ends on this i5 (loopback without the
+  node: ~400 MB/s); Sofa's side costs 3.4 CPU-s per 100 MB - an iPhone stream of ~1 MB/s ≈ 3 % of a core.
 - 2026-12-05: **The iOS app updates itself through the dev portal** (user; docs/ios.md "Updates"). A
   separate dev portal on the Mac (its own repo, not Sofa) becomes the one distribution point of the user's
   iOS apps, so Sofa's API carries no app version: the app asks the portal (`GET <portal>api/apps/<bundle
@@ -314,7 +332,7 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
 
 - 2026-11-25: **Sofa im Browser** (user: a PWA as a second, independent UI on the same backend;
   docs/pwa.md, removed 2026-12-05). Sofa serves TLS itself on port 7443 with the tailnet's own certificate (`tailscale
-  cert`, read-only - no `tailscale serve`, nothing changed on the only way into the Mac), accepting
+  cert`, read-only; since 2026-12-05 on its own node, see above - no `tailscale serve`, nothing changed on the only way into the Mac), accepting
   only connections to its tailnet addresses; the short name "imac" is learned through a plain-HTTP
   connect redirect on the same port. Pairing with a code on the TV (Einstellungen → Sofa im Browser),
   tokens stored as hashes. Every stream goes through Sofa: YouTube as a second session of the same

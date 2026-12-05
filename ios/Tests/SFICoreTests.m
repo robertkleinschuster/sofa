@@ -92,6 +92,10 @@ static void testHello(void) {
     CHECK([wait refusalAfter:nil] == nil && [[wait refusalAfter:@"alt"] isEqualToString:@"alt"], "not_ready keeps the state as it is");
     SFIHello *net = [SFIHello helloWithJSON:nil error:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil]];
     CHECK(net.access == SFIAccessUndecided && !net.notReady && [net refusalAfter:nil] == nil, "a network error decides nothing");
+    SFIHello *moved = [SFIHello helloWithJSON:@{@"name": @"Sofa", @"allowed": @YES, @"address": @"SOFA.tail1.ts.net:443"} error:nil];
+    CHECK([moved.address isEqualToString:@"sofa.tail1.ts.net:443"], "a Sofa that moved names its tailnet host");
+    SFIHello *bogus = [SFIHello helloWithJSON:@{@"name": @"Sofa", @"allowed": @YES, @"address": @"evil.example.com:443"} error:nil];
+    CHECK(bogus.address == nil && !no.address, "no address outside the tailnet, none from a refusal");
     SFIHello *other = [SFIHello helloWithJSON:@{@"name": @"Router"} error:nil];
     CHECK(other.access == SFIAccessNoSofa && [[other refusalAfter:@"alt"] isEqualToString:@"alt"], "no Sofa there");
     CHECK(SFIUndecided(apiError(503, SFINotReady, @"x")) && !SFIUndecided(apiError(403, SFINotAllowed, @"x")) && !SFIUndecided(nil), "undecided answers");

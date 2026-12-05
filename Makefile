@@ -20,19 +20,23 @@ PBIN    := $(APP)/Contents/MacOS/SofaPorts
 # layers (docs/architecture.md): Framework (TV UI) · Core/Library/Player (app-agnostic services) ·
 # Apps/<App> (everything source-specific) · Shell (the Sofa product, wires apps in)
 SRCDIRS := $(filter-out src/Apps/,$(wildcard src/*/)) $(wildcard src/Apps/*/)
-CFLAGS  := -I$(MP)/include -fobjc-arc -mmacosx-version-min=10.9 -O2 -g -Wall -Wno-deprecated-declarations \
+TSCFLAGS := $(shell PKG_CONFIG_PATH=$(MP)/lib/pkgconfig $(MP)/bin/pkg-config --cflags libtailscale)
+TSLIBS   := $(shell PKG_CONFIG_PATH=$(MP)/lib/pkgconfig $(MP)/bin/pkg-config --libs libtailscale)
+CFLAGS  := -I$(MP)/include $(TSCFLAGS) -fobjc-arc -mmacosx-version-min=10.9 -O2 -g -Wall -Wno-deprecated-declarations \
            -Wno-unused-variable -Wno-unused-function $(addprefix -I,$(SRCDIRS))
 # linked libraries (MacPorts on the build machine; make-release bundles them):
 #   mpv (+libmpv) -lmpv, sqlite3 -lsqlite3, curl -lcurl, webp -lwebp (WebP thumbnails, SFWebP),
 #   openssl -lssl -lcrypto (the web API's TLS server, SFTLS - the same libraries curl uses),
 #   ffmpeg -lavformat -lavcodec -lavutil -lswscale -lswresample (the segmenter, SFSegmentJob -
-#   the same libraries libmpv plays with; built with VideoToolbox, AudioToolbox and x264)
+#   the same libraries libmpv plays with; built with VideoToolbox, AudioToolbox and x264),
+#   libtailscale (overlay port devel/libtailscale: Sofa's own tailnet node, SFTailnetNode) - static,
+#   a Go c-archive; its pkg-config file names what it needs (LegacySupport, frameworks), nothing to bundle
 # -headerpad_max_install_names: deploy/make-release rewrite every library path to the bundle's own
 # copies (relink.py, longer paths); without room in the header that failed once the binary grew
 # ("larger updated load commands do not fit", 2026-11-07)
 LDFLAGS := -mmacosx-version-min=10.9 -headerpad_max_install_names -framework Cocoa -framework QuartzCore -framework OpenGL \
            -lmpv -framework IOKit -framework CoreServices -framework ImageIO -framework CoreAudio -framework IOBluetooth -framework AudioToolbox -framework SystemConfiguration -framework Security -L$(MP)/lib -lsqlite3 -lcurl -lssl -lcrypto -lwebp -lX11 -lXtst \
-           -lavformat -lavcodec -lavutil -lswscale -lswresample
+           -lavformat -lavcodec -lavutil -lswscale -lswresample $(TSLIBS)
 # libmpv (overlay port multimedia/mpv) is the player engine: required
 SRC     := $(wildcard src/*/*.m src/Apps/*/*.m)
 OBJ     := $(patsubst src/%.m,$(BUILD)/obj/%.o,$(SRC))

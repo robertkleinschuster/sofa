@@ -1,5 +1,6 @@
 // SFWebIdentity - who is behind a client's address (docs/api.md "Access"): the tailnet knows every
-// device and its owner. One snapshot of `tailscale status` (SFTailnet) answers for every address and
+// device and its owner. One snapshot of the tailnet's status - Sofa's node's (SFTailnetNode; the Mac's
+// `tailscale status` until the node is in), read by SFTailnet - answers for every address and
 // names the tailnet's people. Kept a few minutes; an address the snapshot doesn't know asks for a fresh
 // one (a device that just joined) - but not more than every few seconds, and never two at a time: every
 // request waits for the one running. No snapshot (Tailscale not answering) is no answer - never a no.

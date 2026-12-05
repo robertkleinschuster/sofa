@@ -74,6 +74,15 @@ BOOL SFHTTPParseRange(NSString *header, long long total, long long *start, long 
 // The same on a socket that already listens (one handed over: the standard ports, SofaPorts); takes it
 - (BOOL)startOnSocket:(int)fd security:(id<SFHTTPSecurity>)security
                accept:(BOOL (^)(const struct sockaddr *local, const struct sockaddr *peer))accept;
+// A listener whose connections are not accept(2)'s: Sofa's own tailnet node (SFTailnetNode), whose
+// listener is a descriptor that turns readable when a connection waits. `acceptor` takes it: the
+// connection's descriptor (a stream socket) and its peer's address ("100.1.2.3", "fd7a::1"), or -1 -
+// nothing to take, or refused (it closed the connection itself); `gone` YES: the listener ended (its
+// node stopped) - the server stops and closes it, then `ended` runs on the server's queue. `port`: the
+// one it listens on (for links). Takes the listener.
+typedef int (^SFHTTPAcceptor)(int listener, NSString *__autoreleasing *peer, BOOL *gone);
+- (BOOL)startOnListener:(int)fd port:(uint16_t)port security:(id<SFHTTPSecurity>)security
+               acceptor:(SFHTTPAcceptor)acceptor ended:(void (^)(void))ended;
 @property (nonatomic, readonly) uint16_t port;      // 0 until started
 - (void)stop;                                       // no new connections; open ones run out
 @end

@@ -9,7 +9,7 @@ codecs since.
 ```
 iPhone (AVPlayer)                 the iMac (Sofa.app)
 ┌──────────────────┐ tailnet, TLS ┌───────────────────────────────────────────────────────────┐
-│ /api/v1/play     │ ───────────► │ SFWebServer :7443 ── SFWebStreams (capability /m/<id>/…)  │
+│ /api/v1/play     │ ───────────► │ SFWebServer  :443 ── SFWebStreams (capability /m/<id>/…)  │
 │ /m/<id>/…  (HLS) │  JSON+media  │   ├─ relay of the loopback routes (SFLoopbackClient)      │
 └──────────────────┘              │   │    ├─ SFMediaProxy  (mediatheks, the media store)      │
                                   │   │    └─ SFYTEngine /s/<sid>/… (the engine's Firefox page) │

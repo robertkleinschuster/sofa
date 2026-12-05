@@ -12,8 +12,9 @@ info:
   version: '1'
   summary: The API of Sofa, the TV media center - for its iOS app.
   description: |
-    Sofa runs on the TV (a Mac) and serves this API on port 7443 of its tailnet addresses only,
-    with TLS for its MagicDNS name (a Let's Encrypt certificate: no client exception needed).
+    Sofa runs on the TV (a Mac) and serves this API on its own tailnet node ("sofa", port 443), in the
+    tailnet only, with TLS for its MagicDNS name (a Let's Encrypt certificate: no client exception
+    needed). A Sofa from before its node serves on the Mac's tailnet addresses (port 7443, and 443).
 
     Versions: every route below lives under `/api/v1/`. `GET /api/v1/hello` names the API versions this
     Sofa speaks (`api.version`, `api.min`) and its `features`; a client built for version N works while
@@ -21,7 +22,7 @@ info:
     answers 404 `unsupported_version`.
 
     Access: no pairing, no token, no header. Sofa answers only in the tailnet, and the tailnet names
-    every client's device and owner (`tailscale whois`); Sofa admits the untagged devices of one person
+    every client's device and owner (the status of Sofa's node); Sofa admits the untagged devices of one person
     (docs/api.md "Access"). Any other device gets 403 `not_allowed` - `hello` says why. Media and
     pictures are capability URLs, handed out only in allowed answers: the play answer's `url` and every
     `img`-like field.
@@ -44,7 +45,7 @@ servers:
         default: sofa.tailnet.example
         description: The full MagicDNS name (learn it through /discover).
       port:
-        default: '7443'
+        default: '443'
 tags:
   - name: connect
     description: Finding Sofa and whether this device may use it.
@@ -62,21 +63,25 @@ paths:
   /discover:
     servers:
       - url: 'http://{host}:{port}'
-        description: Plain HTTP on the same port - the short name the user typed ("imac").
+        description: |
+          Plain HTTP - the short name the user typed ("sofa"): port 80 on Sofa's own tailnet node; a Sofa
+          from before its node answers on 7443 (the Mac's name, "imac").
         variables:
           host:
-            default: imac
+            default: sofa
           port:
-            default: '7443'
+            default: '80'
     get:
       operationId: discover
       tags: [connect]
       summary: The full name for the short one (plain HTTP).
       description: |
         The certificate is for the full MagicDNS name, the user types the short one. A native app asks
-        `http://<short name>:7443/discover` once (the tailnet's search domain resolves the short name)
-        and uses `https://<host>:<port>` from then on. Only the name is told - the same that a redirect
-        to https would tell. Plain HTTP answers nothing else (other paths: 308 to https).
+        `http://<short name>/discover` once (the tailnet's search domain resolves the short name; then
+        port 7443 for a Sofa from before its own node) and uses `https://<host>:<port>` from then on. Only
+        the name is told - the same that a redirect to https would tell. Plain HTTP answers nothing else
+        (other paths: 308 to https). At the old address (docs/api.md "Moving to Sofa's own node") it names
+        the node once a device came through it.
       responses:
         '200':
           description: Sofa's full name and its API versions.
@@ -714,8 +719,8 @@ components:
         formats (`PlayRequest.formats`, the segmenter), session-formats (the formats' order chooses an
         app session's codecs), paused-streams (4 h after `paused`), persistent-images (picture URLs
         survive restarts), tv (`/tv/*`), tv-seek (`TvControlRequest` action `seek`), downloads
-        (`MarkRequest.download`/`keep`), status (`/status`).
-      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, tv-seek, downloads, status]
+        (`MarkRequest.download`/`keep`), status (`/status`), address (`Hello.address`).
+      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, tv-seek, downloads, status, address]
     Discover:
       type: object
       required: [name, host, port, api]
@@ -753,6 +758,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Feature'
+        address:
+          type: string
+          pattern: '^[a-z0-9.-]+:[0-9]{1,5}$'
+          description: |
+            Feature `address`: where Sofa is to be used - `<full MagicDNS name>:<port>`, as `/discover`
+            names it. A client that reached Sofa at another address connects there and keeps it once that
+            hello allows it (Sofa moved to its own tailnet node: docs/api.md "Moving to Sofa's own node").
+            Absent while Sofa doesn't know its name yet.
     App:
       type: object
       required: [id, name, summary, search, channels]
@@ -851,7 +864,7 @@ components:
           description: This device's name.
         host:
           type: string
-          description: The short name to show ("imac").
+          description: The short name to show ("sofa").
     TileStyle:
       type: string
       enum: [landscape, circle, poster, app, wide, button]

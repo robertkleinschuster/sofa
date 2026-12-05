@@ -1,4 +1,5 @@
 {
+  "address": "sofa.tailnet.example:7443",
   "allowed": true,
   "api": {
     "min": 1,
@@ -15,7 +16,8 @@
     "tv",
     "tv-seek",
     "downloads",
-    "status"
+    "status",
+    "address"
   ],
   "name": "Sofa",
   "version": "0.0.0"

@@ -6,7 +6,8 @@
 NSNotificationName const SFIConnectionChanged = @"SFIConnectionChanged";
 
 static NSString *const kHostKey = @"sofa.host";
-static const NSInteger kDiscoverPort = 7443;   // Sofa's own port: there with or without the standard ports
+// where /discover answers: the standard port (Sofa's own node), then 7443 (a Sofa at the Mac's address)
+static const NSInteger kDiscoverPorts[] = {80, 7443};
 static NSString *const kNotTailnet = @"Diese Adresse ist kein Sofa in deinem Tailnet – Sofa-Adressen enden auf „.ts.net“.";
 
 static NSError *Failure(NSString *text) {
@@ -56,6 +57,7 @@ NSString *SFIShortName(NSString *host) {
     NSUInteger _checks;              // the latest check: an older one's answer is ignored
     NSUInteger _connects;            // the latest connect: an older one's answer is ignored
     void (^_connectRetry)(void);     // a connect waiting for Sofa to decide (run when the app is in front)
+    NSString *_following;            // the address Sofa named for itself, being connected to
 }
 
 + (instancetype)shared {
@@ -94,9 +96,16 @@ NSString *SFIShortName(NSString *host) {
 
 - (void)discover:(NSString *)shortName done:(void (^)(NSString *, NSError *))done {
     NSString *name = [[shortName stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
-    NSURL *url = IsName(name) ? [NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%ld/discover", name, (long)kDiscoverPort]] : nil;
-    if (!url) { done(nil, Failure(@"Bitte den Namen des Macs eingeben.")); return; }
+    if (!IsName(name)) { done(nil, Failure(@"Bitte den Namen des Macs eingeben.")); return; }
+    [self discover:name at:0 done:done];
+}
+
+// one port after the other: the first that names a tailnet Sofa wins
+- (void)discover:(NSString *)name at:(NSUInteger)i done:(void (^)(NSString *, NSError *))done {
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://%@:%ld/discover", name, (long)kDiscoverPorts[i]]];
     NSURLRequest *r = [NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10];
+    BOOL last = i + 1 >= sizeof kDiscoverPorts / sizeof kDiscoverPorts[0];
+    __weak SFIConnection *me = self;
     [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
         NSDictionary *d = SFIDict(data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil);
         NSString *host = [SFIStr(d[@"host"]) lowercaseString];
@@ -104,6 +113,7 @@ NSString *SFIShortName(NSString *host) {
         NSString *full = host && port ? [NSString stringWithFormat:@"%@:%@", host, port] : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (SFITailnetHost(full)) done(full, nil);
+            else if (!last) [me discover:name at:i + 1 done:done];
             else done(nil, full ? Failure(kNotTailnet) : error ?: Failure(@"Unter diesem Namen antwortet kein Sofa."));
         });
     }] resume];
@@ -134,6 +144,7 @@ NSString *SFIShortName(NSString *host) {
         [s->_connectAgain reset];
         BOOL switching = s.usable && ![s.host isEqualToString:api.host];
         if (h.access == SFIAccessAllowed) [s adopt:api refusal:nil];
+        if (h.access == SFIAccessAllowed) [s follow:h.address];
         else if (h.access == SFIAccessRefused && !switching) [s adopt:api refusal:h.message];   // shown with "Erneut versuchen"
         done(h.access == SFIAccessAllowed ? nil : Failure(h.message));
     }];
@@ -165,9 +176,22 @@ NSString *SFIShortName(NSString *host) {
         SFIHello *h = [SFIHello helloWithJSON:json error:error];
         NSString *refusal = [h refusalAfter:s->_refusal];
         if (!(refusal == s->_refusal || [refusal isEqualToString:s->_refusal])) { s->_refusal = refusal; [s changed]; }
+        if (h.access == SFIAccessAllowed) [s follow:h.address];
         if (h.access != SFIAccessUndecided) [s->_checkAgain reset];
         else if (s->_active) [s->_checkAgain after:^{ [me check:nil]; }];
         if (done) done(h.access == SFIAccessAllowed ? nil : Failure(h.message));
+    }];
+}
+
+// Sofa names another address for itself (it moved to its own tailnet node): connect there - adopted
+// once its hello says allowed, else this one stays. Asked at most once at a time.
+- (void)follow:(NSString *)address {
+    if (!address || [address isEqualToString:_api.host] || [address isEqualToString:_following]) return;
+    _following = address;
+    __weak SFIConnection *me = self;
+    [self connectTo:address waiting:nil done:^(NSError *error) {
+        SFIConnection *s = me;
+        if (s) s->_following = nil;
     }];
 }
 

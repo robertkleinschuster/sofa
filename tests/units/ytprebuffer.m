@@ -1,4 +1,4 @@
-// sources: src/Core/SFLocalHTTP.m src/Core/SFWebSocket.m src/Core/SFHTTPBudget.m src/Library/SFMediaStore.m src/Library/SFExtentSet.m src/Library/SFPrebufferReader.m src/Apps/YouTube/SFYTEngine+Media.m src/Apps/YouTube/SFYTEngine+Store.m src/Apps/YouTube/SFYTEngine+Fill.m
+// sources: src/Core/SFLocalHTTP.m src/Core/SFHTTPRange.m src/Core/SFWebSocket.m src/Core/SFHTTPBudget.m src/Library/SFMediaStore.m src/Library/SFExtentSet.m src/Library/SFPrebufferReader.m src/Apps/YouTube/SFYTEngine+Media.m src/Apps/YouTube/SFYTEngine+Store.m src/Apps/YouTube/SFYTEngine+Fill.m
 // flags: -Isrc/Library -Isrc/Player -Isrc/Browse -Isrc/Shell -Isrc/Apps/YouTube -I/opt/local/include -L/opt/local/lib -lmpv -lsqlite3
 // The YouTube media path end to end with libmpv and the real store/fill code; only the browser RPC
 // is a fake (local files, the first read of the video track delayed 6 s like a real SABR start):

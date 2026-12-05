@@ -45,6 +45,7 @@ NSString *gInstance = @"view";
 
 #import "SFAppDelegate.h"
 #include <sys/file.h>
+#include <mach-o/dyld.h>
 
 @implementation SFWindow
 - (BOOL)canBecomeKeyWindow { return YES; }
@@ -354,7 +355,21 @@ static BOOL SFAcquireInstanceLock(NSTimeInterval wait) {
     return YES;   // fd stays open: the lock lives as long as this process
 }
 
+// Sofa runs with the libraries it was built with, nothing inserted: it embeds Go's runtime (its tailnet
+// node, SFTailnetNode), whose garbage collector and signal handling a library injected through
+// DYLD_INSERT_LIBRARIES (a shell's CPU emulation shim) corrupts - and Sofa's children (ffmpeg, Firefox)
+// would inherit it. Started that way, Sofa starts itself again without it, before anything runs.
+static void SFDropInsertedLibraries(char *const argv[]) {
+    if (!getenv("DYLD_INSERT_LIBRARIES")) return;
+    unsetenv("DYLD_INSERT_LIBRARIES");
+    char path[PATH_MAX];
+    uint32_t size = sizeof path;
+    if (_NSGetExecutablePath(path, &size) == 0) execv(path, argv);
+    fprintf(stderr, "Sofa: cannot restart without DYLD_INSERT_LIBRARIES (%s)\n", strerror(errno));
+}
+
 int main(int argc, const char *argv[]) {
+    SFDropInsertedLibraries((char *const *)argv);
     @autoreleasepool {
         SFRuntimeSetup();
         NSApplication *app = [NSApplication sharedApplication];

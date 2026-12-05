@@ -38,18 +38,18 @@ Development-signed, for the devices in the profile (the user's iPhones and iPad)
 newest build: `tools/ios publish` puts it into Sofa's data folder (`ios/Sofa.ipa`, `ios/app.json`), and
 Sofa's root page is the install page (`src/Library/SFWebIOSApp`).
 
-- Typing `imac/` in Safari reaches port 80. Sofa redirects to `https://<full name>/`, because the tailnet
-  certificate is for the full name. `imac:7443` works the same way, keeping the port.
+- Typing `sofa/` in Safari reaches port 80 of Sofa's own tailnet node (docs/api.md "Finding Sofa"). Sofa
+  redirects to `https://<full name>/`, because the tailnet certificate is for the full name.
 - The page's `itms-services://` link hands iOS's installer `/ios/manifest.plist`. The manifest names
   the package `/ios/Sofa-<build>.ipa`; the build is in the name so no stale copy is served.
 - Installing again updates the app in place.
-- Nothing here needs a token. Sofa answers only on its tailnet addresses, so the tailnet is the
-  boundary (the API itself also asks who the device is: "Connecting" below). Links and redirects keep the port the client addressed (its `Host` header).
-- Standard ports: on 10.9 only root may listen below 1024. `tools/standard-ports install` sets up the
-  LaunchDaemon `de.sofa.ports`: launchd opens 443 and 80 and runs `SofaPorts` (`ports/SofaPorts.c`) as
-  Sofa's user. `SofaPorts` passes the listening sockets to Sofa over `~/Library/Caches/Sofa/ports.sock`
-  (0600). Sofa serves them like its own port 7443, with the tailnet filter and TLS or the redirect.
-  There is no pf rule and no root code of Sofa's own.
+- Nothing here needs a token. Sofa answers only in the tailnet, so the tailnet is the boundary (the API
+  itself also asks who the device is: "Connecting" below).
+- Standard ports: the node is Sofa's own, in userspace, so it listens on 443 and 80 without root - no
+  helper, no pf rule. (Before the node: the Mac's name, `imac/` - on 10.9 only root may listen below 1024,
+  so the LaunchDaemon `de.sofa.ports` opened 443 and 80 and `SofaPorts` handed the sockets to Sofa; kept
+  while clients move: docs/api.md "Moving to Sofa's own node". Links and redirects there keep the port the
+  client addressed, its `Host` header.)
 - First install on a phone: Einstellungen → Datenschutz & Sicherheit → Entwicklermodus (it appears once
   a development-signed app is on the device).
 - **The dev portal** (a separate service on the Mac, not part of Sofa) becomes the one distribution point
@@ -179,8 +179,9 @@ There is no code and no token. Sofa lets a device in by its tailnet identity (do
 the owner's devices may, others hear why not. So connecting is only finding Sofa:
 - **"Sofa öffnen"** on the install page: `sofa://connect?host=<full name>&port=<port>` (the app's URL
   scheme, `CFBundleURLTypes`) - the port the page was reached on;
-- or **typing the Mac's short name** ("imac"): `GET http://<short>:7443/discover` gives the full name and
-  port. Plain HTTP to a one-label name is allowed by ATS's `NSAllowsLocalNetworking`.
+- or **typing Sofa's short name** ("sofa"): `GET http://<short>/discover` gives the full name and port
+  (port 80; then 7443, where a Sofa from before its own node answers). Plain HTTP to a one-label name is
+  allowed by ATS's `NSAllowsLocalNetworking`.
 
 Only tailnet names are accepted (`<name>.ts.net`: Sofa's certificate is for its MagicDNS name), from a
 link and from `/discover`; another host gets a German note. Then `GET /api/v1/hello` (`Core/SFIHello`):
@@ -191,6 +192,10 @@ link and from `/discover`; another host gets a German note. Then `GET /api/v1/he
   yet after a restart; or a network error) - nothing changes, and the app asks again by itself
   (`Core/SFIBackoff`: 1, 2, 4 … at most 30 s, only while the app is in front). Connecting meanwhile shows
   "Sofa prüft den Zugang …"; a page answering `not_ready` keeps loading and asks again.
+
+**Sofa moved**: hello's `address` (feature `address`) names where Sofa is to be used. When it names
+another host than the one in use (Sofa moved from the Mac's name to its own node), the app connects there
+by itself and keeps it once that hello says allowed; until then the old host stays.
 
 The app asks `hello` again whenever it comes to the front, and any `403 not_allowed` answer shows the
 refusal: the owner may have changed on the TV (Einstellungen → Sofa auf dem iPhone). Settings → "Anderen

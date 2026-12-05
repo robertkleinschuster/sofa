@@ -269,6 +269,8 @@ static const NSUInteger kTLSRecordStart = 0x16;   // a TLS handshake record: the
     dispatch_source_t _accept;
     id<SFHTTPSecurity> _security;
     BOOL (^_acceptFilter)(const struct sockaddr *, const struct sockaddr *);
+    SFHTTPAcceptor _acceptor;     // a node's listener (startOnListener); nil: accept(2)
+    void (^_ended)(void);
 }
 
 - (instancetype)initWithName:(NSString *)name queue:(dispatch_queue_t)queue maxBody:(NSUInteger)maxBody handler:(SFHTTPHandler)handler {
@@ -337,15 +339,39 @@ static const NSUInteger kTLSRecordStart = 0x16;   // a TLS handshake record: the
     return YES;
 }
 
+- (BOOL)startOnListener:(int)fd port:(uint16_t)port security:(id<SFHTTPSecurity>)security
+               acceptor:(SFHTTPAcceptor)acceptor ended:(void (^)(void))ended {
+    if (_accept) { close(fd); return YES; }
+    _port = port;
+    _security = security;
+    _acceptor = [acceptor copy];
+    _ended = [ended copy];
+    [self acceptOn:fd];
+    return YES;
+}
+
 - (void)acceptOn:(int)fd {
     _accept = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)fd, 0, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0));
     __weak SFLocalHTTP *ws = self;
+    SFHTTPAcceptor acceptor = _acceptor;
+    dispatch_queue_t q = _queue;
+    void (^ended)(void) = _ended;
+    dispatch_source_t source = _accept;
     dispatch_source_set_event_handler(_accept, ^{
-        int c = accept(fd, NULL, NULL);
+        NSString *peer = nil;
+        BOOL gone = NO;
+        int c = acceptor ? acceptor(fd, &peer, &gone) : accept(fd, NULL, NULL);
+        if (gone) {   // the node's listener ended: no busy loop on its end-of-file
+            dispatch_source_cancel(source);
+            SFLocalHTTP *s = ws;
+            if (s && s->_accept == source) { s->_accept = nil; s->_port = 0; }
+            if (ended) dispatch_async(q, ended);
+            return;
+        }
         if (c < 0) return;
         SFLocalHTTP *s = ws;
         if (!s) { close(c); return; }
-        [s serve:c];
+        [s serve:c peer:peer];
     });
     dispatch_source_set_cancel_handler(_accept, ^{ close(fd); });
     dispatch_resume(_accept);
@@ -374,9 +400,10 @@ static NSString *PeerAddress(int fd) {
     return @(buf);
 }
 
-// Reads one request on the connection's own queue, then hands it to the handler.
-- (void)serve:(int)fd {
-    if (_acceptFilter) {
+// Reads one request on the connection's own queue, then hands it to the handler. `peer`: the
+// acceptor's word (a node's connection is a local socket); nil: the socket's own peer.
+- (void)serve:(int)fd peer:(NSString *)knownPeer {
+    if (_acceptFilter && !knownPeer) {
         struct sockaddr_storage local = {0}, peer = {0};
         socklen_t ll = sizeof local, pl = sizeof peer;
         if (getsockname(fd, (struct sockaddr *)&local, &ll) != 0 || getpeername(fd, (struct sockaddr *)&peer, &pl) != 0
@@ -416,7 +443,7 @@ static NSString *PeerAddress(int fd) {
             return;
         }
         r.secure = sock.session != NULL;
-        r.peer = PeerAddress(fd);
+        r.peer = knownPeer ?: PeerAddress(fd);
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof none);
         SFHTTPExchange *x = [[SFHTTPExchange alloc] initWithSocket:sock request:r queue:self->_queue io:io];
         [x watch];
@@ -459,23 +486,3 @@ static NSString *PeerAddress(int fd) {
     return r;
 }
 @end
-
-BOOL SFHTTPParseRange(NSString *h, long long total, long long *start, long long *end, BOOL *partial) {
-    *start = 0; *end = total; *partial = NO;
-    h = [h stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-    if (![h hasPrefix:@"bytes="] || [h rangeOfString:@","].location != NSNotFound) return YES;
-    NSArray *p = [[h substringFromIndex:6] componentsSeparatedByString:@"-"];
-    if (p.count != 2) return YES;
-    NSString *a = p[0], *b = p[1];
-    if (!a.length && !b.length) return YES;
-    if (!a.length) {   // suffix: the last N bytes
-        long long n = b.longLongValue;
-        if (n <= 0) return NO;
-        *start = MAX(0, total - n);
-    } else {
-        *start = a.longLongValue;
-        if (b.length) *end = MIN(total, b.longLongValue + 1);
-    }
-    *partial = YES;
-    return *start < total && *end > *start;
-}

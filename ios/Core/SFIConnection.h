@@ -4,6 +4,8 @@
 // device may (SFIHello). Where from: the install page's "Sofa öffnen" link (sofa://connect), or the
 // Mac's short name ("imac") through GET /discover. Only tailnet names (".ts.net": Sofa's certificate is
 // for its MagicDNS name) are accepted.
+// A Sofa that moved (its own tailnet node, docs/api.md "Moving to Sofa's own node") names its new address
+// in hello: the app connects there by itself and keeps it once that hello says allowed.
 // The Sofa in use changes only when the new one's hello says allowed; a refusal changes the state only
 // for the Sofa in use; an answer that decides nothing (503 not_ready, the network) changes nothing and is
 // asked again (SFIBackoff) while the app is in front.
@@ -40,7 +42,8 @@ NSString *SFIShortName(NSString *host);
 // the app is in front: undecided answers are asked again only then (YES at start)
 @property (nonatomic) BOOL active;
 
-// the full name for a short one ("imac" -> "imac.tailnet.ts.net:443") via GET http://<short>:7443/discover
+// the full name for a short one ("sofa" -> "sofa.tailnet.ts.net:443") via GET http://<short>/discover
+// (port 80; a Sofa from before its own node: port 7443)
 - (void)discover:(NSString *)shortName done:(void (^)(NSString *_Nullable host, NSError *_Nullable error))done;
 // GET /hello at host. Allowed: it is the Sofa in use now, done(nil). Refused: done(the refusal); the
 // state takes it only when no Sofa is in use (a Sofa in use stays). While Sofa says not_ready, `waiting`
