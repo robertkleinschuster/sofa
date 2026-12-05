@@ -49,7 +49,19 @@ static void testRelease(void) {
     CHECK([DPRelease releaseWithJSON:d] == nil, "a build that isn't one");
     d = [releaseJSON(@"57") mutableCopy];
     d[@"page"] = @"http://portal/x";
-    CHECK([DPRelease releaseWithJSON:d].page == nil, "the page only over https");
+    r = [DPRelease releaseWithJSON:d];
+    CHECK(r.page == nil && r.installPage == nil && [r.installURL isEqual:r.install], "the page only over https; without it the itms link is opened");
+    r = [DPRelease releaseWithJSON:releaseJSON(@"57")];
+    CHECK([r.installPage.absoluteString isEqualToString:@"https://portal.example.ts.net:8443/apps/example.app/install"] && [r.installURL isEqual:r.installPage],
+          "the install page (<page>/install) is what the app opens: %s", r.installURL.absoluteString.UTF8String);
+    d = [releaseJSON(@"57") mutableCopy];
+    d[@"page"] = @"https://portal.example.ts.net:8443/apps/example.app/";
+    CHECK([[DPRelease releaseWithJSON:d].installPage.absoluteString isEqualToString:@"https://portal.example.ts.net:8443/apps/example.app/install"], "a page ending in /");
+    for (NSString *bad in @[@"https://portal.example.ts.net/apps/x?y=1", @"https://portal.example.ts.net/apps/x#y", @"https:///apps/x", @"itms-services://x"]) {
+        d[@"page"] = bad;
+        r = [DPRelease releaseWithJSON:d];
+        CHECK(r && !r.page && !r.installPage && [r.installURL isEqual:r.install], "no usable page (%s): the itms link", bad.UTF8String);
+    }
     CHECK([DPRelease releaseWithJSON:@[@1]] == nil, "not an object");
 }
 

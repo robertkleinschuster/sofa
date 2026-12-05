@@ -92,7 +92,7 @@ NSNotificationName const SFIUpdatesChanged = @"SFIUpdatesChanged";
 }
 
 - (SFIUpdateBanner *)updateBanner:(DPRelease *)update {
-    NSString *detail = [NSString stringWithFormat:@"Version %@ – zum Installieren schließt sich die App.", [self versionText:update.version build:update.build]];
+    NSString *detail = [NSString stringWithFormat:@"Version %@ – Safari öffnet kurz die Installation.", [self versionText:update.version build:update.build]];
     SFIUpdateBanner *b = [[SFIUpdateBanner alloc] initWithSymbol:@"arrow.down.app.fill" title:@"Neue Version verfügbar" detail:detail action:@"Aktualisieren"];
     __weak SFIUpdates *me = self;
     b.onAction = ^{ SFIUpdates *s = me; [s installFrom:s->_window.rootViewController]; };
@@ -118,17 +118,19 @@ NSNotificationName const SFIUpdatesChanged = @"SFIUpdatesChanged";
 - (void)installFrom:(UIViewController *)from {
     DPRelease *update = [self update];
     if (!update) return;
-    if (SFIPlayback.shared.state == SFIPlaybackNone) { [self open:update.install from:from]; return; }
+    if (SFIPlayback.shared.state == SFIPlaybackNone) { [self open:update.installURL from:from]; return; }
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Jetzt aktualisieren?"
-        message:@"Zum Installieren schließt sich die App – die Wiedergabe endet." preferredStyle:UIAlertControllerStyleAlert];
+        message:@"Safari öffnet kurz die Installation. Danach wird die App ersetzt – die Wiedergabe endet." preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Abbrechen" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Aktualisieren" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self open:update.install from:from]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Aktualisieren" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self open:update.installURL from:from]; }]];
     [from presentViewController:a animated:YES completion:nil];
 }
 
-// iOS asks the viewer, closes the app and installs over it (same bundle id: the data stays)
+// the portal's install page (DPRelease installURL): Safari comes to the front and follows its redirect to
+// iOS's installer, which asks the viewer and installs over the app (same bundle id: the data stays) -
+// with Sofa in the background, so the update doesn't wait for it (opening the itms link from here does)
 - (void)open:(NSURL *)install from:(UIViewController *)from {
-    NSLog(@"sofa: updates: opening the installer for build %@", _check.published.build);
+    NSLog(@"sofa: updates: opening %@ for build %@", install, _check.published.build);
     [UIApplication.sharedApplication openURL:install options:@{} completionHandler:^(BOOL ok) {
         if (!ok) [SFIActions tell:@"Die Installation ließ sich nicht starten. Bitte später erneut versuchen." from:from];
     }];

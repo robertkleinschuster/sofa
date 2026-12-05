@@ -1,6 +1,11 @@
 // DPRelease - a build the dev portal offers for an app (GET <portal>api/apps/<bundle id>, 200):
 //   {"bundle", "name", "version", "build", "notes" | null, "install": "itms-services://...", "page"}
-// and how builds compare.
+// and how builds compare. The portal also answers GET <page>/install with a 302 to `install`.
+//
+// Why an app opens <page>/install and not the itms-services link itself (measured on an iPhone,
+// 2026-12): opened from inside the app, iOS's installer leaves the update "pending" for as long as the
+// app stays in front. The https page brings Safari to the front, which follows the redirect to the
+// installer's prompt; with the app in the background the update installs at once.
 //
 // Part of DevPortal/, the dev portal's update client for iOS apps distributed by the portal
 // (development-signed, installed over the air). Foundation only, no app-specific code: other apps copy
@@ -23,7 +28,10 @@
 @property (nonatomic, readonly, copy) NSString *build;              // CFBundleVersion
 @property (nonatomic, readonly, copy, nullable) NSString *notes;    // what changed (the publisher's words)
 @property (nonatomic, readonly) NSURL *install;                     // itms-services://?action=download-manifest&url=...
-@property (nonatomic, readonly, nullable) NSURL *page;              // the app's page on the portal
+@property (nonatomic, readonly, nullable) NSURL *page;              // the app's page on the portal (https)
+@property (nonatomic, readonly, nullable) NSURL *installPage;       // <page>/install (https); nil without a page
+// what the app opens to install: installPage, else (an older portal without a page) `install`
+@property (nonatomic, readonly) NSURL *installURL;
 @end
 
 // A build as Apple's CFBundleVersion is: one or more period-separated integers ("57", "1.2.3")

@@ -1,6 +1,6 @@
 // DPNotice - whether the app shows a notice about its updates now, and which. The app decides how it
 // looks; this decides when, so every app behaves the same:
-// - never while the app is busy (the app says: e.g. something plays) - installing closes the app;
+// - never while the app is busy (the app says: e.g. something plays) - installing replaces the app;
 // - an update (a newer build published): once per build and launch - dismissed, it comes back only
 //   for a newer build or after the next launch;
 // - the profile running out (DPProvision) within `warnBefore` (default 30 days) and no update to offer

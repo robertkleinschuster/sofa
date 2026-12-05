@@ -1,7 +1,7 @@
 // SFIUpdates - Sofa's own updates (docs/ios.md "Updates"): the dev portal's update check (DevPortal/,
 // the portal's base URL from Info.plist `DevPortalURL`, put in by tools/ios build; without it nothing is
 // asked and nothing shown), the profile's expiry, and the notice over the app (UI/SFIUpdateBanner) when
-// DPNotice says so - never while something is in the player (installing closes the app). Settings shows
+// DPNotice says so - never while something is in the player (installing replaces the app). Settings shows
 // the same (Screens/SFIAppSection).
 #import <UIKit/UIKit.h>
 #import "DPUpdateCheck.h"

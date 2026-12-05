@@ -46,9 +46,17 @@ NSComparisonResult DPCompareBuilds(NSString *a, NSString *b) {
     r->_build = build;
     r->_notes = Str(d[@"notes"]);
     r->_install = installURL;
+    // the page: https on a host, no query or fragment (its /install is derived from it)
     NSURL *page = Str(d[@"page"]) ? [NSURL URLWithString:d[@"page"]] : nil;
-    r->_page = [page.scheme isEqualToString:@"https"] ? page : nil;
+    if ([page.scheme isEqualToString:@"https"] && page.host.length && !page.query && !page.fragment) {
+        r->_page = page;
+        NSString *s = page.absoluteString;
+        if ([s hasSuffix:@"/"]) s = [s substringToIndex:s.length - 1];
+        r->_installPage = [NSURL URLWithString:[s stringByAppendingString:@"/install"]];
+    }
     return r;
 }
+
+- (NSURL *)installURL { return _installPage ?: _install; }
 
 @end

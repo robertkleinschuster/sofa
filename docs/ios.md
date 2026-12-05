@@ -63,14 +63,21 @@ Sofa's root page is the install page (`src/Library/SFWebIOSApp`).
 ## Updates
 
 The app asks the dev portal whether a newer build is published and offers it; it also warns before its
-provisioning profile runs out. iOS can't update an app silently: the portal's `itms-services://` link
-asks the viewer, closes the app and installs over it (same bundle id: the data stays).
+provisioning profile runs out. iOS can't update an app silently: iOS's installer (the portal's
+`itms-services://` link) asks the viewer and installs over the app (same bundle id: the data stays).
+- **Opening the installer**: „Aktualisieren" opens the portal's install page `<page>/install` (https), not
+  the `itms-services://` link: Safari comes to the front, follows the page's 302 to the link and shows the
+  installer's prompt, and with Sofa in the background the update installs within seconds. Opened from
+  inside Sofa, the link left the install "pending" in iOS (appstored) for as long as Sofa stayed in front
+  (measured on the test iPhone, 2026-12-05). The link itself is opened only when the portal names no
+  usable page (https, no query). The installer also asks for the package with `HEAD` first - a portal
+  must answer it (the size), or the install hangs ("Unable to determine download size").
 
 - **Which portal**: `tools/ios build` writes Info.plist `DevPortalURL` from
   `~/.config/dev-portal/portal.json` (`{"url": "https://<full MagicDNS name>:<port>/"}`, local to the Mac,
   never in the repo). Without it the app asks nothing and shows nothing about updates.
 - **The contract** (fixed by the portal): `GET <portal>api/apps/<bundle id>` → 200 `{bundle, name,
-  version, build, notes | null, install, page}`; 404 `{code: not_published}`; 403 `{code: not_allowed,
+  version, build, notes | null, install, page}`, and `GET <page>/install` answers 302 to `install`; 404 `{code: not_published}`; 403 `{code: not_allowed,
   message}`; 503 `{code: not_ready}`. An answer that decides nothing (503, the network, an answer no
   portal gives) keeps what the app knew and is asked again after 1, 2, 4 … at most 300 s, only while the
   app is in front - an update is never urgent.
@@ -78,7 +85,7 @@ asks the viewer, closes the app and installs over it (same bundle id: the data s
   compared with the app's `CFBundleVersion` (period-separated integers, part by part).
 - **The notice** (`UI/SFIUpdateBanner`): a card above the tab bar - „Neue Version verfügbar", the version,
   „Aktualisieren" and a close button. **Never while something is in the player** (anything in the bar
-  above the tabs, also paused: installing closes the app); it appears once the player is closed and goes
+  above the tabs, also paused: installing replaces the app); it appears once the player is closed and goes
   when something starts. Closed, it stays away for that build until the next launch (a newer build is news).
 - **Settings → App**: the installed version, „Gültig bis" (the profile), a newer build with
   „Aktualisieren" (asking first while something plays) and what the portal said (current, nothing
@@ -98,7 +105,8 @@ asks the viewer, closes the app and installs over it (same bundle id: the data s
   own - no portal needed). Sofa's side: `App/SFIUpdates` (Info.plist, the playback, the banner),
   `Screens/SFIAppSection`.
 - **Trying it on the phone without the portal**: `tools/dev-portal-mock IPA` serves the portal's contract
-  for that IPA on the tailnet (the machine's certificate, port 7450; `--answer not_published|not_allowed|
+  for that IPA on the tailnet (the release, `<page>/install`, the manifest, the IPA with `HEAD`; the
+  machine's certificate, port 7450; `--answer not_published|not_allowed|
   not_ready`, `--build`, `--notes`). Build the newer IPA with a portal config naming the mock, then install
   an older one over the phone's (`SOFA_IOS_BUILD=N tools/ios run`) and tap „Aktualisieren".
 
