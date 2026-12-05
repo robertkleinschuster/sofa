@@ -4,7 +4,7 @@
 // the phone remote (SFPlayerHost wakeAndFront; playing ends a rest). The client's own stream of that item
 // ends first - one player per video and person (YouTube: never a second session of the same video for
 // someone who moved it to the TV). Also what the TV plays, for the client's "Am Fernseher", and
-// play / pause / stop for it. Main thread.
+// play / pause / stop / seek for it. Main thread.
 #import "SFModel.h"
 #import "SFPlayerHost.h"
 
@@ -20,6 +20,9 @@
 // What the TV's player shows: {item, state: playing|paused|buffering|ended|failed, position, duration, live};
 // nil = no player on the TV.
 - (NSDictionary *)state;
-// play | pause | stop (stop leaves the player as MENU does: the position is kept). 404 = no player, 400 = unknown.
-- (NSInteger)control:(NSString *)action;
+// play | pause | stop (stop leaves the player as MENU does: the position is kept) | seek to `position`
+// (seconds, clamped into the video; the player's own seek, as the remote's). Returns nil when done, else
+// the error answer with *status: 404 tv_idle (no player), 400 bad_action (unknown), 400 bad_request (seek
+// without a position), 409 not_seekable (a live programme).
+- (NSDictionary *)control:(NSString *)action position:(NSNumber *)position status:(NSInteger *)status;
 @end

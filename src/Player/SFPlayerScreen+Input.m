@@ -22,6 +22,7 @@
     [self leaveEnd];
     [_engine seekTo:target exact:YES];
     [self showOSD:YES autoHide:YES];
+    [self postState];   // the position jumped: observers (the web status, the phone's scrubber) learn it now
 }
 
 #pragma mark Input

@@ -5,6 +5,7 @@
 #import "SFWebErrors.h"
 
 static const NSTimeInterval kSameSpot = 3;   // a handed-over position this close to the TV's is where it is
+static const NSTimeInterval kEndMargin = 2;  // a seek stops this short of the end (SFPlayerScreen's commitSeek)
 
 static NSString *StateName(SFPlayerScreen *p) {
     switch (p.playbackState) {
@@ -73,18 +74,28 @@ static BOOL Busy(SFPlayerScreen *p) {
     if (!item) return nil;
     BOOL live = p.item.kind == SFItemLive;
     NSTimeInterval d = [p duration];
-    return @{@"item": item, @"state": StateName(p), @"position": @(live ? 0 : MAX(0, [p currentTime])),
+    return @{@"item": item, @"state": StateName(p), @"position": @(live ? 0 : MAX(0, [p shownTime])),
              @"duration": @(!live && d > 0 && isfinite(d) ? d : 0), @"live": @(live)};
 }
 
-- (NSInteger)control:(NSString *)action {
+- (NSDictionary *)control:(NSString *)action position:(NSNumber *)position status:(NSInteger *)status {
     SFPlayerScreen *p = [self.host topPlayer];
-    if (!p) return 404;
+    *status = 200;
+    if (!p) { *status = 404; return SFWebError(SFWebErrTVIdle, @"Am Fernseher läuft gerade nichts."); }
     if ([action isEqualToString:@"pause"]) [p remotePause];
     else if ([action isEqualToString:@"play"]) { [self.host wakeAndFront]; [p remotePlay]; }
     else if ([action isEqualToString:@"stop"]) [p close];
-    else return 400;
+    else if ([action isEqualToString:@"seek"]) {
+        if (!position || !isfinite(position.doubleValue)) { *status = 400; return SFWebError(SFWebErrBadRequest, @"Wohin spulen? Es fehlt die Position."); }
+        if (p.item.kind == SFItemLive) { *status = 409; return SFWebError(SFWebErrNotSeekable, @"Eine Live-Sendung lässt sich nicht spulen."); }
+        // into the video, short of its end (as the remote's seek: the end would end it)
+        NSTimeInterval d = [p duration], to = MAX(0, position.doubleValue);
+        if (d > 0 && isfinite(d)) to = MIN(to, MAX(0, d - kEndMargin));
+        [p remoteSeekTo:to];
+        SFLog(@"web: TV seek to %.0f s", to);
+        return nil;
+    } else { *status = 400; return SFWebError(SFWebErrBadAction, @"Unbekannte Aktion."); }
     SFLog(@"web: TV %@", action);
-    return 200;
+    return nil;
 }
 @end

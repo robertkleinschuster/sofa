@@ -17,6 +17,7 @@ NSString *const SFWebErrNoPicture = @"no_picture";
 NSString *const SFWebErrUnsupportedVersion = @"unsupported_version";
 NSString *const SFWebErrMethodNotAllowed = @"method_not_allowed";
 NSString *const SFWebErrTVBusy = @"tv_busy";
+NSString *const SFWebErrNotSeekable = @"not_seekable";
 NSString *const SFWebErrPageGone = @"page_gone";
 NSString *const SFWebErrStreamGone = @"stream_gone";
 NSString *const SFWebErrNotPlayable = @"not_playable";
@@ -30,7 +31,7 @@ NSArray *SFWebErrorCodes(void) {
     return [@[SFWebErrBadRequest, SFWebErrUnknownItem, SFWebErrNotVideo, SFWebErrNotDownloadable, SFWebErrBadAction, SFWebErrBadState,
               SFWebErrNotAllowed, SFWebErrDRM, SFWebErrBadSignature, SFWebErrForbidden, SFWebErrNotFound,
               SFWebErrNoSearch, SFWebErrTVIdle, SFWebErrNoPicture, SFWebErrUnsupportedVersion, SFWebErrMethodNotAllowed,
-              SFWebErrTVBusy, SFWebErrPageGone, SFWebErrStreamGone, SFWebErrNotPlayable,
+              SFWebErrTVBusy, SFWebErrNotSeekable, SFWebErrPageGone, SFWebErrStreamGone, SFWebErrNotPlayable,
               SFWebErrEncoderBusy, SFWebErrInternal, SFWebErrUpstream, SFWebErrNotReady, SFWebErrTimeout]
             sortedArrayUsingSelector:@selector(compare:)];
 }

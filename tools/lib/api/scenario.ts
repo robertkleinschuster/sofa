@@ -182,8 +182,27 @@ export async function scenario(t: Tools): Promise<State> {
   const busy = await api(`${V1}/tv/play`, { json: { item: one } });
   check('tv: another video plays: 409 tv_busy, naming it', busy.status === 409 && codeOf(busy) === 'tv_busy' && busy.json?.busy?.title === 'Mandelbrot', busy.json);
   check('tv: pause', (await api(`${V1}/tv/control`, { json: { action: 'pause' } })).status === 200);
+  // seeking (feature tv-seek): the answer has the new position at once; a waiting status poll answers
+  // right away (the phone's scrubber counts on from there instead of polling)
+  check('hello: tv-seek', hello.json?.features?.includes('tv-seek'));
+  const gen: string = (await api(`${V1}/status`)).json?.gen;
+  const waiting = api(`${V1}/status?since=${encodeURIComponent(gen)}`, { timeoutMs: 40_000 });
+  const t0 = Date.now();
+  const seek = await api(`${V1}/tv/control`, { json: { action: 'seek', position: 30 } });
+  check('tv: seek - the answer\'s position is the new one', seek.status === 200 && Math.abs((seek.json?.tv?.position ?? -1) - 30) < 1.5, seek.json?.tv);
+  const woke = await waiting;
+  check('status: a seek answers a waiting poll at once', woke.status === 200 && woke.json?.gen !== gen && Date.now() - t0 < 5_000, Date.now() - t0);
+  const past = await api(`${V1}/tv/control`, { json: { action: 'seek', position: 9999 } });
+  check('tv: seek beyond the end stops short of it', past.status === 200 && past.json?.tv?.position < past.json?.tv?.duration, past.json?.tv);
+  const noPos = await api(`${V1}/tv/control`, { json: { action: 'seek' }, invalid: true });
+  check('tv: seek without a position: 400 bad_request', noPos.status === 400 && codeOf(noPos) === 'bad_request', noPos.json);
   const badAction = await api(`${V1}/tv/control`, { json: { action: 'jump' }, invalid: true });
   check('tv: an unknown action: 400 bad_action', badAction.status === 400 && codeOf(badAction) === 'bad_action', badAction.json);
+  const live = await until(t, 'a live channel on Home', async () => t.items(await api(`${V1}/home`)).find((i) => i.kind === 'live' && !i.d?.drm));
+  check('tv: a live channel replaces the video (asked first)', !!live && (await api(`${V1}/tv/play`, { json: { item: live?.d, replace: true } })).status === 200, live?.id);
+  await until(t, 'the live channel on the TV', async () => (await api(`${V1}/status`)).json?.tv?.live === true);
+  const liveSeek = await api(`${V1}/tv/control`, { json: { action: 'seek', position: 10 } });
+  check('tv: a live programme can\'t be sought: 409 not_seekable', liveSeek.status === 409 && codeOf(liveSeek) === 'not_seekable', liveSeek.json);
   check('tv: stop', (await api(`${V1}/tv/control`, { json: { action: 'stop' } })).status === 200);
   await until(t, 'the TV idle', async () => (await api(`${V1}/status`)).json?.tv === null);
   const tvIdle = await api(`${V1}/tv/control`, { json: { action: 'pause' } });

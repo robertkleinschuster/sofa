@@ -1,4 +1,4 @@
 {
-  "code": "bad_action",
-  "error": "Unbekannte Aktion."
+  "code": "bad_request",
+  "error": "Wohin spulen? Es fehlt die Position."
 }

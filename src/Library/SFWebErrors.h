@@ -22,6 +22,7 @@ extern NSString *const SFWebErrNoPicture;         // 404 the picture can't be lo
 extern NSString *const SFWebErrUnsupportedVersion;// 404 an API version this Sofa doesn't speak (/api/v<n>/)
 extern NSString *const SFWebErrMethodNotAllowed;  // 405
 extern NSString *const SFWebErrTVBusy;            // 409 another video plays on the TV (`busy` names it)
+extern NSString *const SFWebErrNotSeekable;       // 409 the TV plays a live programme: no seeking
 extern NSString *const SFWebErrPageGone;          // 410 a page or list handle Sofa no longer has: reload from the start
 extern NSString *const SFWebErrStreamGone;        // 404/410 the stream ended: play the item again (`at` the position)
 extern NSString *const SFWebErrNotPlayable;       // 415 no format this client decodes

@@ -28,7 +28,7 @@ api: {version, min}, features: [...]}`:
 - a client built for API version N works while `api.min <= N <= api.version`; otherwise it asks the
   user to update (the app, or Sofa);
 - it asks for **features**, never for Sofa's version: `error-codes`, `client-identity`, `discover`,
-  `formats`, `session-formats`, `paused-streams`, `persistent-images`, `tv`, `downloads`, `status`.
+  `formats`, `session-formats`, `paused-streams`, `persistent-images`, `tv`, `tv-seek`, `downloads`, `status`.
   Unknown features are ignored.
 
 An unknown version (`/api/v7/...`) answers 404 `unsupported_version`.
@@ -40,7 +40,7 @@ machine-readable reason (`SFWebErrors.h`, the spec's `ErrorCode`) - branch on it
 Codes are never renamed or reused; new ones may appear within a version, so an unknown code is handled
 by its HTTP status. Important ones for a client: `not_allowed` (403: this device may not - show
 `hello`'s `refusal`), `page_gone` (410: load the start page again),
-`stream_gone` (410: play again), `tv_busy` (409: ask, then send with `replace`), `encoder_busy`,
+`stream_gone` (410: play again), `tv_busy` (409: ask, then send with `replace`), `not_seekable` (409: the TV plays live), `encoder_busy`,
 `not_playable`, `drm`, `upstream` (502: the source failed - from play: an online video whose source
 answers with an error, e.g. depublished; Sofa checks before handing out a stream).
 
@@ -122,6 +122,25 @@ A stream ends:
 **Client rule:** any 404/410 on a stream URL (or a media error after a pause) means *play the item
 again* - `POST /play` with the same item, then seek to the position the player had; there is no
 "resume a stream" call.
+
+## The TV
+
+- `POST /tv/play {item, at?, fromStart?, replace?}` opens the item in the TV's own player (resume,
+  history, marks as with the remote). Another video there is replaced only with `replace` (409 `tv_busy`
+  first: ask). `at` hands a playback over from the device at its position; the device's own streams of
+  the item end (one player per video and person).
+- `POST /tv/control {action}`: `play`, `pause`, `stop` (leaves the player as MENU does: the TV keeps
+  the position) and, feature `tv-seek`, `seek` with `position` (seconds from the start, clamped short of
+  the end; the player's own seek, as the remote's). Its answer's `tv` already has the new position. A
+  live programme can't be sought: 409 `not_seekable`.
+- `GET /status?since=` answers at every change of the TV's player - play, pause, buffering, a seek, a new
+  video - and at the latest after 25 s. `tv.position` is the position when the answer was made; while
+  `tv.state` is `playing` it advances in real time. A client showing a moving position (a scrubber)
+  counts on from the answer's arrival instead of polling faster: between answers the TV plays steadily.
+- **Continuing on the other screen** (the iOS app, docs/ios.md "Continuity"): to the TV - pause here,
+  `tv/play` with `at` (then this device's stream is ended); from the TV - play the status's `tv.item`
+  here at its position (counted on), then `tv/control stop`: the mirror of the TV taking a video from
+  the device, so one player per video and person, and the TV keeps the position in its history.
 
 ## Pictures
 

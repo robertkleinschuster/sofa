@@ -440,7 +440,11 @@ paths:
     post:
       operationId: tvControl
       tags: [tv]
-      summary: Pause, play or stop the TV's player (stop keeps the position, as MENU does).
+      summary: Pause, play, stop or seek the TV's player (stop keeps the position, as MENU does).
+      description: |
+        `seek` jumps to `position` (seconds from the start; clamped into the video, short of its end) -
+        the player's own seek, as with the remote. The answer's `tv` is the state right after it, its
+        `position` already the new one. A live programme can't be sought: 409 `not_seekable`.
       requestBody:
         required: true
         content:
@@ -459,6 +463,8 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+        '409':
           $ref: '#/components/responses/Error'
   /m/{stream}/{resource}:
     get:
@@ -651,6 +657,7 @@ components:
         - unsupported_version
         - method_not_allowed
         - tv_busy
+        - not_seekable
         - page_gone
         - stream_gone
         - not_playable
@@ -701,8 +708,9 @@ components:
         error-codes (`Error.code`), discover (`/discover`),
         formats (`PlayRequest.formats`, the segmenter), session-formats (the formats' order chooses an
         app session's codecs), paused-streams (4 h after `paused`), persistent-images (picture URLs
-        survive restarts), tv (`/tv/*`), downloads (`MarkRequest.download`/`keep`), status (`/status`).
-      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, downloads, status]
+        survive restarts), tv (`/tv/*`), tv-seek (`TvControlRequest` action `seek`), downloads
+        (`MarkRequest.download`/`keep`), status (`/status`).
+      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, tv-seek, downloads, status]
     Discover:
       type: object
       required: [name, host, port, api]
@@ -1149,6 +1157,11 @@ components:
           description: A started download - what the TV would toast.
     TvState:
       type: object
+      description: |
+        `position` is the TV's position when the answer was made. While `state` is `playing` it advances
+        in real time: a client shows a moving position by counting on from the answer's arrival rather
+        than by asking more often - a status answer comes at every change (play, pause, buffering, a
+        seek, a new video), so between answers the TV plays on steadily.
       required: [item, state, position, duration, live]
       properties:
         item:
@@ -1225,4 +1238,8 @@ components:
       properties:
         action:
           type: string
-          enum: [play, pause, stop]
+          enum: [play, pause, stop, seek]
+        position:
+          type: number
+          minimum: 0
+          description: Seconds from the start - where `seek` jumps to (required for it).

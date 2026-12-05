@@ -10,6 +10,7 @@
 @property (nonatomic, readonly) SFItem *item;
 @property (nonatomic, readonly) id engineForDiagnostics;   // dev: current engine
 - (NSTimeInterval)currentTime;
+- (NSTimeInterval)shownTime;   // the position as the OSD shows it: a seek's target until the player is there
 - (BOOL)isPaused;
 - (NSTimeInterval)duration;
 

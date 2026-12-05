@@ -25,7 +25,7 @@ static const NSTimeInterval kPageTimeout = 45;
 // `Feature`): a client asks for a feature, never for a Sofa version.
 static NSArray *Features(void) {
     return @[@"error-codes", @"discover", @"formats", @"session-formats", @"paused-streams",
-             @"persistent-images", @"tv", @"downloads", @"status"];
+             @"persistent-images", @"tv", @"tv-seek", @"downloads", @"status"];
 }
 
 static NSString *CSSColor(NSColor *c) {
@@ -175,7 +175,7 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
     [app suggestions:q done:^(NSArray *list) { SFWebReply(x, 200, @{@"list": list ?: @[]}); }];
 }
 
-// The TV: play {item, fromStart?, at?, replace?} -> {tv}; control {action: play|pause|stop} -> {tv}
+// The TV: play {item, fromStart?, at?, replace?} -> {tv}; control {action: play|pause|stop|seek, position?} -> {tv}
 - (void)tv:(NSString *)what body:(NSDictionary *)body device:(NSString *)device to:(SFHTTPExchange *)x {
     SFWebTV *tv = [SFWebTV shared];
     if ([what isEqualToString:@"play"]) {
@@ -186,9 +186,9 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
         return;
     }
     if ([what isEqualToString:@"control"]) {
-        NSInteger st = [tv control:str(body[@"action"]) ?: @""];
-        SFWebReply(x, st, st == 200 ? @{@"tv": [tv state] ?: [NSNull null]}
-                       : st == 404 ? SFWebError(SFWebErrTVIdle, @"Am Fernseher läuft gerade nichts.") : SFWebError(SFWebErrBadAction, @"Unbekannte Aktion."));
+        NSInteger st = 200;
+        NSDictionary *error = [tv control:str(body[@"action"]) ?: @"" position:num(body[@"position"]) status:&st];
+        SFWebReply(x, st, error ?: @{@"tv": [tv state] ?: [NSNull null]});
         return;
     }
     SFWebReply(x, 404, SFWebError(SFWebErrNotFound, @"Nicht gefunden."));

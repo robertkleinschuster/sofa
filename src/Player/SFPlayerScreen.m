@@ -200,6 +200,7 @@ static const NSTimeInterval kFailedMoveOn = 5;
 }
 - (SFItem *)item { return _item; }
 - (NSTimeInterval)currentTime { double c = [self current]; return isnan(c) ? 0 : c; }
+- (NSTimeInterval)shownTime { double c = [self seekOrigin]; return isnan(c) ? 0 : c; }
 - (BOOL)isPaused { return _engine && !_engine.playing; }
 - (NSTimeInterval)duration {
     double d = _engine.duration;

@@ -13,6 +13,7 @@
     "paused-streams",
     "persistent-images",
     "tv",
+    "tv-seek",
     "downloads",
     "status"
   ],
