@@ -28,6 +28,34 @@ static void testBuilds(void) {
           "leading zeros, any length");
 }
 
+static void testSafari(void) {
+    CHECK([DPSafariURL([NSURL URLWithString:@"https://apps.example.ts.net/apps/x.y/install"]).absoluteString
+           isEqualToString:@"x-safari-https://apps.example.ts.net/apps/x.y/install"], "host and path");
+    CHECK([DPSafariURL([NSURL URLWithString:@"https://mac.example.ts.net:8443/apps/x.y/install"]).absoluteString
+           isEqualToString:@"x-safari-https://mac.example.ts.net:8443/apps/x.y/install"], "the port stays");
+    CHECK([DPSafariURL([NSURL URLWithString:@"https://a.example/p%20q/install"]).absoluteString isEqualToString:@"x-safari-https://a.example/p%20q/install"],
+          "the path's escapes stay");
+    for (NSString *bad in @[@"http://a.example/x", @"https://a.example/x?y=1", @"https://a.example/x#y", @"https://u:p@a.example/x", @"https:///x",
+                            @"itms-services://?action=download-manifest&url=x"])
+        CHECK(!DPSafariURL([NSURL URLWithString:bad]), "not for %s", bad.UTF8String);
+    CHECK(!DPSafariURL(nil), "nil");
+    // the order: Safari's page, the page, the itms link; each only when the one before failed
+    DPRelease *r = [DPRelease releaseWithJSON:releaseJSON(@"57")];
+    NSArray *urls = r.installURLs;
+    CHECK(urls.count == 3 && [[urls[0] scheme] isEqualToString:@"x-safari-https"] && [urls[1] isEqual:r.installPage] && [urls[2] isEqual:r.install],
+          "install URLs: %s", [urls description].UTF8String);
+    NSMutableArray *tried = [NSMutableArray array];
+    __block NSURL *got = nil;
+    DPOpenInOrder(urls, ^(NSURL *u, void (^opened)(BOOL)) { [tried addObject:u]; opened(tried.count == 2); }, ^(NSURL *u) { got = u; });
+    CHECK(tried.count == 2 && [got isEqual:r.installPage], "the next when one fails");
+    got = urls[0];
+    DPOpenInOrder(urls, ^(NSURL *u, void (^opened)(BOOL)) { opened(NO); }, ^(NSURL *u) { got = u; });
+    CHECK(got == nil, "none opened");
+    NSMutableDictionary *d = [releaseJSON(@"57") mutableCopy];
+    [d removeObjectForKey:@"page"];
+    CHECK([[DPRelease releaseWithJSON:d].installURLs isEqualToArray:@[[DPRelease releaseWithJSON:d].install]], "no page: the itms link only");
+}
+
 static void testRelease(void) {
     DPRelease *r = [DPRelease releaseWithJSON:releaseJSON(@"57")];
     CHECK(r && [r.build isEqualToString:@"57"] && [r.version isEqualToString:@"0.2"] && [r.name isEqualToString:@"Example"] && !r.notes
@@ -192,6 +220,7 @@ void DPTestsRun(int *checks, int *failures) {
     checksP = checks; failuresP = failures;
     testBuilds();
     testRelease();
+    testSafari();
     testAnswers();
     testCheck();
     testProvision();

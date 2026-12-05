@@ -29,6 +29,24 @@ NSComparisonResult DPCompareBuilds(NSString *a, NSString *b) {
     return NSOrderedSame;
 }
 
+NSURL *DPSafariURL(NSURL *https) {
+    if (![https.scheme isEqualToString:@"https"] || !https.host.length || https.user || https.password || https.query || https.fragment) return nil;
+    NSString *s = https.absoluteString;   // https://host[:port]/path - the same with the scheme replaced
+    if (![s hasPrefix:@"https://"] || [s rangeOfString:@"#"].location != NSNotFound || [s rangeOfString:@"?"].location != NSNotFound) return nil;
+    return [NSURL URLWithString:[@"x-safari-https://" stringByAppendingString:[s substringFromIndex:8]]];
+}
+
+static void OpenFrom(NSArray *urls, NSUInteger i, DPOpener open, void (^done)(NSURL *)) {
+    if (i >= urls.count) { if (done) done(nil); return; }
+    NSURL *u = urls[i];
+    open(u, ^(BOOL ok) {
+        if (ok) { if (done) done(u); }
+        else OpenFrom(urls, i + 1, open, done);
+    });
+}
+
+void DPOpenInOrder(NSArray *urls, DPOpener open, void (^done)(NSURL *)) { OpenFrom(urls, 0, open, done); }
+
 @implementation DPRelease
 
 + (instancetype)releaseWithJSON:(id)json {
@@ -58,5 +76,14 @@ NSComparisonResult DPCompareBuilds(NSString *a, NSString *b) {
 }
 
 - (NSURL *)installURL { return _installPage ?: _install; }
+
+- (NSArray *)installURLs {
+    NSMutableArray *a = [NSMutableArray array];
+    NSURL *safari = DPSafariURL(_installPage);
+    if (safari) [a addObject:safari];
+    if (_installPage) [a addObject:_installPage];
+    [a addObject:_install];
+    return a;
+}
 
 @end

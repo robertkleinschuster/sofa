@@ -32,7 +32,22 @@
 @property (nonatomic, readonly, nullable) NSURL *installPage;       // <page>/install (https); nil without a page
 // what the app opens to install: installPage, else (an older portal without a page) `install`
 @property (nonatomic, readonly) NSURL *installURL;
+// what to open to install, in order - each one when the one before couldn't be opened (DPOpenInOrder):
+// DPSafariURL(installPage) (Safari, whatever the default browser), installPage, `install`
+@property (nonatomic, readonly) NSArray *installURLs;
 @end
+
+// The https URL as x-safari-https://<host>[:port]<path> (iOS 17+): it always opens Safari, whatever the
+// viewer's default browser. Only Safari hands the redirect to itms-services on to iOS's installer -
+// Firefox or Chrome as the default browser would open <page>/install and stop there (seen 2026-12 with
+// Firefox). nil unless an https URL with a host and no user, query or fragment (nothing is dropped).
+// Older iOS doesn't know the scheme: opening it fails, and DPOpenInOrder takes the next URL.
+NSURL *_Nullable DPSafariURL(NSURL *_Nullable https);
+
+// opening one URL (UIApplication openURL:options:completionHandler: in an app); `opened` once known
+typedef void (^DPOpener)(NSURL *url, void (^opened)(BOOL ok));
+// opens the first of `urls` that opens; `done` with it (nil: none did)
+void DPOpenInOrder(NSArray *urls, DPOpener open, void (^_Nullable done)(NSURL *_Nullable opened));
 
 // A build as Apple's CFBundleVersion is: one or more period-separated integers ("57", "1.2.3")
 BOOL DPIsBuild(NSString *_Nullable build);

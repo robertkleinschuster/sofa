@@ -118,22 +118,28 @@ NSNotificationName const SFIUpdatesChanged = @"SFIUpdatesChanged";
 - (void)installFrom:(UIViewController *)from {
     DPRelease *update = [self update];
     if (!update) return;
-    if (SFIPlayback.shared.state == SFIPlaybackNone) { [self open:update.installURL from:from]; return; }
+    if (SFIPlayback.shared.state == SFIPlaybackNone) { [self open:update from:from]; return; }
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Jetzt aktualisieren?"
         message:@"Safari öffnet kurz die Installation. Danach wird die App ersetzt – die Wiedergabe endet." preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Abbrechen" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Aktualisieren" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self open:update.installURL from:from]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Aktualisieren" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self open:update from:from]; }]];
     [from presentViewController:a animated:YES completion:nil];
 }
 
-// the portal's install page (DPRelease installURL): Safari comes to the front and follows its redirect to
-// iOS's installer, which asks the viewer and installs over the app (same bundle id: the data stays) -
-// with Sofa in the background, so the update doesn't wait for it (opening the itms link from here does)
-- (void)open:(NSURL *)install from:(UIViewController *)from {
-    NSLog(@"sofa: updates: opening %@ for build %@", install, _check.published.build);
-    [UIApplication.sharedApplication openURL:install options:@{} completionHandler:^(BOOL ok) {
-        if (!ok) [SFIActions tell:@"Die Installation ließ sich nicht starten. Bitte später erneut versuchen." from:from];
-    }];
+// the portal's install page in Safari (DPRelease installURLs: x-safari-https://, whatever the default
+// browser - Firefox or Chrome don't hand the redirect to iOS's installer; then the https page, then the
+// itms link): Safari comes to the front and follows the redirect to iOS's installer, which asks the
+// viewer and installs over the app (same bundle id: the data stays) - with Sofa in the background, so
+// the update doesn't wait for it (opening the itms link from here does)
+- (void)open:(DPRelease *)update from:(UIViewController *)from {
+    DPOpenInOrder(update.installURLs, ^(NSURL *url, void (^opened)(BOOL)) {
+        [UIApplication.sharedApplication openURL:url options:@{} completionHandler:^(BOOL ok) {
+            NSLog(@"sofa: updates: %@ %@ for build %@", ok ? @"opened" : @"could not open", url, update.build);
+            opened(ok);
+        }];
+    }, ^(NSURL *opened) {
+        if (!opened) [SFIActions tell:@"Die Installation ließ sich nicht starten. Bitte später erneut versuchen." from:from];
+    });
 }
 
 #pragma mark Texts

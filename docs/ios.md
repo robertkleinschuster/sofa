@@ -69,7 +69,10 @@ provisioning profile runs out. iOS can't update an app silently: iOS's installer
   the `itms-services://` link: Safari comes to the front, follows the page's 302 to the link and shows the
   installer's prompt, and with Sofa in the background the update installs within seconds. Opened from
   inside Sofa, the link left the install "pending" in iOS (appstored) for as long as Sofa stayed in front
-  (measured on the test iPhone, 2026-12-05). The link itself is opened only when the portal names no
+  (measured on the test iPhone, 2026-12-05). The page is opened as `x-safari-https://<host><path>` (iOS 17+:
+  always Safari): with Firefox or Chrome as the default browser the plain https URL opens there, and they
+  don't hand the redirect to iOS's installer. When that can't be opened (older iOS), the https page, then
+  the link itself (`DPRelease installURLs`, `DPOpenInOrder`); the link alone when the portal names no
   usable page (https, no query). The installer also asks for the package with `HEAD` first - a portal
   must answer it (the size), or the install hangs ("Unable to determine download size").
 
