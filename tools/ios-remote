@@ -1,0 +1,139 @@
+#!/bin/bash
+# ios-remote -- the test iPhone under remote control (docs/ios.md "Testing"): WebDriverAgent (Appium's,
+# the pinned release's unsigned device build) re-signed with the second development profile and run as a
+# UI test by go-ios; its HTTP API is forwarded to localhost:8100. Then any app, system dialogs and
+# Settings included, can be tapped, swiped and typed into, and its element tree read.
+#
+#   tools/ios-remote setup              download (checksummed), re-sign, install WebDriverAgent
+#   tools/ios-remote start | stop       run it (in the background) / end it
+#   tools/ios-remote status
+#   tools/ios-remote home               the home screen
+#   tools/ios-remote open BUNDLE_ID     launch (or bring to the front) an app
+#   tools/ios-remote tap X Y            a tap at points (portrait; the screen's size: tools/ios-remote size)
+#   tools/ios-remote touch LABEL        a tap on the element with this label or name (first match; scrolled into view)
+#   tools/ios-remote swipe X1 Y1 X2 Y2  a drag in 0.3 s
+#   tools/ios-remote type TEXT          type into the focused field
+#   tools/ios-remote alert accept|dismiss|text
+#   tools/ios-remote tree               the front app's elements (WebDriverAgent's description format)
+#   tools/ios-remote shot NAME          screenshot -> build/ios/shots/NAME.png
+#   tools/ios-remote size
+#
+# Needs (outside the repo): ~/.config/sofa-ios/wda-dev.mobileprovision (an App ID ending in .xctrunner,
+# this device, the certificate of dev-key.pem), the tunnel and disk image of tools/ios (go-ios).
+set -u
+unset DYLD_INSERT_LIBRARIES
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+CONF="${SOFA_IOS_CONF:-$HOME/.config/sofa-ios}"
+GOIOS="${SOFA_GO_IOS:-/opt/local/bin/go-ios}"
+PY=/opt/local/bin/python3.14
+OUT="$SRC/build/ios/remote"
+URL=http://127.0.0.1:8100
+WDA_VERSION=16.15.3
+WDA_SHA256=2176793538d902f6b1e61291e9997f68d306541f222ea715d256a7c6ce9d4fc5
+PROFILE="$CONF/wda-dev.mobileprovision"
+mkdir -p "$OUT"
+
+die() { echo "ios-remote: $*" >&2; exit 1; }
+goios() { SSL_CERT_FILE="$CONF/tls-roots/bundle.pem" "$GOIOS" "$@"; }
+profile_plist() { openssl smime -inform der -verify -noverify -in "$PROFILE" 2>/dev/null; }
+appid() { profile_plist | "$PY" -I -c 'import plistlib,sys; print(plistlib.loads(sys.stdin.buffer.read())["Entitlements"]["application-identifier"])'; }
+runner_id() { appid | cut -d. -f2-; }
+# json FIELD-PATH: a value of the JSON on stdin (python subscript, e.g. ["value"]["sessionId"])
+json() { "$PY" -I -c 'import json,sys; v=eval("json.load(sys.stdin)"+sys.argv[1]); print(v if isinstance(v,str) else json.dumps(v))' "$1"; }
+call() {   # call METHOD PATH [BODY]: the answer's JSON; an error answer ends the tool
+  local r; r=$(curl -s -m 60 -X "$1" "$URL$2" -H 'content-type: application/json' ${3:+-d "$3"}) || die "WebDriverAgent not reachable (tools/ios-remote start)"
+  echo "$r" | "$PY" -I -c 'import json,sys; d=json.load(sys.stdin); v=d.get("value"); e=isinstance(v,dict) and v.get("error"); sys.exit(("%s: %s" % (e, v.get("message",""))) if e else 0)' || exit 1
+  echo "$r"
+}
+alive() { curl -s -m 5 "$URL/status" 2>/dev/null | grep -q '"ready" : true'; }
+
+# the session: one, kept across calls; a fresh one when WebDriverAgent restarted
+session() {
+  local s; s=$(cat "$OUT/session" 2>/dev/null)
+  if [ -n "$s" ] && curl -s -m 10 "$URL/session/$s" | grep -q '"sessionId" : "'"$s"'"'; then echo "$s"; return; fi
+  s=$(call POST /session '{"capabilities":{"alwaysMatch":{}}}' | json '["sessionId"]') || exit 1
+  echo "$s" > "$OUT/session"; echo "$s"
+}
+
+setup() {
+  [ -f "$PROFILE" ] || die "no $PROFILE (docs/ios.md)"
+  local dl="$OUT/download" app="$OUT/WebDriverAgentRunner-Runner.app" team id
+  rm -rf "$dl" "$app" && mkdir -p "$dl"
+  curl -sL -m 300 -o "$dl/wda.zip" "https://github.com/appium/WebDriverAgent/releases/download/v$WDA_VERSION/WebDriverAgentRunner-Runner.zip" || die "download failed"
+  [ "$(shasum -a 256 "$dl/wda.zip" | cut -d' ' -f1)" = "$WDA_SHA256" ] || die "the download's checksum is not the pinned one"
+  (cd "$dl" && unzip -q wda.zip) && mv "$dl/WebDriverAgentRunner-Runner.app" "$app" && rm -rf "$dl" "$app"/PlugIns/*.dSYM
+  id=$(runner_id); team=$(appid | cut -d. -f1)
+  # the runner gets the profile's App ID; the test bundle inside it a name below it
+  "$PY" -I - "$app" "$id" <<'EOF'
+import plistlib, sys
+app, rid = sys.argv[1], sys.argv[2]
+for p, i in [(app + "/Info.plist", rid), (app + "/PlugIns/WebDriverAgentRunner.xctest/Info.plist", rid.rsplit(".", 1)[0])]:
+    d = plistlib.load(open(p, "rb")); d["CFBundleIdentifier"] = i; plistlib.dump(d, open(p, "wb"), fmt=plistlib.FMT_BINARY)
+EOF
+  cp "$PROFILE" "$app/embedded.mobileprovision"
+  cat > "$OUT/entitlements.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>application-identifier</key><string>$team.$id</string>
+  <key>com.apple.developer.team-identifier</key><string>$team</string>
+  <key>get-task-allow</key><true/>
+  <key>keychain-access-groups</key><array><string>$team.$id</string></array>
+</dict></plist>
+EOF
+  rcodesign sign --pem-file "$CONF/dev-key.pem" -e "$OUT/entitlements.plist" "$app" >"$OUT/sign.log" 2>&1 || { cat "$OUT/sign.log"; die "signing failed"; }
+  (cd "$OUT" && rm -rf Payload wda.ipa && mkdir Payload && cp -R "$(basename "$app")" Payload/ && zip -qr wda.ipa Payload && rm -rf Payload)
+  "$SRC/tools/ios" install-ipa "$OUT/wda.ipa" || die "installing failed"
+  echo "ios-remote: WebDriverAgent $WDA_VERSION installed ($id)"
+}
+
+start() {
+  alive && { echo "ios-remote: running"; return; }
+  "$SRC/tools/ios" ready || exit 1
+  stop >/dev/null
+  local id; id=$(runner_id)
+  nohup env SSL_CERT_FILE="$CONF/tls-roots/bundle.pem" "$GOIOS" runwda --bundleid="$id" --testrunnerbundleid="$id" \
+    --xctestconfig=WebDriverAgentRunner.xctest >"$OUT/wda.log" 2>&1 & echo $! > "$OUT/wda.pid"
+  nohup env SSL_CERT_FILE="$CONF/tls-roots/bundle.pem" "$GOIOS" forward 8100 8100 >"$OUT/forward.log" 2>&1 & echo $! > "$OUT/forward.pid"
+  local i; for i in $(seq 1 60); do alive && { echo "ios-remote: running"; return; }; sleep 1; done
+  die "WebDriverAgent did not get ready in 60 s (build/ios/remote/wda.log)"
+}
+
+stop() {
+  local f; for f in wda forward; do [ -f "$OUT/$f.pid" ] && kill "$(cat "$OUT/$f.pid")" 2>/dev/null; rm -f "$OUT/$f.pid"; done
+  rm -f "$OUT/session"; echo "ios-remote: stopped"
+}
+
+cmd="${1:-status}"; shift || true
+case "$cmd" in
+  setup) setup ;;
+  start) start ;;
+  stop) stop ;;
+  status) alive && echo "ios-remote: running" || { echo "ios-remote: not running"; exit 1; } ;;
+  home) call POST /wda/homescreen '{}' >/dev/null ;;
+  open) call POST "/session/$(session)/wda/apps/launch" "{\"bundleId\":\"${1:?open BUNDLE_ID}\"}" >/dev/null ;;
+  tap) call POST "/session/$(session)/wda/tap" "{\"x\":${1:?tap X Y},\"y\":${2:?tap X Y}}" >/dev/null ;;
+  touch)
+    s=$(session); label="${1:?touch LABEL}"
+    q=$("$PY" -I -c 'import json,sys; l=sys.argv[1].replace("\x27","\\\x27"); print(json.dumps({"using":"predicate string","value":"label == \x27%s\x27 OR name == \x27%s\x27" % (l, l)}))' "$label")
+    el=$(call POST "/session/$s/elements" "$q" | json '["value"][0]["ELEMENT"]' 2>/dev/null) || die "no element \"$label\""
+    # an element outside the screen (a list scrolled away): scrolled into view first
+    [ "$(call GET "/session/$s/element/$el/attribute/visible" | json '["value"]')" = true ] ||
+      call POST "/session/$s/wda/element/$el/scroll" '{"toVisible":true}' >/dev/null
+    call POST "/session/$s/element/$el/click" '{}' >/dev/null ;;
+  swipe) call POST "/session/$(session)/wda/dragfromtoforduration" "{\"fromX\":$1,\"fromY\":$2,\"toX\":$3,\"toY\":$4,\"duration\":0.3}" >/dev/null ;;
+  type) call POST "/session/$(session)/wda/keys" "$("$PY" -I -c 'import json,sys; print(json.dumps({"value": list(sys.argv[1])}))' "${1:?type TEXT}")" >/dev/null ;;
+  alert)
+    case "${1:-text}" in
+      accept|dismiss) call POST "/session/$(session)/alert/$1" '{}' >/dev/null ;;
+      text) call GET "/session/$(session)/alert/text" | json '["value"]' ;;
+      *) die "alert accept|dismiss|text" ;;
+    esac ;;
+  tree) call GET "/source?format=description" | json '["value"]' ;;
+  size) call GET "/session/$(session)/window/size" | json '["value"]' ;;
+  shot)
+    mkdir -p "$SRC/build/ios/shots"
+    call GET /screenshot | "$PY" -I -c 'import json,sys,base64; open(sys.argv[1],"wb").write(base64.b64decode(json.load(sys.stdin)["value"]))' "$SRC/build/ios/shots/${1:?shot NAME}.png"
+    echo "ios-remote: build/ios/shots/$1.png" ;;
+  *) die "unknown command $cmd" ;;
+esac

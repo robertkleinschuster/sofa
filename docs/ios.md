@@ -103,7 +103,14 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
   dev instance's pairing link). Then every tab is screenshotted (`-SofaTab start|search|tv|downloads|settings`)
   and the phone's crash reports are checked. `--keep` leaves the dev instance running for manual tries.
   Launch arguments live in `NSArgumentDomain` only, so nothing of them is kept.
-- What iOS draws outside the app (lock screen, Picture in Picture, AirPlay) is checked by the user.
+- `tools/ios-remote`: the whole phone under remote control, for what launch arguments can't reach
+  (system dialogs, Settings, gestures in the app). It uses Appium's WebDriverAgent, the pinned release's
+  unsigned device build, checksummed. The build is re-signed with a second development profile
+  (`~/.config/sofa-ios/wda-dev.mobileprovision`), run as a UI test by go-ios and reached on
+  localhost:8100. Commands: tap, touch by label (scrolled into view), swipe, type, alert, home, open
+  an app, the element tree, screenshots.
+- What iOS draws outside the app (lock screen, Picture in Picture, AirPlay) is checked with
+  `tools/ios-remote` screenshots. What needs eyes and ears (sound, the TV) is checked by the user.
 
 ## API after the PWA
 
