@@ -9,7 +9,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface SFIActions : NSObject
 // `here`: the show page it is shown on (its ref), if any - no link to the page one is on
 + (nullable UIMenu *)menuFor:(SFIItem *)item here:(nullable NSString *)here from:(UIViewController *)from changed:(void (^)(SFIItem *_Nullable now))changed;
-+ (void)toast:(NSString *)message from:(UIViewController *)from;
++ (void)toast:(NSString *)message from:(UIViewController *)from;   // a short note that goes by itself
++ (void)tell:(NSString *)message from:(UIViewController *)from;    // a note with OK
 @end
 
 NS_ASSUME_NONNULL_END

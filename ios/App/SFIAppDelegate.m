@@ -1,6 +1,7 @@
 #import "SFIAppDelegate.h"
 #import <AVFoundation/AVFoundation.h>
 #import "SFIOffline.h"
+#import "SFINowPlaying.h"
 
 @implementation SFIAppDelegate
 
@@ -10,6 +11,7 @@
     if (![AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMoviePlayback options:0 error:&e])
         NSLog(@"sofa: audio session: %@", e);
     [SFIOffline shared];   // reattaches to downloads the system kept going
+    [SFINowPlaying start];   // the lock screen's controls for the playback
     return YES;
 }
 

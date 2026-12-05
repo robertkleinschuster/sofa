@@ -21,6 +21,9 @@ the API is shaped for what the app needs (Apple's HLS codecs; below, "Open in th
 - The iOS 27 SDK's stubs list `arm64e.x1`; LLVM 22.1.8 needs the backport of upstream b8007a8e40
   (llvm-22 overlay patch 0200) to read them.
 - Deployment target iOS 17 (the API, the developer tunnel and the codecs below need nothing older).
+  Newer UIKit (iOS 18's `setTabBarHidden:animated:`, iOS 26's tab accessory) is asked with
+  `respondsToSelector:`: `@available` needs compiler-rt's iOS builtins (`__isPlatformVersionAtLeast`),
+  which MacPorts' clang doesn't ship.
 - Secrets and identities live outside the repo (`~/.config/sofa-ios/`: API key, signing key + certificate,
   profile); the build reads the bundle id and team from the profile. The repo is public.
 - **No asset catalog** (`actool` doesn't exist here): the icon is plain PNGs (`CFBundleIcons`). That is
@@ -61,9 +64,13 @@ Layers as on the Mac (docs/architecture.md), one responsibility per file, at mos
 - `UI/` - the design system: Sofa's themes (`/info` sends every theme's tokens), tiles in the TV's styles
   (landscape, poster, circle, app, wide, button), rails and grids, pictures with a cache.
 - `Screens/` - connecting, home, an app's start page, pages, show, search, downloads, settings.
-- `Player/` - playing (below).
-- `TV/` - the TV as a remote target.
-- `App/` - `main`, the app and scene delegates, the root navigation.
+- `Player/` - playing (below): `SFIPlayback` (the one playback, +Stream: Sofa's side), `SFIVideoSurface`
+  (the picture, Picture in Picture), `SFIPlayerControls`, `SFIPlayerScreen` (the tab), `SFIPlayerBar`
+  (above the tabs), `SFINowPlaying` (lock screen); `UI/SFIScrubber` is shared with the TV remote.
+- `TV/` - the TV as a remote target (`SFITvNowCard`: the remote with its scrubber) and `SFIContinuity`.
+- `App/` - `main`, the app and scene delegates, the root navigation: the tabs Start, Suche, Wiedergabe,
+  Fernseher, Downloads (five: an iPhone's tab bar shows no more without "Mehr"); Einstellungen behind
+  the gear on Start.
 
 ## Connecting
 
@@ -81,18 +88,64 @@ changed on the TV (Einstellungen → Sofa auf dem iPhone). Settings → "Anderen
 
 ## Playing
 
-`AVPlayerViewController`: the system's controls, Picture in Picture, AirPlay, the lock screen and Control
-Center (Now Playing from the player item's metadata), background audio (`UIBackgroundModes` `audio`,
-`AVAudioSession` category `.playback`). `POST /play` with `formats` = what the device decodes in hardware
-of Apple's HLS codecs, best first: `av01` (where `VTIsHardwareDecodeSupported` says so, iPhone 15 Pro and
-later), `hvc1`, `avc1`, `mp4a`. The player reports to `POST /stream/<id>` (playing, paused, buffering,
-ended, closed, failed with the error) and resumes at `start`; a 404/410 of the stream means play again and
-seek (docs/api.md "Client rule").
+Sofa's own player (the TV's player is the reference: its bar, remaining time and "Endet um"), in its own
+tab **Wiedergabe**, so a video plays on while one browses the other tabs:
+
+- **One playback** (`SFIPlayback`): one `AVPlayer` for the app's life; the tab, the bar above the tabs,
+  Picture in Picture and the lock screen all show it. A tap on a video opens the tab and plays.
+- **The picture** (`SFIVideoSurface`, an `AVPlayerLayer`) moves to where the playback is shown: the
+  player tab, else the bar's thumbnail on every other tab. So Picture in Picture starts by itself when
+  the app goes to the background from any tab (`canStartPictureInPictureAutomaticallyFromInline`), and
+  the picture never stops while browsing. In the background without Picture in Picture the layer lets
+  go of the player and the sound plays on (`UIBackgroundModes` `audio`, `AVAudioSession` `.playback`).
+- **Controls** (`SFIPlayerControls`): play/pause, ±10 s (buttons and a double tap on either half),
+  the scrubber with elapsed and remaining time (`UI/SFIScrubber`), close, AirPlay (`AVRoutePickerView`,
+  video devices first), Picture in Picture, full screen. They stay while paused, loading or failed and
+  fade 3.5 s after the last touch while playing (VoiceOver: they stay). A failure shows Sofa's words and
+  "Erneut versuchen". Below the picture: title, channel, "Endet um", "Auf dem Fernseher fortsetzen",
+  the description.
+- **Full screen**: turning the phone (only the player tab turns; the others stay portrait) or the
+  button (it turns the phone: `requestGeometryUpdate`) - the tab bar, status bar and home indicator go.
+- **The bar above the tabs** (`SFIPlayerBar`): the moving picture, title, channel, play/pause, close; a
+  tap opens the player. iOS 26: the tab bar's own accessory (`UITabAccessory`); before, a bar of its own
+  above the tab bar with the tabs' content inset by it.
+- **Lock screen, Control Center, headphones** (`SFINowPlaying`): Now Playing (title, channel, picture,
+  duration, position, rate) and the remote commands play, pause, ±10 s and the position bar.
+- **Smooth and frugal**: the scrubber's bar moves by a Core Animation animation to the end at real time
+  (no work per frame, smooth at any frame rate); it is set again only when the position jumps or the
+  state changes, its texts once a second. Dragging a stream's scrubber seeks on release only (every look
+  would fetch a segment); a video on the phone shows the spot while dragging.
+
+Sofa's side: `POST /play` with `formats` = what the device decodes in hardware of Apple's HLS codecs,
+best first: `av01` (where `VTIsHardwareDecodeSupported` says so, iPhone 15 Pro and later), `hvc1`,
+`avc1`, `mp4a`. The player reports to `POST /stream/<id>` (playing, paused, buffering, ended, closed,
+failed with the error) and resumes at `start`; a 404/410 of the stream means play again and seek
+(docs/api.md "Client rule"). A video kept on the phone plays with no network (`SFIOffline`); its
+position is remembered on the phone.
+
+## Continuity
+
+One playback moves between the phone and the TV with its position (`TV/SFIContinuity`):
+- **"Auf dem Fernseher fortsetzen"** (player): the phone pauses and sends the item with its position
+  (`POST /tv/play` `at`, asking before replacing another video). Once the TV plays it, the phone's
+  stream is closed (Sofa ends it too: one player per video and person) and the player here stays paused
+  at that spot, ready to take it back; the app shows the TV tab. Keeping the TV's video leaves the phone
+  as it was (and playing again if it played).
+- **"Auf dem iPhone fortsetzen"** (TV tab, and the empty player tab while the TV plays): the phone plays
+  the TV's item from the TV's position now, and the TV **stops** (`tv/control stop`) - as MENU leaves
+  the TV's player: it keeps the position in its history. That is the mirror of the TV taking a video from
+  the phone (whose stream ends), so a video never plays on both.
 
 ## The TV
 
 Send to the TV (`POST /tv/play`, asking before replacing with `replace`), control it (`/tv/control`), and
 follow what it plays and the TV's downloads through `GET /status?since=` (a long poll, at most 25 s).
+The TV tab is a remote like the player (`SFITvNowCard`): the picture, the state, the scrubber with the
+times, ±10 s, play/pause, Beenden, "Auf dem iPhone fortsetzen". The position is counted on between status
+answers (`Core/SFITimeline` `SFITvClock`: the status answers at every change, so between answers the TV
+plays steadily) - no faster polling. Dragging or ±10 s sends `tv/control seek` (feature `tv-seek`) and
+shows the target at once; status answers that overtake it are ignored until the TV's answer to the seek
+(its state right after it) arrives.
 
 ## Downloads (offline on the phone)
 
@@ -117,15 +170,20 @@ A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no
   on the tailnet. It has its own port (7444), the machine's tailnet certificate and throwaway data; the
   real Sofa keeps running. The app is installed and connected by a launch argument (`-SofaConnect` with the
   dev instance's host); the dev instance lets the phone in by its tailnet identity, so the phone must be
-  logged in to Tailscale as the tailnet's owner. Then every tab is screenshotted (`-SofaTab start|search|tv|downloads|settings`)
-  and the phone's crash reports are checked. `--keep` leaves the dev instance running for manual tries.
+  logged in to Tailscale as the tailnet's owner. Then every tab is screenshotted (`-SofaTab start|search|player|tv|downloads|settings`)
+  and the phone's crash reports are checked. Then the player, driven by `tools/ios-remote` with the
+  phone's volume all the way down (`mute`): a video plays (`-SofaPlay <id>`: one of the start page; the
+  dev instance's media is a 5-minute clip with a clock in the picture), its controls, landscape full
+  screen, the bar above the tabs, Picture in Picture on the home screen, and continuity both ways with
+  the dev instance's TV player (muted, offscreen) and the remote's seek - checked in the dev instance's
+  log and on the screenshots. `--keep` leaves the dev instance running for manual tries.
   Launch arguments live in `NSArgumentDomain` only, so nothing of them is kept.
 - `tools/ios-remote`: the whole phone under remote control, for what launch arguments can't reach
   (system dialogs, Settings, gestures in the app). It uses Appium's WebDriverAgent, the pinned release's
   unsigned device build, checksummed. The build is re-signed with a second development profile
   (`~/.config/sofa-ios/wda-dev.mobileprovision`), run as a UI test by go-ios and reached on
   localhost:8100. Commands: tap, touch by label (scrolled into view), swipe, type, alert, home, open
-  an app, the element tree, screenshots.
+  an app, turn the device (`orient`), the volume all the way down (`mute`), the element tree, screenshots.
 - What iOS draws outside the app (lock screen, Picture in Picture, AirPlay) is checked with
   `tools/ios-remote` screenshots. What needs eyes and ears (sound, the TV) is checked by the user.
 

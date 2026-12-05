@@ -5,6 +5,7 @@
 #import "SFIConnection.h"
 #import "SFIAPI.h"
 #import "SFIChoices.h"
+#import "SFITimeline.h"
 
 static int failures = 0, checks = 0;
 #define CHECK(cond, ...) do { checks++; if (!(cond)) { failures++; printf("  FAIL  %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -127,6 +128,32 @@ static void testChoices(void) {
     CHECK(at.count == 1 && at.firstIndex == 1 && [((SFIItem *)shelf.items[1]).title isEqualToString:@"B2"], "replaceItem: the tile of the same id");
 }
 
+// the player's and the TV remote's time: texts, seek targets, the TV's position between status answers
+static void testTimeline(void) {
+    CHECK([SFIClockText(65.9) isEqualToString:@"1:05"] && [SFIClockText(3723) isEqualToString:@"1:02:03"] && [SFIClockText(-3) isEqualToString:@"0:00"]
+          && [SFIClockText(NAN) isEqualToString:@"0:00"], "clock texts as the TV writes them");
+    CHECK([SFIRemainingText(10.4, 60) isEqualToString:@"\u22120:50"], "remaining: %s", SFIRemainingText(10.4, 60).UTF8String);
+    CHECK([SFIRemainingText(70, 60) isEqualToString:@"\u22120:00"], "remaining past the end is 0");
+    NSDate *noon = [NSDate dateWithTimeIntervalSince1970:12 * 3600 - NSTimeZone.localTimeZone.secondsFromGMT];
+    CHECK([SFIEndsAtText(90 * 60, noon) isEqualToString:@"Endet um 13:30"], "ends at: %s", SFIEndsAtText(90 * 60, noon).UTF8String);
+    CHECK(SFISeekTarget(5, -10, 60) == 0 && SFISeekTarget(55, 10, 60) == 58 && SFISeekTarget(20, 10, 60) == 30 && SFISeekTarget(20, 100, 0) == 120,
+          "seek targets stay inside the video");
+    SFITvState *playing = [SFITvState stateWithJSON:@{@"item": @{@"kind": @"video", @"id": @"v"}, @"state": @"playing", @"position": @12, @"duration": @60, @"live": @NO}];
+    SFITvClock *c = [SFITvClock clockWithState:playing at:100];
+    CHECK(c.running && [c positionAt:100] == 12 && [c positionAt:105.5] == 17.5 && [c positionAt:1000] == 60, "a playing TV counts on, never past the end");
+    SFITvClock *sought = [c clockAtPosition:40 at:200];
+    CHECK([sought positionAt:201] == 41 && sought.state == playing, "a seek sent from here counts on from its target");
+    SFITvState *paused = [SFITvState stateWithJSON:@{@"item": @{@"kind": @"video", @"id": @"v"}, @"state": @"paused", @"position": @12, @"duration": @60, @"live": @NO}];
+    CHECK(![SFITvClock clockWithState:paused at:0].running && [[SFITvClock clockWithState:paused at:0] positionAt:50] == 12, "a paused TV stays");
+    SFITvState *buffering = [SFITvState stateWithJSON:@{@"item": @{@"kind": @"video", @"id": @"v"}, @"state": @"buffering", @"position": @12, @"duration": @60, @"live": @NO}];
+    CHECK([[SFITvClock clockWithState:buffering at:0] positionAt:50] == 12, "a buffering TV waits");
+    SFITvState *live = [SFITvState stateWithJSON:@{@"item": @{@"kind": @"live", @"id": @"l"}, @"state": @"playing", @"position": @0, @"duration": @0, @"live": @YES}];
+    CHECK(![SFITvClock clockWithState:live at:0].running, "live has no position to count");
+    NSDictionary *control = example(@"tvControl.200");
+    SFITvState *answered = [SFITvState stateWithJSON:control[@"tv"]];
+    CHECK(answered && answered.duration > 0 && answered.item.stored, "tvControl.200: the TV's state with its stored item (to continue here)");
+}
+
 int main(void) {
     @autoreleasepool {
         testModel();
@@ -134,6 +161,7 @@ int main(void) {
         testQuery();
         testErrors();
         testChoices();
+        testTimeline();
         printf("%d checks, %d failed\n", checks, failures);
     }
     return failures ? 1 : 0;

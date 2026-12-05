@@ -5,6 +5,7 @@
 #import "SFIStatus.h"
 #import "SFIOffline.h"
 #import "SFIModel.h"
+#import "SFIPlayback.h"
 
 @implementation SFISceneDelegate
 
@@ -18,13 +19,19 @@
     [self testArguments];
 }
 
-// tools/test-ios launches with -SofaConnect <host:port> (a dev instance) and -SofaTab <name>; only the
-// launch's arguments count (NSArgumentDomain)
+// tools/test-ios launches with -SofaConnect <host:port> (a dev instance), -SofaTab <name> and -SofaPlay
+// <item id> (a video of the start page, played as a tap on its tile does); only the launch's arguments
+// count (NSArgumentDomain)
 - (void)testArguments {
     NSDictionary *args = [NSUserDefaults.standardUserDefaults volatileDomainForName:NSArgumentDomain];
-    NSString *host = SFIStr(args[@"SofaConnect"]), *tab = SFIStr(args[@"SofaTab"]);
+    NSString *host = SFIStr(args[@"SofaConnect"]), *tab = SFIStr(args[@"SofaTab"]), *play = SFIStr(args[@"SofaPlay"]);
     if (host) [self connectTo:host];
     if (tab && [self.window.rootViewController isKindOfClass:SFIRoot.class]) [(SFIRoot *)self.window.rootViewController showTab:tab];
+    if (play && SFIConnection.shared.usable) [SFIConnection.shared.api get:@"home" query:nil done:^(id json, NSError *error) {
+        for (SFIShelf *s in [SFIPage pageWithJSON:json].shelves) for (SFIItem *i in s.items)
+            if ([i.itemID isEqualToString:play]) { [SFIPlayback.shared play:i fromStart:YES]; return; }
+        NSLog(@"sofa: -SofaPlay %@: not on the start page", play);
+    }];
 }
 
 // the status long poll only while the app is in front (docs/api.md); coming to the front asks Sofa again

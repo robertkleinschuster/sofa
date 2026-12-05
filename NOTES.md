@@ -372,6 +372,19 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   What docs/pwa.md knew about the segmenter, its encoders and measurements, the TV and pictures is now
   docs/streaming.md.
 
+- 2026-12-05: **iOS: Sofa's own player in its own tab, the TV remote seeks, continuity both ways**
+  (user: "eigener Custom-Player und eigener Tab ... Spulen in der Fernbedienung ... Fortsetzen jeweils auf
+  Fernseher oder App"; docs/ios.md "Playing", "Continuity"). AVPlayerViewController went: one
+  `SFIPlayback` (one AVPlayer) shown by the Wiedergabe tab, the bar above the tabs (iOS 26: the tab
+  bar's accessory), Picture in Picture and the lock screen. The picture moves to where the playback is
+  shown, so Picture in Picture starts by itself from any tab (measured on the device). Five tabs (an
+  iPhone shows no more), Einstellungen behind a gear on Start. The scrubber moves by a Core Animation
+  animation (no per-frame work), shared with the TV remote. Server: `tv/control seek` (feature
+  `tv-seek`, 409 `not_seekable` for live); the TV's state reports the OSD's position and a remote seek
+  wakes the status poll - the phone counts on between answers instead of polling faster. Continuity:
+  to the TV = pause here, `tv/play at`, this stream ends; to the phone = play here at the TV's position,
+  the TV stops (as MENU: it keeps the position) - one player per video and person.
+
 ## Dev loop (closed loop, does not disturb the real app)
 - **Rule (user 2026-11-04): install every change live immediately after testing**
   (`tools/sofa-deploy`, swap during playback < 1 s) and check in SofaRemote.log

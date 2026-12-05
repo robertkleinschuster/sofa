@@ -1,6 +1,6 @@
 #import "SFIDownloadsScreen.h"
 #import "SFIOffline.h"
-#import "SFIPlayer.h"
+#import "SFIPlayback.h"
 #import "SFIStyle.h"
 #import "SFIImages.h"
 #import "SFIStateView.h"
@@ -76,7 +76,7 @@
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
     SFIOfflineVideo *v = SFIOffline.shared.videos[ip.row];
-    if (v.state == SFIOfflineDone && v.asset) [SFIPlayer playOffline:v.asset item:v.item from:self];
+    if (v.state == SFIOfflineDone && v.asset) [SFIPlayback.shared playOffline:v.asset item:v.item];
     else if (v.state == SFIOfflineFailed) [SFIOffline.shared add:v.item];
 }
 

@@ -3,7 +3,7 @@
 #import "SFIChoices.h"
 #import "SFITv.h"
 #import "SFIOffline.h"
-#import "SFIPlayer.h"
+#import "SFIPlayback.h"
 #import "SFIOpen.h"
 #import "SFIStatus.h"
 #import "SFIInfo.h"
@@ -33,9 +33,9 @@
 + (void)run:(SFIChoice *)c item:(SFIItem *)item from:(UIViewController *)from changed:(void (^)(SFIItem *))changed {
     switch (c.kind) {
         case SFIChoiceNote: return;
-        case SFIChoicePlay: [SFIPlayer play:item from:from fromStart:NO]; return;
-        case SFIChoicePlayFromStart: [SFIPlayer play:item from:from fromStart:YES]; return;
-        case SFIChoiceToTV: [SFITv play:item from:from at:-1]; return;
+        case SFIChoicePlay: [SFIPlayback.shared play:item fromStart:NO]; return;
+        case SFIChoicePlayFromStart: [SFIPlayback.shared play:item fromStart:YES]; return;
+        case SFIChoiceToTV: [SFITv play:item from:from at:-1 done:nil]; return;
         case SFIChoiceOpen: [SFIOpen item:item from:from]; return;
         case SFIChoiceOpenShow: [SFIOpen show:item from:from]; return;
         case SFIChoiceToPhone: {
@@ -70,6 +70,12 @@
         if (c.fields[@"download"]) [SFIStatus.shared refresh];   // the download's progress at once
         changed([SFIItem itemWithJSON:json[@"item"]]);
     }];
+}
+
++ (void)tell:(NSString *)message from:(UIViewController *)from {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:message preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [from presentViewController:a animated:YES completion:nil];
 }
 
 + (void)toast:(NSString *)message from:(UIViewController *)from {

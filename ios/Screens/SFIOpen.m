@@ -1,6 +1,7 @@
 #import "SFIOpen.h"
 #import "SFIPageScreen.h"
-#import "SFIPlayer.h"
+#import "SFIPlayback.h"
+#import "SFIActions.h"
 #import "SFISearchScreen.h"
 
 @implementation SFIOpen
@@ -10,8 +11,8 @@
     switch (item.kind) {
         case SFIItemVideo:
         case SFIItemLive:
-            if (item.drm) { [SFIPlayer tell:@"Dieses Video ist kopiergeschützt (DRM) und lässt sich mit Sofa nicht abspielen." from:from]; return; }
-            [SFIPlayer play:item from:from fromStart:NO];
+            if (item.drm) { [SFIActions tell:@"Dieses Video ist kopiergeschützt (DRM) und lässt sich mit Sofa nicht abspielen." from:from]; return; }
+            [SFIPlayback.shared play:item fromStart:NO];
             return;
         case SFIItemFolder:
             if (item.page) [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"page/" stringByAppendingString:item.page] query:nil title:item.title] animated:YES];

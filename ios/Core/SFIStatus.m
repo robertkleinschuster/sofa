@@ -64,6 +64,7 @@ static const NSTimeInterval kRetryAfter = 5;   // a failed poll waits before the
         }
         s->_gen = json[@"gen"];
         s->_tv = [SFITvState stateWithJSON:json[@"tv"]];
+        s->_tvAt = NSProcessInfo.processInfo.systemUptime;
         NSMutableArray *dl = [NSMutableArray array];
         for (id x in SFIArr(json[@"downloads"])) { SFIItem *i = [SFIItem itemWithJSON:x]; if (i) [dl addObject:i]; }
         s->_downloads = dl;

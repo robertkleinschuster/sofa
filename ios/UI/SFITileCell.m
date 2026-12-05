@@ -1,4 +1,5 @@
 #import "SFITileCell.h"
+#import "SFITimeline.h"
 #import "SFIStyle.h"
 #import "SFIImages.h"
 
@@ -67,7 +68,7 @@
     _progressTrack.hidden = _progress.hidden = !(item.progress > 0.01 && item.progress < 0.99);
     BOOL drm = item.kind == SFIItemVideo && item.drm;   // can't play: dimmed, said so (as the TV's tile)
     _image.alpha = drm ? 0.45 : 1;
-    _badge.text = drm ? @"Kopiergeschützt" : item.chip ?: (item.kind == SFIItemLive ? @"LIVE" : item.duration > 0 ? [self.class clock:item.duration] : nil);
+    _badge.text = drm ? @"Kopiergeschützt" : item.chip ?: (item.kind == SFIItemLive ? @"LIVE" : item.duration > 0 ? SFIClockText(round(item.duration)) : nil);
     _badge.hidden = _badge.text.length == 0 || _style == SFITileApp || _style == SFITileButton || _style == SFITileCircle;
     self.accessibilityLabel = [@[item.title ?: @"", item.sub ?: @""] componentsJoinedByString:@", "];
     self.isAccessibilityElement = YES;
@@ -84,12 +85,6 @@
             cell->_placeholder.hidden = YES;
         }];
     }
-}
-
-+ (NSString *)clock:(double)s {
-    long t = lround(s);
-    return t >= 3600 ? [NSString stringWithFormat:@"%ld:%02ld:%02ld", t / 3600, t / 60 % 60, t % 60]
-                     : [NSString stringWithFormat:@"%ld:%02ld", t / 60, t % 60];
 }
 
 - (void)layoutSubviews {

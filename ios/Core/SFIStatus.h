@@ -11,6 +11,7 @@ extern NSNotificationName const SFIStatusChanged;
 @interface SFIStatus : NSObject
 + (instancetype)shared;
 @property (nonatomic, readonly, nullable) SFITvState *tv;      // nil: the TV plays nothing
+@property (nonatomic, readonly) NSTimeInterval tvAt;           // when it arrived (systemUptime): SFITvClock counts on from it
 @property (nonatomic, readonly) NSArray *downloads;            // SFIItem with dl
 @property (nonatomic, readonly) BOOL known;                    // an answer arrived
 // listeners: polling runs while at least one is registered and active is YES
