@@ -29,7 +29,8 @@ address, api: {version, min}, features: [...]}`:
   user to update (the app, or Sofa);
 - it asks for **features**, never for Sofa's version: `error-codes`, `client-identity`, `discover`,
   `formats`, `session-formats`, `paused-streams`, `persistent-images`, `tv`, `tv-seek`, `downloads`, `status`,
-  `address` (hello names where Sofa is to be used: "Moving to Sofa's own node").
+  `address` (hello names where Sofa is to be used: "Moving to Sofa's own node"), `end-cards` (the play
+  answer's `endCards`: "End cards"), `tv-remote` (`POST /tv/remote`: "The TV").
   Unknown features are ignored.
 
 An unknown version (`/api/v7/...`) answers 404 `unsupported_version`.
@@ -172,6 +173,12 @@ again* - `POST /play` with the same item, then seek to the position the player h
   the position) and, feature `tv-seek`, `seek` with `position` (seconds from the start, clamped short of
   the end; the player's own seek, as the remote's). Its answer's `tv` already has the new position. A
   live programme can't be sought: 409 `not_seekable`.
+- `POST /tv/remote {key}` (feature `tv-remote`): a button of the TV's remote pressed on the device - `up`,
+  `down`, `left`, `right`, `select` (OK), `menu`, `play` (Play/Pause), `selecthold` (OK held: options),
+  `menuhold` (MENU held: the quick menu) - taken exactly as the Apple Remote's press wherever the TV is
+  (pages, menus, keyboard, player; it wakes the screen and comes to the front as for the remote), and
+  `volumeup` / `volumedown` (a 1/16 step with the TV's indicator; a dev instance only simulates it). The
+  phone's remote (docs/ios.md "The TV") makes the TV usable without the Apple Remote.
 - `GET /status?since=` answers at every change of the TV's player - play, pause, buffering, a seek, a new
   video - and at the latest after 25 s. `tv.position` is the position when the answer was made; while
   `tv.state` is `playing` it advances in real time. A client showing a moving position (a scrubber)
@@ -180,6 +187,18 @@ again* - `POST /play` with the same item, then seek to the position the player h
   `tv/play` with `at` (then this device's stream is ended); from the TV - play the status's `tv.item`
   here at its position (counted on), then `tv/control stop`: the mirror of the TV taking a video from
   the device, so one player per video and person, and the TV keeps the position in its history.
+
+## End cards
+
+A video's creator may place elements over its last seconds (YouTube's end screen: other videos, a
+playlist, channels, a subscribe button). The TV shows them over its picture (`SFPlayerScreen+Endscreen`);
+the play answer carries them as `endCards` (feature `end-cards`, `SFWebEndCards`) so a client shows the
+same: each with its place over the picture itself (`left`, `top`, `width` as fractions, `aspectRatio`;
+`channel`/`follow` are circles), its time window (`start`, `end` in seconds; no `end`: until the video
+ends) and `item` - what a tap opens, exactly as a tile's tap: a `video` item plays, a `playlist`
+folder opens its page (`page`), a `channel` folder its show page (its `id`), `follow` follows or stops
+(`POST /state` with `follow`; `item.following` is the state when the stream was opened). Elements no
+app of this Sofa can open are left out, as on the TV. Lives have none.
 
 ## Pictures
 

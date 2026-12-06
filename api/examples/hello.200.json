@@ -17,7 +17,9 @@
     "tv-seek",
     "downloads",
     "status",
-    "address"
+    "address",
+    "end-cards",
+    "tv-remote"
   ],
   "name": "Sofa",
   "version": "0.0.0"

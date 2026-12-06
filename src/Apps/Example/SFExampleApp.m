@@ -48,6 +48,24 @@ static NSArray *videos(NSString *filter) {
     return r;
 }
 
+// End cards (SFApp.h "endCards", the creator's end screen as YouTube's engine gives it) - tests only:
+// SOFA_EXAMPLE_ENDCARDS=<second they appear> puts the four kinds over every video's last seconds: two
+// videos side by side above, the channel and its follow button below (the follow appears a second later)
+static NSDictionary *withEndCards(NSDictionary *source) {
+    NSString *at = SFDevEnv(@"SOFA_EXAMPLE_ENDCARDS");
+    if (!at) return source;
+    double ms = at.doubleValue * 1000;
+    NSString *img = SFDevEnv(@"SOFA_EXAMPLE_IMAGE") ?: @"";
+    NSArray *cards = @[
+        @{@"kind": @"video", @"ref": @"example:2", @"title": @"Farbbalken", @"image": img, @"left": @0.05, @"top": @0.1, @"width": @0.42, @"aspectRatio": @1.7778, @"startMs": @(ms), @"endMs": @0},
+        @{@"kind": @"playlist", @"ref": @"examplelist:all", @"firstRef": @"example:1", @"title": @"Alle Beispiele", @"image": img, @"left": @0.53, @"top": @0.1, @"width": @0.42, @"aspectRatio": @1.7778, @"startMs": @(ms), @"endMs": @0},
+        @{@"kind": @"channel", @"ref": @"exampleshow:demo", @"title": @"Beispielsendung", @"image": img, @"left": @0.05, @"top": @0.6, @"width": @0.15, @"aspectRatio": @1, @"startMs": @(ms), @"endMs": @0},
+        @{@"kind": @"follow", @"ref": @"exampleshow:demo", @"title": @"Beispielsendung", @"image": img, @"left": @0.25, @"top": @0.6, @"width": @0.15, @"aspectRatio": @1, @"startMs": @(ms + 1000), @"endMs": @0}];
+    NSMutableDictionary *d = [source mutableCopy] ?: [NSMutableDictionary new];
+    d[@"endCards"] = cards;
+    return d;
+}
+
 @implementation SFExampleApp
 
 #pragma mark Identity (required)
@@ -55,7 +73,7 @@ static NSArray *videos(NSString *filter) {
 + (NSString *)appIdentifier { return @"example"; }
 + (NSString *)appName { return @"Beispiel"; }
 + (NSString *)appSummary { return @"Vorlage für neue Apps"; }
-+ (NSArray *)refPrefixes { return @[@"example", @"exampleshow"]; }
++ (NSArray *)refPrefixes { return @[@"example", @"exampleshow", @"examplelist"]; }
 + (NSArray *)showRefPrefixes { return @[@"exampleshow"]; }
 + (NSColor *)homeTileColor { return SFHex(0x5b3fa8); }
 + (NSInteger)homeTileLogoVariant { return 0; }
@@ -114,7 +132,8 @@ static NSArray *videos(NSString *filter) {
             NSString *media = SFDevEnv(@"SOFA_EXAMPLE_MEDIA");
             // ...as a DASH pair like YouTube's engine serves it: SOFA_EXAMPLE_AUDIO=<separate audio track>
             NSString *audio = SFDevEnv(@"SOFA_EXAMPLE_AUDIO");
-            if (media && audio) SFSetMPVSource([NSURL URLWithString:media], @{@"video": media, @"audio": audio});
+            NSDictionary *source = withEndCards(media && audio ? @{@"video": media, @"audio": audio} : @{});
+            if (media && source.count) SFSetMPVSource([NSURL URLWithString:media], source);
             if (media) { done([NSURL URLWithString:media], nil); return; }
             NSString *u = [NSString stringWithFormat:@"av://lavfi:%@,trim=duration=60", e[2]];
             done([NSURL URLWithString:[u stringByAddingPercentEscapesUsingEncoding:NSUTF8StringEncoding]], nil);
@@ -171,7 +190,7 @@ static NSArray *videos(NSString *filter) {
     BOOL takeAV1 = av1 && av01 != NSNotFound && (avc == NSNotFound || av01 < avc);
     if (takeAV1) v = av1;
     SFLog(@"example: client format for %@ (%@)", ref, takeAV1 ? @"av01+mp4a" : @"avc1+mp4a");
-    if (a) SFSetMPVSource([NSURL URLWithString:v], @{@"video": v, @"audio": a});
+    if (a) SFSetMPVSource([NSURL URLWithString:v], withEndCards(@{@"video": v, @"audio": a}));
     done([NSURL URLWithString:v], nil);
 }
 
@@ -197,6 +216,26 @@ static NSArray *videos(NSString *filter) {
     return ^(SFPageDone done) {
         done([SFPage page:title ?: @"Beispielsendung" theme:[self appIdentifier]
                   shelves:@[[SFShelf grid:@"Folgen" style:SFTileStyleLandscape items:videos(nil)]]], nil);
+    };
+}
+
+// A video by its ref (end cards, the phone): the catalogue's, the element's own title and picture first
++ (SFItem *)itemForRef:(NSString *)ref title:(NSString *)title image:(NSString *)image {
+    for (NSArray *e in catalogue())
+        if ([e[0] isEqualToString:SFRefID(ref)] && [SFRefPrefix(ref) isEqualToString:@"example"]) {
+            SFItem *i = video(e);
+            if (title.length) i.title = title;
+            if (image.length) i.image = image;
+            return i;
+        }
+    return nil;
+}
+
+// A playable list (an end card's playlist): every video of the catalogue, in order
++ (SFPageLoader)listLoader:(NSString *)ref title:(NSString *)title {
+    if (![SFRefPrefix(ref) isEqualToString:@"examplelist"]) return nil;
+    return ^(SFPageDone done) {
+        done([SFPage page:title ?: @"Playlist" theme:[self appIdentifier] shelves:@[[SFShelf grid:@"Videos" style:SFTileStyleLandscape items:videos(nil)]]], nil);
     };
 }
 

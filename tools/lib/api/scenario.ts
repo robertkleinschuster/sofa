@@ -49,7 +49,7 @@ export async function scenario(t: Tools): Promise<State> {
   for (const path of ['info', 'home', 'app/example', `page/${'0'.repeat(32)}`, `more/${'0'.repeat(32)}`, 'show?ref=x', 'search?app=example', 'suggest?app=example&q=x', 'status'])
     refused.push(await api(`${V1}/${path}`, { from: '::1' }));
   for (const [path, json] of [['play', { item: { id: 'x' } }], [`stream/${'0'.repeat(32)}`, { state: 'paused' }], ['state', { item: { id: 'x' } }],
-    ['tv/play', { item: { id: 'x' } }], ['tv/control', { action: 'pause' }]] as const) refused.push(await api(`${V1}/${path}`, { json, from: '::1' }));
+    ['tv/play', { item: { id: 'x' } }], ['tv/control', { action: 'pause' }], ['tv/remote', { key: 'up' }]] as const) refused.push(await api(`${V1}/${path}`, { json, from: '::1' }));
   check('another person\'s device: 403 not_allowed everywhere but hello', refused.every((a) => a.status === 403 && codeOf(a) === 'not_allowed'), refused.map((a) => a.status));
   check('a device that may is remembered for the TV\'s list', /web: a new device: iphone-von-test \(nTest\)/.test(t.log()));
   const unknown = await api(`${V1}/nothing-here`, { offContract: true });
@@ -139,6 +139,18 @@ export async function scenario(t: Tools): Promise<State> {
   const h264 = await play(one, ['avc1', 'mp4a']);
   check('play: an H.264 + AAC client gets the DASH pair as HLS', h264.status === 200 && h264.json?.kind === 'hls' && !h264.json?.segmented, h264.json);
   const sid: string = h264.json.stream, url: string = h264.json.url;
+  // end cards (feature end-cards): the creator's end screen with what a tap opens - the Example app's four kinds
+  check('hello: end-cards', hello.json?.features?.includes('end-cards'));
+  type Card = { kind: string; start: number; item: Record<string, unknown> & { d?: Record<string, unknown> } };
+  const cards = (h264.json?.endCards ?? []) as Card[];
+  const card = (kind: string): Card | undefined => cards.find((c) => c.kind === kind);
+  check('play: the end cards, every kind', ['video', 'playlist', 'channel', 'follow'].every((k) => card(k)) && cards.every((c) => c.start === (c.kind === 'follow' ? 51 : 50)), cards);
+  check('end card: a video plays its item', card('video')?.item.kind === 'video' && card('video')?.item.id === 'example:2' && !!card('video')?.item.d);
+  const list = await api(`${V1}/page/${card('playlist')?.item.page}`);
+  check('end card: a playlist opens its page', list.status === 200 && t.items(list).length === 4, list.json);
+  const channel = card('channel')?.item;
+  check('end card: a channel opens its show page', channel?.kind === 'folder' && (await api(`${V1}/show?ref=${channel?.id}`)).status === 200, channel);
+  check('end card: follow knows the state (followed above)', card('follow')?.item.following === true, card('follow')?.item);
   check('media: the HLS master', (await api(url)).headers['content-type'] === 'application/vnd.apple.mpegurl');
   await api(url.replace('index.m3u8', 'v.m3u8'));
   const range = await api(url.replace('index.m3u8', 't/v'), { headers: { Range: 'bytes=0-99' } });
@@ -214,6 +226,14 @@ export async function scenario(t: Tools): Promise<State> {
   await until(t, 'the live channel on the TV', async () => (await api(`${V1}/status`)).json?.tv?.live === true);
   const liveSeek = await api(`${V1}/tv/control`, { json: { action: 'seek', position: 10 } });
   check('tv: a live programme can\'t be sought: 409 not_seekable', liveSeek.status === 409 && codeOf(liveSeek) === 'not_seekable', liveSeek.json);
+  // the TV's remote (feature tv-remote): a press is the remote's own
+  check('hello: tv-remote', hello.json?.features?.includes('tv-remote'));
+  check('tv: remote OK held (the options)', (await api(`${V1}/tv/remote`, { json: { key: 'selecthold' } })).status === 200);
+  await t.waitLog(/web: TV key selecthold/, 5_000);
+  check('tv: remote MENU', (await api(`${V1}/tv/remote`, { json: { key: 'menu' } })).status === 200);
+  check('tv: remote volume up', (await api(`${V1}/tv/remote`, { json: { key: 'volumeup' } })).status === 200);
+  const badKey = await api(`${V1}/tv/remote`, { json: { key: 'power' }, invalid: true });
+  check('tv: an unknown key: 400 bad_request', badKey.status === 400 && codeOf(badKey) === 'bad_request', badKey.json);
   check('tv: stop', (await api(`${V1}/tv/control`, { json: { action: 'stop' } })).status === 200);
   await until(t, 'the TV idle', async () => (await api(`${V1}/status`)).json?.tv === null);
   const tvIdle = await api(`${V1}/tv/control`, { json: { action: 'pause' } });

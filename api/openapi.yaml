@@ -476,6 +476,33 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /api/v1/tv/remote:
+    post:
+      operationId: tvRemote
+      tags: [tv]
+      summary: A button of the TV's remote, pressed on this device (feature `tv-remote`).
+      description: |
+        The TV takes it as a press of its own remote's button (the 7-button Apple Remote), wherever it
+        is - its pages, menus, keyboard or player - and wakes its screen and comes to the front as for
+        the remote. `play` is Play/Pause, `selecthold` holding OK (options), `menuhold` holding MENU (the
+        quick menu); `volumeup` and `volumedown` step the TV's volume by 1/16 with its indicator. The
+        answer comes once the TV took the press; what it did shows on the TV (and in `/status` when it
+        changed what the TV plays).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TvRemoteRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /m/{stream}/{resource}:
     get:
       operationId: media
@@ -719,8 +746,9 @@ components:
         formats (`PlayRequest.formats`, the segmenter), session-formats (the formats' order chooses an
         app session's codecs), paused-streams (4 h after `paused`), persistent-images (picture URLs
         survive restarts), tv (`/tv/*`), tv-seek (`TvControlRequest` action `seek`), downloads
-        (`MarkRequest.download`/`keep`), status (`/status`), address (`Hello.address`).
-      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, tv-seek, downloads, status, address]
+        (`MarkRequest.download`/`keep`), status (`/status`), address (`Hello.address`), end-cards
+        (`Stream.endCards`), tv-remote (`/tv/remote`).
+      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, tv-seek, downloads, status, address, end-cards, tv-remote]
     Discover:
       type: object
       required: [name, host, port, api]
@@ -1118,6 +1146,62 @@ components:
         segmented:
           type: string
           description: What Sofa's pipeline does, video+audio (diagnostics) - "copy+copy", "h264_videotoolbox+aac", "libsvtav1+copy" (a file, an HLS presentation or a live channel re-encoded into AV1 for fewer bytes, its AAC copied), ... For a live stream (`live`) it is the pipeline at the start - an encoder too slow for real time gives way to a lower frame rate or the channel's own video behind a discontinuity.
+        endCards:
+          type: array
+          description: |
+            Feature `end-cards`: the elements the creator placed over the last seconds of the video
+            (YouTube's end screen), as the TV shows them over its picture. Absent when the video has none.
+          items:
+            $ref: '#/components/schemas/EndCard'
+    EndCard:
+      type: object
+      description: |
+        One end screen element. Placed over the picture itself (letterboxing excluded): `left` and
+        `top` are fractions of the picture's width and height, `width` a fraction of its width, the
+        height is `width / aspectRatio` (in the picture's own pixels); a `channel` or `follow` element
+        is a circle (the channel's picture). Shown while the video is between `start` and `end`
+        (seconds of the video; without `end` until it ends), also while paused.
+        A tap does what a tap on `item` as a tile does: `video` plays it; `playlist` opens the
+        playlist's page (`item.page`); `channel` the channel's page (the show page of `item.id`);
+        `follow` follows the channel or stops (`POST /state` with `follow`; `item.following` is the
+        state when the stream was opened).
+      required: [kind, item, left, top, width, aspectRatio, start]
+      properties:
+        kind:
+          type: string
+          enum: [video, playlist, channel, follow]
+        title:
+          type: string
+          description: The video's, playlist's or channel's title, as the creator's element names it.
+        img:
+          type: string
+          description: Its picture (/img/...) - a thumbnail, or the channel's avatar.
+        left:
+          type: number
+          minimum: 0
+          maximum: 1
+        top:
+          type: number
+          minimum: 0
+          maximum: 1
+        width:
+          type: number
+          minimum: 0
+          maximum: 1
+        aspectRatio:
+          type: number
+          minimum: 0.05
+          description: Width over height of the element.
+        start:
+          type: number
+          minimum: 0
+          description: Seconds into the video when it appears.
+        end:
+          type: number
+          minimum: 0
+          description: Seconds into the video when it goes; absent - with the end of the video.
+        item:
+          $ref: '#/components/schemas/Item'
     Report:
       type: object
       required: [state]
@@ -1258,3 +1342,10 @@ components:
           type: number
           minimum: 0
           description: Seconds from the start - where `seek` jumps to (required for it).
+    TvRemoteRequest:
+      type: object
+      required: [key]
+      properties:
+        key:
+          type: string
+          enum: [up, down, left, right, select, menu, play, selecthold, menuhold, volumeup, volumedown]

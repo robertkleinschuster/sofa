@@ -3,6 +3,7 @@
 #import "SFWebItems.h"
 #import "SFWebStreams.h"
 #import "SFWebErrors.h"
+#import "SFRest.h"
 
 static const NSTimeInterval kSameSpot = 3;   // a handed-over position this close to the TV's is where it is
 static const NSTimeInterval kEndMargin = 2;  // a seek stops this short of the end (SFPlayerScreen's commitSeek)
@@ -96,6 +97,23 @@ static BOOL Busy(SFPlayerScreen *p) {
         return nil;
     } else { *status = 400; return SFWebError(SFWebErrBadAction, @"Unbekannte Aktion."); }
     SFLog(@"web: TV %@", action);
+    return nil;
+}
+- (NSDictionary *)press:(NSString *)key status:(NSInteger *)status {
+    id<SFPlayerHost> host = self.host;
+    *status = 200;
+    if (!host) { *status = 503; return SFWebError(SFWebErrNotReady, @"Der Fernseher ist gerade nicht bereit."); }
+    int volume = [key isEqualToString:@"volumeup"] ? 1 : [key isEqualToString:@"volumedown"] ? -1 : 0;
+    SFKey k = volume ? (SFKey)-1 : SFKeyFromName(key);
+    // the remote's buttons only (seeking and the hold variants of the arrows are the remote's own gestures)
+    BOOL button = k == SFKeyUp || k == SFKeyDown || k == SFKeyLeft || k == SFKeyRight || k == SFKeySelect || k == SFKeyMenu
+               || k == SFKeyPlayPause || k == SFKeySelectHold || k == SFKeyMenuHold;
+    if (!volume && !button) { *status = 400; return SFWebError(SFWebErrBadRequest, @"Unbekannte Taste."); }
+    [SFRest noteKey];
+    [host wakeAndFront];
+    if (volume) [host.nav volumeStep:volume];
+    else [host.nav sendKey:k];
+    SFLog(@"web: TV key %@", key);
     return nil;
 }
 @end

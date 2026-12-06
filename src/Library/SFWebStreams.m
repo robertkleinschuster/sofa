@@ -9,6 +9,7 @@
 #import "SFDownloads.h"
 #import "SFMediaStore.h"
 #import "SFWebErrors.h"
+#import "SFWebEndCards.h"
 #import <Security/SecRandom.h>
 
 // A stream nobody read or reported for this long ends: the client is gone without saying so (closed
@@ -296,6 +297,8 @@ static NSString *Tag(NSString *codec) { return [[codec componentsSeparatedByStri
            @"start": @(start), @"duration": @(duration > 0 ? duration : 0), @"live": @(s.live), @"title": s.item.title ?: @""} mutableCopy];
     if (s.transcode) answer[@"segmented"] = s.transcode.mode;   // what the segmenter does (diagnostics)
     if (s.liveTranscode) answer[@"segmented"] = s.liveTranscode.mode;
+    NSArray *cards = s.live ? nil : [SFWebEndCards cardsFrom:s.source[@"endCards"]];   // the creator's end screen, as the TV shows it
+    if (cards) answer[@"endCards"] = cards;
     done(answer, 200, nil, nil);
 }
 

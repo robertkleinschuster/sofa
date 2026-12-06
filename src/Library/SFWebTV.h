@@ -4,7 +4,7 @@
 // the phone remote (SFPlayerHost wakeAndFront; playing ends a rest). The client's own stream of that item
 // ends first - one player per video and person (YouTube: never a second session of the same video for
 // someone who moved it to the TV). Also what the TV plays, for the client's "Am Fernseher", and
-// play / pause / stop / seek for it. Main thread.
+// play / pause / stop / seek for it, and its remote's buttons. Main thread.
 #import "SFModel.h"
 #import "SFPlayerHost.h"
 
@@ -25,4 +25,10 @@
 // the error answer with *status: 404 tv_idle (no player), 400 bad_action (unknown), 400 bad_request (seek
 // without a position), 409 not_seekable (a live programme).
 - (NSDictionary *)control:(NSString *)action position:(NSNumber *)position status:(NSInteger *)status;
+// A button of the TV's remote pressed on the client (`/tv/remote`): up down left right select menu play
+// (Play/Pause) selecthold menuhold - taken as the Apple Remote's press (SFNavigator sendKey:, waking the
+// screen and bringing Sofa to the front as a press does) - and volumeup / volumedown (the volume a 1/16
+// step, with its indicator). nil when taken, else the error answer with *status: 400 bad_request (an
+// unknown key), 503 not_ready (no TV).
+- (NSDictionary *)press:(NSString *)key status:(NSInteger *)status;
 @end

@@ -27,7 +27,7 @@ static const NSTimeInterval kPageTimeout = 45;
 // `Feature`): a client asks for a feature, never for a Sofa version.
 static NSArray *Features(void) {
     return @[@"error-codes", @"discover", @"formats", @"session-formats", @"paused-streams",
-             @"persistent-images", @"tv", @"tv-seek", @"downloads", @"status", @"address"];
+             @"persistent-images", @"tv", @"tv-seek", @"downloads", @"status", @"address", @"end-cards", @"tv-remote"];
 }
 
 // The components the TV draws: its tokens are device RGB (SFHex), put on the screen unconverted. A
@@ -185,7 +185,8 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
     [app suggestions:q done:^(NSArray *list) { SFWebReply(x, 200, @{@"list": list ?: @[]}); }];
 }
 
-// The TV: play {item, fromStart?, at?, replace?} -> {tv}; control {action: play|pause|stop|seek, position?} -> {tv}
+// The TV: play {item, fromStart?, at?, replace?} -> {tv}; control {action: play|pause|stop|seek, position?} -> {tv};
+// remote {key} -> {ok} (a button of its remote)
 - (void)tv:(NSString *)what body:(NSDictionary *)body device:(NSString *)device to:(SFHTTPExchange *)x {
     SFWebTV *tv = [SFWebTV shared];
     if ([what isEqualToString:@"play"]) {
@@ -193,6 +194,12 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
         if (!item) { SFWebReply(x, 400, SFWebError(SFWebErrUnknownItem, @"Unbekanntes Video.")); return; }
         [tv play:item fromStart:[body[@"fromStart"] boolValue] at:MAX(0, [num(body[@"at"]) doubleValue]) replace:[body[@"replace"] boolValue]
           device:device done:^(NSInteger status, NSDictionary *answer) { SFWebReply(x, status, answer); }];
+        return;
+    }
+    if ([what isEqualToString:@"remote"]) {
+        NSInteger st = 200;
+        NSDictionary *error = [tv press:str(body[@"key"]) ?: @"" status:&st];
+        SFWebReply(x, st, error ?: @{@"ok": @YES});
         return;
     }
     if ([what isEqualToString:@"control"]) {
