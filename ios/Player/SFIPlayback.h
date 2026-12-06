@@ -35,6 +35,7 @@ extern NSNotificationName const SFIPlaybackOpened;    // the viewer chose someth
 // here yet): `position` is 0 then, not where the playback will start
 @property (nonatomic, readonly) BOOL positionKnown;
 @property (nonatomic, readonly) double duration;                // seconds; 0 = not known (yet), live
+@property (nonatomic, readonly) NSArray *endCards;              // SFIEndCard of the open stream (none offline)
 
 // on from Sofa's stored position, or from the start
 - (void)play:(SFIItem *)item fromStart:(BOOL)fromStart;

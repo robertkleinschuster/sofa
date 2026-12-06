@@ -140,7 +140,7 @@ static const NSTimeInterval kBrandDeadline = 3;   // a logo slower than this: th
     __weak SFIPageScreen *me = self;
     [_downloads enumerateKeysAndObjectsUsingBlock:^(NSString *key, SFIItem *old, BOOL *stop) {
         if (now[key] || !old.stored) return;
-        [SFIConnection.shared.api post:@"mark" body:@{@"item": old.stored} done:^(NSDictionary *json, NSError *error) {
+        [SFIConnection.shared.api post:@"state" body:@{@"item": old.stored} done:^(NSDictionary *json, NSError *error) {
             SFIItem *final = error ? nil : [SFIItem itemWithJSON:json[@"item"]];
             SFIPageScreen *s = me;
             if (s && final) [s->_shelves updateItems:@[final]];

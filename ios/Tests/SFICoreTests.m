@@ -11,6 +11,7 @@
 #import "SFIBackoff.h"
 #import "SFIInfo.h"
 #import "SFIThemeTokens.h"
+#import "SFIEndCards.h"
 
 static int failures = 0, checks = 0;
 void DPTestsRun(int *checks, int *failures);   // DPTests.m: DevPortal/
@@ -83,6 +84,7 @@ static NSError *apiError(NSInteger status, NSString *code, NSString *text) {
 static void testHello(void) {
     SFIHello *yes = [SFIHello helloWithJSON:example(@"hello.200") error:nil];
     CHECK(yes.access == SFIAccessAllowed && [yes refusalAfter:@"vorher"] == nil, "hello.200: allowed clears a refusal");
+    CHECK([yes.features containsObject:@"end-cards"] && [yes.features containsObject:@"tv-remote"], "hello.200: the features (end-cards, tv-remote)");
     SFIHello *no = [SFIHello helloWithJSON:@{@"name": @"Sofa", @"allowed": @NO, @"refusal": @"Nur Roberts Geräte."} error:nil];
     CHECK(no.access == SFIAccessRefused && [[no refusalAfter:nil] isEqualToString:@"Nur Roberts Geräte."], "allowed:false is the refusal");
     SFIHello *forbidden = [SFIHello helloWithJSON:nil error:apiError(403, SFINotAllowed, @"Nein.")];
@@ -258,6 +260,39 @@ static void testThemes(void) {
     CHECK([[SFIInfo.shared theme:@"nothing"].name isEqualToString:@""], "before /info: the TV's base");
 }
 
+// End cards: the recorded stream's (the Example app's four kinds), their place over the picture, their window
+static void testEndCards(void) {
+    SFIStream *s = [SFIStream streamWithJSON:example(@"play.200")];
+    CHECK(s.endCards.count == 4, "play.200: the four end cards");
+    NSMutableSet *kinds = [NSMutableSet set];
+    for (SFIEndCard *c in s.endCards) {
+        [kinds addObject:@(c.kind)];
+        CHECK(c.item != nil && c.title.length > 0 && c.width > 0 && c.aspectRatio > 0, "an end card has its item, title and size");
+        if (c.kind == SFIEndCardVideo) CHECK(c.item.kind == SFIItemVideo && c.item.stored, "a video card plays its item");
+        if (c.kind == SFIEndCardPlaylist) CHECK(c.item.kind == SFIItemFolder && c.item.page, "a playlist card opens its page");
+        if (c.kind == SFIEndCardChannel) CHECK(c.item.kind == SFIItemFolder && c.item.itemID && c.round, "a channel card opens the show page, round");
+        if (c.kind == SFIEndCardFollow) CHECK(c.item.followable && c.round, "a follow card knows the follow state");
+    }
+    CHECK(kinds.count == 4, "every kind once");
+    // a 16:9 picture letterboxed in a 4:3 box: the card is placed on the picture, not the box
+    SFIBox pic = SFIAspectFit(1920, 1080, (SFIBox){0, 0, 400, 300});
+    CHECK(pic.x == 0 && pic.y == 38 && pic.w == 400 && pic.h == 225, "aspect fit: letterboxed (%g %g %g %g)", pic.x, pic.y, pic.w, pic.h);
+    SFIBox unknown = SFIAspectFit(0, 0, (SFIBox){0, 0, 160, 160});
+    CHECK(unknown.h == 90, "an unknown size counts as 16:9");
+    SFIEndCard *v = [SFIEndCard cardWithJSON:@{@"kind": @"video", @"item": @{@"kind": @"video", @"title": @"x"}, @"left": @0.5, @"top": @0.1,
+                                               @"width": @0.4, @"aspectRatio": @2, @"start": @10, @"end": @20}];
+    SFIBox b = [v boxIn:pic];
+    CHECK(b.x == 200 && b.y == 38 + round(22.5) && b.w == 160 && b.h == 80, "the card's box (%g %g %g %g)", b.x, b.y, b.w, b.h);
+    CHECK(![v shownAt:9.9] && [v shownAt:10] && [v shownAt:19.9] && ![v shownAt:20], "its window: start to end");
+    SFIEndCard *f = [SFIEndCard cardWithJSON:@{@"kind": @"follow", @"item": @{@"kind": @"folder", @"id": @"c", @"following": @NO}, @"left": @0,
+                                               @"top": @0, @"width": @0.1, @"aspectRatio": @1.3, @"start": @5}];
+    CHECK(f.round && [f boxIn:pic].w == [f boxIn:pic].h && [f shownAt:1e6], "a round one is a circle, without end until the video ends");
+    SFIEndCard *poll = [SFIEndCard cardWithJSON:@{@"kind": @"poll", @"item": @{@"kind": @"video"}, @"left": @0, @"top": @0, @"width": @0.1, @"aspectRatio": @1}];
+    CHECK(poll == nil, "an unknown kind is no card");
+    SFIEndCard *bare = [SFIEndCard cardWithJSON:@{@"kind": @"video", @"left": @0, @"top": @0, @"width": @0.1, @"aspectRatio": @1}];
+    CHECK(bare == nil, "a card needs its item");
+}
+
 int main(void) {
     @autoreleasepool {
         testModel();
@@ -269,6 +304,7 @@ int main(void) {
         testChoices();
         testTimeline();
         testThemes();
+        testEndCards();
         DPTestsRun(&checks, &failures);
         printf("%d checks, %d failed\n", checks, failures);
     }

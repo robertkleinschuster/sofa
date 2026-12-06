@@ -58,6 +58,7 @@ NSString *SFIShortName(NSString *host) {
     NSUInteger _connects;            // the latest connect: an older one's answer is ignored
     void (^_connectRetry)(void);     // a connect waiting for Sofa to decide (run when the app is in front)
     NSString *_following;            // the address Sofa named for itself, being connected to
+    NSArray *_features;              // the last allowed hello's
 }
 
 + (instancetype)shared {
@@ -143,7 +144,7 @@ NSString *SFIShortName(NSString *host) {
         }
         [s->_connectAgain reset];
         BOOL switching = s.usable && ![s.host isEqualToString:api.host];
-        if (h.access == SFIAccessAllowed) [s adopt:api refusal:nil];
+        if (h.access == SFIAccessAllowed) { s->_features = h.features; [s adopt:api refusal:nil]; }
         if (h.access == SFIAccessAllowed) [s follow:h.address];
         else if (h.access == SFIAccessRefused && !switching) [s adopt:api refusal:h.message];   // shown with "Erneut versuchen"
         done(h.access == SFIAccessAllowed ? nil : Failure(h.message));
@@ -176,6 +177,7 @@ NSString *SFIShortName(NSString *host) {
         SFIHello *h = [SFIHello helloWithJSON:json error:error];
         NSString *refusal = [h refusalAfter:s->_refusal];
         if (!(refusal == s->_refusal || [refusal isEqualToString:s->_refusal])) { s->_refusal = refusal; [s changed]; }
+        if (h.access == SFIAccessAllowed && ![h.features isEqualToArray:s.features]) { s->_features = h.features; [s changed]; }
         if (h.access == SFIAccessAllowed) [s follow:h.address];
         if (h.access != SFIAccessUndecided) [s->_checkAgain reset];
         else if (s->_active) [s->_checkAgain after:^{ [me check:nil]; }];
@@ -201,7 +203,11 @@ NSString *SFIShortName(NSString *host) {
     return YES;
 }
 
+- (NSArray *)features { return _features ?: @[]; }
+- (BOOL)offers:(NSString *)feature { return [self.features containsObject:feature]; }
+
 - (void)forget {
+    _features = nil;
     _api = nil;
     _refusal = nil;
     _checks++;

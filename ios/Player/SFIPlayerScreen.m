@@ -3,21 +3,25 @@
 #import "SFIVideoSurface.h"
 #import "SFIPlayerControls.h"
 #import "SFIPlayerIdleView.h"
+#import "SFIPlayerInfoView.h"
+#import "SFIEndCardsView.h"
 #import "SFIContinuity.h"
+#import "SFIConnection.h"
 #import "SFIStatus.h"
-#import "SFITimeline.h"
+#import "SFIActions.h"
+#import "SFIOpen.h"
+#import "SFIGlow.h"
 #import "SFITheme.h"
-#import "SFIMetrics.h"
 
 // newer UIKit than iOS 17 is checked by respondsToSelector: (no @available here: SFIRoot.m says why)
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
 
 @implementation SFIPlayerScreen {
-    UIView *_videoBox;              // hosts the surface and the controls
+    UIView *_videoBox;              // hosts the surface, the controls and the end cards
     SFIPlayerControls *_controls;
-    UIScrollView *_info;
-    UILabel *_title, *_meta, *_plot;
-    UIButton *_toTV;
+    SFIEndCardsView *_endCards;
+    SFIPlayerInfoView *_info;
+    SFIGlow *_glow;
     SFIPlayerIdleView *_idle;
     BOOL _forcedFull;               // iPad: full screen without turning
     NSTimer *_minute;               // "Endet um" moves on while paused
@@ -28,46 +32,35 @@
     return self;
 }
 
-- (UILabel *)label:(UIFont *)font color:(UIColor *)color lines:(NSInteger)lines {
-    UILabel *l = [UILabel new];
-    l.font = font; l.textColor = color; l.numberOfLines = lines;
-    return l;
-}
-
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = SFITheme.home.background;
+    __weak SFIPlayerScreen *me = self;
+    _glow = [SFIGlow new];
+    [self.view addSubview:_glow];
     _videoBox = [UIView new];
     _videoBox.backgroundColor = UIColor.blackColor;
     _videoBox.clipsToBounds = YES;
     [self.view addSubview:_videoBox];
     _controls = [SFIPlayerControls new];
-    __weak SFIPlayerScreen *me = self;
     _controls.onClose = ^{ [me closePlayback]; };
     _controls.onFullScreen = ^{ [me toggleFullScreen]; };
     _controls.onToTV = ^{ SFIPlayerScreen *s = me; if (s) [SFIContinuity toTVFrom:s]; };
+    _controls.onShownChanged = ^(BOOL shown) { SFIPlayerScreen *s = me; if (s) s->_endCards.controlsShown = shown; };
     [_videoBox addSubview:_controls];
-    _info = [UIScrollView new];
-    _info.alwaysBounceVertical = YES;
+    _endCards = [SFIEndCardsView new];   // above the controls: it takes only touches on its tiles
+    _endCards.controlsShown = _controls.shown;
+    _endCards.onShownChanged = ^(BOOL shown) { SFIPlayerScreen *s = me; if (s) s->_controls.yieldsToEndCards = shown; };
+    _endCards.onOpen = ^(SFIEndCard *card) { [me openCard:card]; };
+    [_videoBox addSubview:_endCards];
+    _info = [SFIPlayerInfoView new];
+    _info.onToTV = ^{ SFIPlayerScreen *s = me; if (s) [SFIContinuity toTVFrom:s]; };
+    _info.onShow = ^(SFIItem *item) { [me browse:^(UIViewController *from) { [SFIOpen show:item from:from]; }]; };
+    _info.menu = ^UIMenu *(SFIItem *item) { SFIPlayerScreen *s = me; return s ? [SFIActions menuFor:item here:nil from:s changed:^(SFIItem *now) {}] : nil; };
     [self.view addSubview:_info];
-    _title = [self label:[UIFont systemFontOfSize:21 weight:UIFontWeightBold] color:SFITheme.home.text lines:3];
-    _title.accessibilityTraits = UIAccessibilityTraitHeader;
-    _meta = [self label:[UIFont systemFontOfSize:14 weight:UIFontWeightRegular] color:SFITheme.home.textDim lines:2];
-    _plot = [self label:[SFITheme.home type:SFITypeBody] color:SFITheme.home.textDim lines:0];
-    UIButtonConfiguration *c = [UIButtonConfiguration filledButtonConfiguration];
-    c.title = @"Auf dem Fernseher fortsetzen";
-    c.image = [UIImage systemImageNamed:@"tv"];
-    c.imagePadding = 8;
-    c.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    c.baseBackgroundColor = SFITheme.home.surface;
-    c.baseForegroundColor = SFITheme.home.text;
-    _toTV = [UIButton buttonWithConfiguration:c primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
-        SFIPlayerScreen *s = me;
-        if (s) [SFIContinuity toTVFrom:s];
-    }]];
-    for (UIView *v in @[_title, _meta, _toTV, _plot]) [_info addSubview:v];
     _idle = [SFIPlayerIdleView new];
     _idle.onContinueHere = ^{ SFIPlayerScreen *s = me; if (s) [SFIContinuity toPhoneFrom:s]; };
+    _idle.onBrowse = ^{ [me browse:nil]; };
     [self.view addSubview:_idle];
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
     [nc addObserver:self selector:@selector(update) name:SFIPlaybackChanged object:nil];
@@ -80,6 +73,7 @@
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [SFIVideoSurface.shared claim:_videoBox];
+    [_videoBox sendSubviewToBack:SFIVideoSurface.shared];
     [SFIStatus.shared addListener:self];   // the TV's video for "Auf dem iPhone fortsetzen"
     [self update];
     [self applyFullScreen];
@@ -99,37 +93,68 @@
     SFIPlayback *p = SFIPlayback.shared;
     BOOL idle = p.state == SFIPlaybackNone;
     _idle.hidden = !idle;
-    _videoBox.hidden = _info.hidden = idle;
+    _videoBox.hidden = _info.hidden = _glow.hidden = idle;
     if (idle) { [_idle update]; [self.view setNeedsLayout]; return; }
-    _title.text = p.item.title;
-    _plot.text = p.item.plot;
-    [self updateMeta];
-    _toTV.hidden = !p.item.stored;
+    [_info update];
+    [_glow showPicture:p.item.img ?: p.item.imgFallback];
     if (!_minute && self.view.window) {
         __weak SFIPlayerScreen *me = self;
-        _minute = [NSTimer scheduledTimerWithTimeInterval:30 repeats:YES block:^(NSTimer *t) { [me updateMeta]; }];
+        _minute = [NSTimer scheduledTimerWithTimeInterval:30 repeats:YES block:^(NSTimer *t) { SFIPlayerScreen *s = me; [s->_info updateMeta]; }];
         _minute.tolerance = 5;
     }
     [self.view setNeedsLayout];
-}
-
-// the channel or subtitle, and when it ends if it played on from now
-- (void)updateMeta {
-    SFIPlayback *p = SFIPlayback.shared;
-    NSMutableArray *parts = [NSMutableArray array];
-    NSString *who = p.item.channel ?: p.item.sub;
-    if (who.length) [parts addObject:who];
-    if (p.live) [parts addObject:@"Live"];
-    else if (p.duration > 0 && p.state != SFIPlaybackEnded && p.state != SFIPlaybackFailed)
-        [parts addObject:SFIEndsAtText(p.duration - p.position, NSDate.date)];
-    if (p.offline) [parts addObject:@"Auf dem iPhone"];
-    _meta.text = [parts componentsJoinedByString:@" · "];
 }
 
 - (void)closePlayback {
     [SFIPlayback.shared close];
     if (self.fullScreen) [self toggleFullScreen];
     if (self.onClose) self.onClose();
+}
+
+// a page from here opens on Start; the playback goes on above the tabs
+- (void)browse:(void (^)(UIViewController *from))open {
+    if (self.onBrowse) self.onBrowse(open);
+}
+
+#pragma mark End cards
+
+// as a tile's tap: a video plays here, a playlist or channel opens its page, follow follows (or stops)
+- (void)openCard:(SFIEndCard *)card {
+    SFIItem *item = card.item;
+    switch (card.kind) {
+        case SFIEndCardVideo:
+            if (item.drm) { [SFIActions tell:@"Dieses Video ist kopiergeschützt (DRM) und lässt sich mit Sofa nicht abspielen." from:self]; return; }
+            [SFIPlayback.shared play:item fromStart:NO];
+            return;
+        case SFIEndCardPlaylist:
+        case SFIEndCardChannel: {
+            [self browse:^(UIViewController *from) { [SFIOpen item:item from:from]; }];
+            return;
+        }
+        case SFIEndCardFollow:
+            [self toggleFollow:card];
+            return;
+    }
+}
+
+- (void)toggleFollow:(SFIEndCard *)card {
+    BOOL follow = ![_endCards followingOf:card];
+    [_endCards setFollowing:follow forCard:card];   // at once; the answer confirms it or takes it back
+    NSString *t = card.title ?: @"";
+    __weak SFIPlayerScreen *me = self;
+    [SFIConnection.shared.api post:@"state" body:@{@"item": card.item.stored ?: @{}, @"follow": @(follow)} done:^(NSDictionary *json, NSError *error) {
+        SFIPlayerScreen *s = me;
+        if (!s) return;
+        SFIItem *now = error ? nil : [SFIItem itemWithJSON:json[@"item"]];
+        if (!now || !now.followable) {
+            [s->_endCards setFollowing:!follow forCard:card];
+            [SFIActions toast:error ? [SFIAPI messageOf:error] : @"Diesem Kanal kann hier nicht gefolgt werden." from:s];
+            return;
+        }
+        [s->_endCards setFollowing:now.following forCard:card];
+        [SFIActions toast:now.following ? [NSString stringWithFormat:@"Du folgst „%@“ – neue Videos erscheinen unter „Neue Folgen“", t]
+                                         : [NSString stringWithFormat:@"„%@“ entfernt", t] from:s];
+    }];
 }
 
 #pragma mark Full screen
@@ -179,28 +204,18 @@
     SFIVideoSurface *surface = SFIVideoSurface.shared;
     if (self.fullScreen) {
         _videoBox.frame = b;
-        _controls.frame = b;
-        if (surface.superview == _videoBox) surface.frame = _videoBox.bounds;
-        _info.hidden = YES;
-        return;
+        _info.hidden = _glow.hidden = YES;
+    } else {
+        _info.hidden = _glow.hidden = _videoBox.hidden;
+        CGFloat w = b.size.width, vh = round(MIN(w * 9 / 16, b.size.height * 0.5));
+        _videoBox.frame = CGRectMake(0, safe.top, w, vh);
+        CGFloat top = CGRectGetMaxY(_videoBox.frame);
+        _glow.frame = CGRectMake(0, top, w, MIN(420, b.size.height - top));
+        _info.frame = CGRectMake(0, top, w, b.size.height - top);
+        _info.contentInset = UIEdgeInsetsMake(0, 0, safe.bottom, 0);
     }
-    _info.hidden = _videoBox.hidden;
-    CGFloat w = b.size.width, vh = round(MIN(w * 9 / 16, b.size.height * 0.5));
-    _videoBox.frame = CGRectMake(0, safe.top, w, vh);
-    _controls.frame = _videoBox.bounds;
+    _controls.frame = _endCards.frame = _videoBox.bounds;
     if (surface.superview == _videoBox) surface.frame = _videoBox.bounds;
-    CGFloat top = CGRectGetMaxY(_videoBox.frame);
-    _info.frame = CGRectMake(0, top, w, b.size.height - top);
-    _info.contentInset = UIEdgeInsetsMake(0, 0, safe.bottom, 0);
-    CGFloat m = SFIMetrics.margin + 4, cw = MIN(w - 2 * m, 640), x = (w - cw) / 2, y = 18;
-    CGFloat th = [_title sizeThatFits:CGSizeMake(cw, CGFLOAT_MAX)].height;
-    _title.frame = CGRectMake(x, y, cw, th); y += th + 6;
-    CGFloat mh = [_meta sizeThatFits:CGSizeMake(cw, CGFLOAT_MAX)].height;
-    _meta.frame = CGRectMake(x, y, cw, mh); y += mh + 18;
-    if (!_toTV.hidden) { _toTV.frame = CGRectMake(x, y, cw, 48); y += 48 + 22; }
-    CGFloat ph = _plot.text.length ? [_plot sizeThatFits:CGSizeMake(cw, CGFLOAT_MAX)].height : 0;
-    _plot.frame = CGRectMake(x, y, cw, ph); y += ph + 24;
-    _info.contentSize = CGSizeMake(w, y);
 }
 
 @end

@@ -53,4 +53,12 @@
     }];
 }
 
++ (void)press:(NSString *)key from:(UIViewController *)from {
+    __weak UIViewController *weakFrom = from;
+    [SFIConnection.shared.api post:@"tv/remote" body:@{@"key": key} done:^(id json, NSError *error) {
+        UIViewController *f = weakFrom;
+        if (error && f) [SFIActions toast:[SFIAPI messageOf:error] from:f];
+    }];
+}
+
 @end

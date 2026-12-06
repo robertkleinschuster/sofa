@@ -427,6 +427,13 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   the bars are per navigation item (UIKit carries them over a push) and the tab/status bar follow the page
   in front with the slide. Server: theme colours and tints are sent as the TV's device-RGB numbers (the
   calibrated conversion shifted them by the Mac's display profile).
+- 2026-12-06: **iOS player and TV tab, end cards, the TV's remote** (user: now playing and Fernseher "noch
+  verbesserungswürdig", YouTube's end cards missing in the app). The play answer carries the creator's end
+  cards (feature `end-cards`): each with its place, its window and the item a tap opens - so the client
+  needs no ref logic and opens them as tiles. The TV gets a remote in the API (`POST /tv/remote`, feature
+  `tv-remote`): the Apple Remote's 7 buttons (and held OK/MENU) plus volume, taken as the remote's own
+  presses - the TV tab is the TV's remote, never an empty page. Fixed on the way: the app posted marks to
+  `/mark`, the route has always been `/state` (Später ansehen, follow, downloads from the phone failed).
 
 ## Dev loop (closed loop, does not disturb the real app)
 - **Rule (user 2026-11-04): install every change live immediately after testing**

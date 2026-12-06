@@ -37,6 +37,9 @@ NSString *SFIShortName(NSString *host);
 // Sofa said no (the hello's refusal, or a not_allowed answer): why, in Sofa's words (German); the app
 // shows it on the connect screen until a hello says yes
 @property (nonatomic, readonly, nullable) NSString *refusal;
+// what the Sofa in use offers (its last allowed hello's features); empty before
+@property (nonatomic, readonly) NSArray *features;
+- (BOOL)offers:(NSString *)feature;
 // connected and allowed: the app shows Sofa
 @property (nonatomic, readonly) BOOL usable;
 // the app is in front: undecided answers are asked again only then (YES at start)

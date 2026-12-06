@@ -65,6 +65,7 @@ typedef NS_ENUM(NSInteger, SFITileStyle) { SFITileLandscape, SFITilePoster, SFIT
 @property (nonatomic, readonly) NSString *streamID, *url, *title;
 @property (nonatomic, readonly) BOOL hls, live;
 @property (nonatomic, readonly) double start, duration;
+@property (nonatomic, readonly) NSArray *endCards;        // SFIEndCard (SFIEndCards.h): the creator's end screen
 @end
 
 // What the TV plays (Status.tv, TvAnswer.tv)

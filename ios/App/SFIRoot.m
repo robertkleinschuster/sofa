@@ -56,6 +56,7 @@ static const NSUInteger kPlayerTab = 2, kTVTab = 3;
     home.navigationItem.rightBarButtonItem = gear;
     _player = [SFIPlayerScreen new];
     _player.onClose = ^{ SFIRoot *s = me; if (s && s.selectedIndex == kPlayerTab) s.selectedIndex = s->_previous; [s updateBar]; };
+    _player.onBrowse = ^(void (^open)(UIViewController *)) { [me browse:open]; };
     self.viewControllers = @[
         [self tab:home title:@"Start" icon:@"house" selected:@"house.fill" nav:YES],
         [self tab:[SFISearchScreen new] title:@"Suche" icon:@"magnifyingglass" selected:nil nav:YES],
@@ -97,6 +98,14 @@ static const NSUInteger kPlayerTab = 2, kTVTab = 3;
     UINavigationController *nav = (UINavigationController *)self.viewControllers[0];
     [nav popToRootViewControllerAnimated:NO];
     [nav pushViewController:[[SFIPageScreen alloc] initWithPath:[@"app/" stringByAppendingString:appID] query:nil title:nil theme:appID] animated:YES];
+}
+
+// a page from the player (an end card's playlist or channel, the channel of the video): on Start, over
+// what is there - the playback goes on in the bar above the tabs
+- (void)browse:(void (^)(UIViewController *from))open {
+    [self selectTab:0];
+    UINavigationController *nav = (UINavigationController *)self.viewControllers[0];
+    if (open && nav.topViewController) open(nav.topViewController);
 }
 
 - (void)showPlayer { [self selectTab:kPlayerTab]; }

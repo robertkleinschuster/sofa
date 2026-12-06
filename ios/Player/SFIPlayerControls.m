@@ -139,7 +139,7 @@ static const double kSkip = 10;
     c.image = [UIImage systemImageNamed:st == SFIPlaybackEnded ? @"arrow.counterclockwise" : playing ? @"pause.fill" : @"play.fill"];
     _play.configuration = c;
     _play.accessibilityLabel = st == SFIPlaybackEnded ? @"Noch einmal abspielen" : playing ? @"Pause" : @"Abspielen";
-    if (st != SFIPlaybackPlaying) [self show:NO];   // paused, loading, ended, failed: the controls stay
+    if (!self.autoHides) [self show:NO];   // paused, loading, ended, failed: the controls stay
     else if (!_hide && _shown) [self scheduleHide];
     [self setNeedsLayout];
 }
@@ -166,15 +166,36 @@ static const double kSkip = 10;
 
 - (void)show { [self show:YES]; }
 
+- (BOOL)shown { return _shown; }
+
+// they go by themselves while it plays - and while the end cards have the picture (not loading or failed)
+- (BOOL)autoHides {
+    SFIPlaybackState st = SFIPlayback.shared.state;
+    if (st == SFIPlaybackPlaying) return YES;
+    return _yieldsToEndCards && st != SFIPlaybackLoading && st != SFIPlaybackFailed && st != SFIPlaybackNone;
+}
+
+- (void)setYieldsToEndCards:(BOOL)yields {
+    if (_yieldsToEndCards == yields) return;
+    _yieldsToEndCards = yields;
+    if (yields && _shown && !_hide) [self scheduleHide];
+    else if (!yields) [self update];
+}
+
+- (void)setShownNow:(BOOL)shown {
+    _shown = shown;
+    if (self.onShownChanged) self.onShownChanged(shown);
+}
+
 // shown now; `later`: hidden after a while if it plays
 - (void)show:(BOOL)later {
     [_hide invalidate];
     _hide = nil;
     if (!_shown) {
-        _shown = YES;
+        [self setShownNow:YES];
         [UIView animateWithDuration:0.2 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ [self setControlsAlpha:1]; } completion:nil];
     }
-    if (later && SFIPlayback.shared.state == SFIPlaybackPlaying) [self scheduleHide];
+    if (later && self.autoHides) [self scheduleHide];
 }
 
 - (void)keepShown { [self show:NO]; }
@@ -187,8 +208,8 @@ static const double kSkip = 10;
 
 - (void)hide {
     _hide = nil;
-    if (!_shown || _scrubber.scrubbing || UIAccessibilityIsVoiceOverRunning() || SFIPlayback.shared.state != SFIPlaybackPlaying) return;
-    _shown = NO;
+    if (!_shown || _scrubber.scrubbing || UIAccessibilityIsVoiceOverRunning() || !self.autoHides) return;
+    [self setShownNow:NO];
     [UIView animateWithDuration:0.35 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ [self setControlsAlpha:0]; } completion:nil];
 }
 
@@ -203,7 +224,7 @@ static const double kSkip = 10;
 }
 
 - (void)tap:(UITapGestureRecognizer *)g {
-    if (_shown && SFIPlayback.shared.state == SFIPlaybackPlaying) [self hide];
+    if (_shown && self.autoHides) [self hide];
     else [self show];
 }
 

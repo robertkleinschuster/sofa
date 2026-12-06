@@ -15,7 +15,8 @@
 # page plays in the Wiedergabe tab (the dev instance hands out its stream), its controls, landscape full
 # screen, the bar above the tabs while browsing, Picture in Picture from the home screen, and continuity:
 # "Auf dem Fernseher fortsetzen" (the dev instance's TV player opens it at the phone's position - muted,
-# offscreen), the TV remote's seek, "Auf dem iPhone fortsetzen" (the TV stops, the phone plays on).
+# offscreen), the TV remote's seek and its pad (a key press), "Auf dem iPhone fortsetzen" (the TV stops,
+# the phone plays on), then the creator's end cards over the phone's picture (follow, a video).
 #
 #   tools/test-ios            build, install, connect, shoot   -> build/ios/shots/test-*.png
 #   tools/test-ios --keep     the same; the dev instance stays (Ctrl-C ends it) for manual tries
@@ -54,7 +55,7 @@ FULL=$("$TS" status --json 2>/dev/null | /opt/local/bin/python3.14 -I -c 'import
 [ -n "$FULL" ] || { echo "tailscale: no name for this machine"; exit 1; }
 mkdir -p "$T/data"
 LOG="$T/data/sofa.log"
-env SOFA_DATA_DIR="$T/data" SOFA_ONLY_APPS=example SOFA_WEB_PORT="$PORT" SOFA_PROXY_LOOPBACK=1 SOFA_EXAMPLE_MORE=1 \
+env SOFA_DATA_DIR="$T/data" SOFA_ONLY_APPS=example SOFA_WEB_PORT="$PORT" SOFA_PROXY_LOOPBACK=1 SOFA_EXAMPLE_MORE=1 SOFA_EXAMPLE_ENDCARDS=75 \
     SOFA_EXAMPLE_MEDIA="http://127.0.0.1:$MP/media/x/long.mp4" SOFA_EXAMPLE_IMAGE="$T/picture.png" \
     "$SRC/build/SofaDev.app/Contents/MacOS/Sofa" --dev --instance ios >/dev/null 2>&1 & APP=$!
 dev_wait_ready "$APP" "$LOG"
@@ -109,12 +110,32 @@ if "$R" start >/dev/null; then
   "$R" touch "10 Sekunden vor" >/dev/null || bad "no button 10 Sekunden vor (the TV remote)"
   seen "the TV remote seeks" 'web: TV seek to [0-9]+ s'
   sleep 2; rshot test-tv-sought
+  # the TV's remote (feature tv-remote): the pad's arrow and MENU reach the TV as its remote's presses
+  "$R" touch "Runter" >/dev/null || bad "no remote pad (Runter) on the TV tab"
+  seen "the remote's pad presses the TV's key" 'web: TV key down'
+  "$R" touch "Pause" >/dev/null && sleep 2 && rshot test-tv-paused
   mark=$(log_mark "$LOG")
   "$R" touch "Auf dem iPhone fortsetzen" >/dev/null || bad "no button Auf dem iPhone fortsetzen"
   seen "continued on the phone: the TV stops" 'web: TV stop'
   seen "... and the phone plays it" 'web: stream [0-9a-f]+ .*GET'
   sleep 5; rshot test-player-continued
   "$R" orient portrait >/dev/null
+  # the creator's end cards (the Example app's, from 75 s) over the picture in their window; follow
+  # toggles through the API, a video card plays that video. A video the TV never played: the TV's copy
+  # of example:1 (complete in its store after it played there) is a local file without the source's cards
+  mark=$(log_mark "$LOG")
+  SETTLE=3 shot test-endcards-start -SofaPlay example:2
+  seen "the phone plays example:2" 'web: stream [0-9a-f]+ for example:2'
+  sleep 80
+  "$R" swipe 214 90 214 5   # a system banner over the app (iOS offers AirPlay to a HomePod nearby) hides its elements
+  sleep 1; rshot test-endcards
+  "$R" touch "„Beispielsendung“ folgen" >/dev/null || bad "no follow end card"
+  seen "the follow end card follows the channel" 'follows: \+ Beispielsendung'
+  sleep 1; rshot test-endcards-followed
+  mark=$(log_mark "$LOG")
+  "$R" touch "Video „Farbbalken“" >/dev/null || bad "no video end card"
+  seen "the video end card plays its video" 'web: stream [0-9a-f]+ for example:2'
+  sleep 4; rshot test-endcard-played
 else
   bad "tools/ios-remote did not start (tools/ios-remote setup?)"
 fi

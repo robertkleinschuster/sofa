@@ -1,4 +1,5 @@
 #import "SFIModel.h"
+#import "SFIEndCards.h"
 
 NSString *SFIStr(id v) { return [v isKindOfClass:NSString.class] ? v : nil; }
 NSNumber *SFINum(id v) { return [v isKindOfClass:NSNumber.class] ? v : nil; }
@@ -135,6 +136,7 @@ static NSArray *SFIItems(id json) {
     s->_streamID = d[@"stream"]; s->_url = d[@"url"]; s->_title = SFIStr(d[@"title"]) ?: @"";
     s->_hls = [SFIStr(d[@"kind"]) isEqualToString:@"hls"]; s->_live = SFINum(d[@"live"]).boolValue;
     s->_start = SFINum(d[@"start"]).doubleValue; s->_duration = SFINum(d[@"duration"]).doubleValue;
+    s->_endCards = [SFIEndCard cardsWithJSON:d[@"endCards"]];
     return s;
 }
 

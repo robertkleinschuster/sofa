@@ -127,6 +127,8 @@ static NSString *const kOfflineAt = @"sofa.offline.at.";   // + the item's id: w
     dispatch_async(dispatch_get_main_queue(), ^{ [self itemFailed:error]; });
 }
 
+- (NSArray *)endCards { return _stream.endCards ?: @[]; }
+
 #pragma mark Transport
 
 - (void)resume {

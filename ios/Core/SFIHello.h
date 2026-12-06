@@ -26,6 +26,8 @@ typedef NS_ENUM(NSInteger, SFIAccess) {
 // where Sofa is to be used ("<full name>:<port>", feature `address`): a Sofa that moved to its own
 // tailnet node names it at the old address too; nil when not said (an older Sofa) or not a tailnet host
 @property (nonatomic, readonly, nullable) NSString *address;
+// allowed: what this Sofa offers within the API version (`features`: ask for a feature, never a version)
+@property (nonatomic, readonly) NSArray *features;
 // the connection's refusal after this answer: a decision replaces it, anything else keeps `current`
 - (nullable NSString *)refusalAfter:(nullable NSString *)current;
 @end

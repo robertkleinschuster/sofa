@@ -7,7 +7,11 @@ BOOL SFIUndecided(NSError *error) {
     return [error.domain isEqualToString:NSURLErrorDomain] || [[SFIAPI codeOf:error] isEqualToString:SFINotReady];
 }
 
-@implementation SFIHello
+@implementation SFIHello {
+    NSArray *_features;
+}
+
+- (NSArray *)features { return _features ?: @[]; }
 
 + (instancetype)helloWithJSON:(id)json error:(NSError *)error {
     SFIHello *h = [self new];
@@ -30,6 +34,9 @@ BOOL SFIUndecided(NSError *error) {
         h->_access = SFIAccessAllowed;
         NSString *address = [SFIStr(d[@"address"]) lowercaseString];
         if (SFITailnetHost(address)) h->_address = address;
+        NSMutableArray *features = [NSMutableArray array];
+        for (id f in SFIArr(d[@"features"])) if (SFIStr(f)) [features addObject:f];
+        h->_features = features;
     } else {
         h->_access = SFIAccessRefused;
         h->_message = SFIStr(d[@"refusal"]).length ? d[@"refusal"] : @"Dieses Gerät darf Sofa nicht benutzen.";

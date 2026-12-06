@@ -151,7 +151,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
     SFIAPI *api = [self apiFor:v];
     if (!api) return;
     __weak SFIOffline *me = self;
-    [api post:@"mark" body:@{@"item": v.item.stored} done:^(NSDictionary *json, NSError *error) {
+    [api post:@"state" body:@{@"item": v.item.stored} done:^(NSDictionary *json, NSError *error) {
         SFIOffline *s = me;
         SFIItem *now = [SFIItem itemWithJSON:json[@"item"]];
         if (!s || v.state != SFIOfflineOnTV || error || !now) return;   // an error: the next check asks again
@@ -159,7 +159,7 @@ static const NSTimeInterval kTVCheckEvery = 15;   // while the TV loads its copy
         if ([state isEqualToString:@"done"]) { [s fetch:v]; return; }
         if ([state isEqualToString:@"failed"]) { [s fail:v why:now.dl.failure ?: @"Der Fernseher konnte das Video nicht laden."]; return; }
         if (!state || [state isEqualToString:@"none"])
-            [api post:@"mark" body:@{@"item": v.item.stored, @"download": @YES} done:^(id j, NSError *e) {
+            [api post:@"state" body:@{@"item": v.item.stored, @"download": @YES} done:^(id j, NSError *e) {
                 if (e) [s fail:v why:[SFIAPI messageOf:e]];
             }];
         [s scheduleTVCheck];

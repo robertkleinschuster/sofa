@@ -226,8 +226,19 @@ tab **Wiedergabe**, so a video plays on while one browses the other tabs:
   the scrubber with elapsed and remaining time (`UI/SFIScrubber`), close, AirPlay (`AVRoutePickerView`,
   video devices first), Picture in Picture, full screen. They stay while paused, loading or failed and
   fade 3.5 s after the last touch while playing (VoiceOver: they stay). A failure shows Sofa's words and
-  "Erneut versuchen". Below the picture: title, channel, "Endet um", "Auf dem Fernseher fortsetzen",
-  the description.
+  "Erneut versuchen". Below the picture (`SFIPlayerInfoView`, over the picture's blurred glow,
+  `UI/SFIGlow`): the channel with its picture (a tap: its page on Start), the title, "Endet um", the
+  actions as Apple's TV app lays them out - Fernseher ("Auf dem Fernseher fortsetzen"), Kanal/Sendung,
+  Mehr (the item's options) - and the description. Nothing playing: the TV's video, big, with "Auf dem
+  iPhone fortsetzen" when the TV plays one, else what the tab is for and „Videos entdecken“ (Start).
+- **End cards** (`SFIEndCardsView`, `Core/SFIEndCards`; docs/api.md "End cards"): the creator's end
+  screen over the picture - each element at its place over the video (letterboxing left out), in its time
+  window (also paused; a seek back hides it): thumbnails with their title (a playlist with its list
+  mark), the channel's circle, the follow circle with „Folgen“/„Gefolgt“. A tap: a video plays here, a
+  playlist or channel opens its page on Start (the playback goes on in the bar), follow follows at once
+  (taken back if Sofa refuses). While the cards are up they have the picture: the controls fade after
+  3.5 s also when paused or ended, a tap on the picture swaps between them (cards never cover the
+  controls).
 - **Full screen**: turning the phone (only the player tab turns; the others stay portrait) or the
   button (it turns the phone: `requestGeometryUpdate`) - the tab bar, status bar and home indicator go.
 - **The bar above the tabs** (`SFIPlayerBar`): the moving picture, title, channel, play/pause, close; a
@@ -265,8 +276,12 @@ One playback moves between the phone and the TV with its position (`TV/SFIContin
 
 Send to the TV (`POST /tv/play`, asking before replacing with `replace`), control it (`/tv/control`), and
 follow what it plays and the TV's downloads through `GET /status?since=` (a long poll, at most 25 s).
-The TV tab is a remote like the player (`SFITvNowCard`): the picture, the state, the scrubber with the
-times, ±10 s, play/pause, Beenden, "Auf dem iPhone fortsetzen". The position is counted on between status
+The TV tab is a remote like the player (`SFITvNowCard`, over the picture's glow): the picture, the state,
+the title, the channel and "Endet um", the scrubber with the times, ±10 s, the big play/pause, "Auf dem
+iPhone fortsetzen", Beenden. Below, always - also when the TV plays nothing (then a line says what to
+do) - **the TV's remote** (`SFITvRemoteView`, feature `tv-remote`): a click pad (tap an edge or swipe
+for the arrows, the middle for OK, held: the TV's options), MENU (held: the quick menu), Play/Pause and
+the volume - each press felt and sent as `POST /tv/remote`. Then the TV's downloads with their progress. The position is counted on between status
 answers (`Core/SFITimeline` `SFITvClock`: the status answers at every change, so between answers the TV
 plays steadily) - no faster polling. Dragging or ±10 s sends `tv/control seek` (feature `tv-seek`) and
 shows the target at once; status answers that overtake it are ignored until the TV's answer to the seek
@@ -276,7 +291,7 @@ shows the target at once; status answers that overtake it are ignored until the 
 
 A phone's copy always comes from the TV's copy (`ios/Offline/SFIOffline`), so no new API is needed:
 
-1. "Aufs iPhone laden" asks the TV (`POST /mark`). If it has no copy yet, it marks `download: true`. The
+1. "Aufs iPhone laden" asks the TV (`POST /state`). If it has no copy yet, it marks `download: true`. The
    TV loads at its own pace, so the sources see no extra traffic. While the app is in front it checks
    again every 15 s.
 2. When the TV's copy is done, the app asks for its stream (`POST /play` with the device's formats, so

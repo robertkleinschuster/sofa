@@ -12,6 +12,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onClose)(void);
 @property (nonatomic, copy, nullable) void (^onFullScreen)(void);   // toggle
 @property (nonatomic, copy, nullable) void (^onToTV)(void);
+// the creator's end cards are up (SFIEndCardsView): the picture is theirs - the controls go after a while
+// also while paused or ended, and a tap swaps between them and the cards
+@property (nonatomic) BOOL yieldsToEndCards;
+@property (nonatomic, copy, nullable) void (^onShownChanged)(BOOL shown);
+@property (nonatomic, readonly) BOOL shown;
 - (void)show;                                            // the controls now (and hide later while playing)
 @end
 

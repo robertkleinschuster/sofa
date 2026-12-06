@@ -2,6 +2,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "SFIPlayback.h"
 #import "SFIImages.h"
+#import "SFIInfo.h"
 
 static const double kSkip = 10;
 
@@ -70,11 +71,15 @@ static const double kSkip = 10;
     info[MPMediaItemPropertyTitle] = p.item.title ?: @"Sofa";
     NSString *sub = p.item.channel ?: p.item.sub;
     if (sub) info[MPMediaItemPropertyArtist] = sub;
+    NSString *app = [SFIInfo.shared app:p.item.source].name;   // where it is from (YouTube, ZDF, ...), as Music's album line
+    info[MPMediaItemPropertyAlbumTitle] = app.length ? [@"Sofa · " stringByAppendingString:app] : @"Sofa";
     info[MPNowPlayingInfoPropertyMediaType] = @(MPNowPlayingInfoMediaTypeVideo);
     info[MPNowPlayingInfoPropertyIsLiveStream] = @(live);
     if (!live && p.duration > 0) info[MPMediaItemPropertyPlaybackDuration] = @(p.duration);
     if (!live) info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(p.position);
-    info[MPNowPlayingInfoPropertyPlaybackRate] = @(p.state == SFIPlaybackPlaying ? 1.0 : 0.0);
+    info[MPNowPlayingInfoPropertyPlaybackRate] = @(p.state == SFIPlaybackPlaying ? 1.0 : 0.0);   // buffering: the bar waits too
+    if (p.item.itemID) info[MPNowPlayingInfoPropertyExternalContentIdentifier] = p.item.itemID;
+    if (!live && p.duration > 0) info[MPNowPlayingInfoPropertyPlaybackProgress] = @(MIN(1, MAX(0, p.position / p.duration)));
     info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
     if (_art && _artFor == p.item) info[MPMediaItemPropertyArtwork] = _art;
     center.nowPlayingInfo = info;
