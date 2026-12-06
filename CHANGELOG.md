@@ -4,6 +4,24 @@ Was sich für Nutzer ändert. Der Abschnitt einer Version ist zugleich der Text 
 GitHub-Releases (`tools/publish-release`) und erscheint in Sofa unter
 Einstellungen → „Update installieren“.
 
+## 0.3.14
+
+- **Sofa fürs iPhone.** Die neue iOS-App durchsucht alle Mediatheken und YouTube, steuert den
+  Fernseher wie eine Fernbedienung (auch Vor- und Zurückspulen) und spielt selbst ab – mit Bild
+  in Bild und Ton im Hintergrund. Weiterschauen geht in beide Richtungen: Was auf dem Fernseher
+  läuft, setzt das iPhone an derselben Stelle fort und umgekehrt. Downloads lassen sich offline
+  aufs iPhone holen. Die App trägt die Farben und Logos der Apps wie am Fernseher. Installation
+  und Updates über die Installationsseite von Sofa.
+- **Sofa hat eine eigene Adresse im Tailnet.** Andere Geräte erreichen Sofa unter „sofa“ über die
+  üblichen Ports. Zugang hat, wer im eigenen Tailnet ist – ein Koppeln entfällt.
+- **Immer das sparsamste Format.** Geräte, die AV1 abspielen, bekommen Videos und Live-Sender
+  in AV1, sonst H.264.
+- **YouTube.** Titel erscheinen in der Sprache des Kanals statt automatisch übersetzt. Kurse und
+  Podcasts eines Kanals stehen bei seinen Playlists.
+- **Ruhigeres Bild.** Navigation und Vorschaubilder flackern nicht mehr. Lädt ein Vorschaubild
+  nicht, zeigt die Kachel stattdessen das Bild ihrer App. Gespeicherte ZDF-Folgen ohne Bild
+  bekommen eines.
+
 ## 0.3.13
 
 - **Ruhemodus.** „Ausschalten“ und der Schlaftimer beenden die Wiedergabe und schalten den
