@@ -10,8 +10,7 @@
     }
   },
   "permissions": [
-    "https://www.youtube.com/*",
-    "http://127.0.0.1/*"
+    "https://www.youtube.com/*"
   ],
   "content_scripts": [
     {
@@ -34,11 +33,5 @@
       "run_at": "document_start",
       "world": "MAIN"
     }
-  ],
-  "background": {
-    "scripts": [
-      "background.js"
-    ],
-    "persistent": true
-  }
+  ]
 }

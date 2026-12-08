@@ -12,7 +12,7 @@ Sofa.app (ObjC)                                      Xvfb (own display, 1920x108
 ├─ SFYTEngine: lifecycle + API (main thread)              started as a user starts it (no remote agent)
 │   ├─ SFYTBrowser: Xvfb + Firefox, profile setup        └─ one tab on https://www.youtube.com/
 │   ├─ SFYTChannel: WebSocket /engine/ws  ◄─────────────     extension youtube-engine@sofa:
-│   └─ +Media: /s/<sid>/... for mpv                      background.js ↔ bridge.js ↔ page.js (the engine:
+│   └─ +Media: /s/<sid>/... for mpv                      bridge.js ↔ page.js (the engine:
 ├─ SFLocalHTTP: loopback server (127.0.0.1, free port)       youtubei.js web build, SABR, BotGuard in the
 ├─ libmpv                                                    real DOM, sessions, pacing)
 └─ SFYTBreaker: the bot-check pause file (written on the engine's `block` events)
@@ -36,7 +36,7 @@ Sofa.app (ObjC)                                      Xvfb (own display, 1920x108
   browser running: the next Sofa takes it over (`profile-processes.json`: Firefox and Xvfb alive by
   name, the installed extension this build's on the same channel) and asks the loaded page
   `health` + `start` (409 = already started) - the same document, no new BotGuard attestation, no
-  youtube.com load. The extension's background finds the new Sofa by itself (same port and token,
+  youtube.com load. The extension's bridge finds the new Sofa by itself (same port and token,
   reconnecting every <= 2 s). A changed extension build is not taken over (Firefox would update it
   into the loaded page: two engines) - that start ends the old browser and starts anew. Sessions of
   the earlier Sofa are not carried over (its player reopens after the update anyway).
@@ -267,40 +267,46 @@ state). Local copies, lives and downloads report nothing.
 ## Channel: Sofa <-> engine (WebExtension, no remote control)
 
 ```
-Sofa loopback server  <-- one WebSocket (token) -->  background.js   (extension origin)
-                                                           |  runtime.Port (private)
-                                                       bridge.js       (content script, isolated world)
+Sofa loopback server  <-- one WebSocket (token) -->  bridge.js       (content script, isolated world)
                                                            |  MessagePort (private, handed over at document_start)
                                                        page.js         (content script, page world: the engine)
 ```
 
-- `extension/manifest.json` (MV2 with a persistent background, id `youtube-engine@sofa`): the
-  background is a relay that must outlive idle minutes. An MV3 background is an event page that
-  Firefox stops after 30 s without extension events (`extensions.background.idle.timeout`, max
-  5 min, no off switch; a pending fetch does not count) - the bridge's port then closes and the
-  page is cut off for good (2026-11-07: dead within ~1 min of every idle start, the watchdog
-  restarted it every 15 min). Content scripts on www.youtube.com at
-  `document_start` - `page.js` in the page's world (the engine, no global), `bridge.js` isolated;
-  `background.js` does all traffic to Sofa (host permission: no CORS, invisible to pages - a content
-  script's request would be the page's and need Sofa to allow YouTube's origin).
+- `extension/manifest.json` (MV2, id `youtube-engine@sofa`, no background page): content scripts
+  on www.youtube.com at `document_start` - `page.js` in the page's world (the engine, no global),
+  `bridge.js` isolated; the bridge holds the WebSocket to Sofa for the life of the document. The
+  page sees none of it: the isolated world's objects are not the page's, an MV2 content script's
+  connection is exempt from the page's CSP (no violation, no report), and a WebSocket has no
+  resource-timing entry (all checked offline by `unit-channel.test.ts` against a page with
+  `connect-src 'self'`, its own WebSocket constructor and a resource-timing scan).
+- Why no background (2026-12-09): until then a persistent MV2 background held the socket and the
+  bridge reached it over a `runtime.Port`. Every extension message between a content script and a
+  background crosses the parent process as a `StructuredCloneHolder` that only the parent's
+  garbage collections free - and the parent, with no page of its own, collects rarely. With media
+  on that hop the parent kept the relayed bytes: Firefox's memory report showed 305 MB of
+  `explicit/dom/structured-clone-holder/Port/youtube-engine@sofa/sendPortMessage` after 600 MB of
+  reads, and the browser grew by ~25 MB per minute of playback until the 3000 MB limit restarted
+  it mid-video (2026-12-08, a 70-minute video). Offline repro (SABR-like streamed POSTs into the
+  page plus 1 MB reads over the channel, 600 MB at 4 MB/s): browser group RSS +684 MB with the
+  relay, +73 MB with the bridge's own socket; the parent's live heap 1.0 GB vs 0.34 GB.
+  (An MV3 event page had been no option either: Firefox stops it after 30 s without extension
+  events, `extensions.background.idle.timeout`, 2026-11-07.)
 - Protocol (`web/protocol.ts`): commands `{id, method, args}` from Sofa, answers `{id, value|error}`,
   events (`ready`, `log`, `block`, `consent`, `lounge`). One WebSocket (RFC 6455, `SFWebSocket`) to
-  `ws://127.0.0.1:<port>/engine/ws?token=`, held by the background while a page is connected
+  `ws://127.0.0.1:<port>/engine/ws?token=`, held by the bridge while its page lives
   (reconnect 250 ms doubling to 2 s; the newest connection wins, Sofa closes an older one). Sofa ->
   extension: a text message, a JSON array of commands (queued while no connection). Extension ->
   Sofa: `{answers, events}` batched per task - JSON text, or, when a value carries bytes (media,
   pictures, lounge data), binary: u32 BE length + that JSON, then per block u32 BE length + bytes,
   `{"$blob": n}` in the JSON in its place (`encodeUpload` / `SFYTChannelDecodeBinary`; no base64 -
-  it cost 132 ms per 8 MB in Sofa). The background forwards commands under ids of its own, so an
+  it cost 132 ms per 8 MB in Sofa). The bridge forwards commands under ids of its own, so an
   answer reaches only the connection that asked (a restarted Sofa counts from 1 again); answers
   pending at a disconnect are dropped, events (newest 500) wait for the next connection. Messages up
-  to 16 MB; the extension's hops (runtime.Port, MessagePort) carry the values structured, bytes as
-  Uint8Array.
+  to 16 MB; the page's MessagePort carries the values structured, bytes as Uint8Array.
 - Profile setup (Sofa, like `tests/sofa-yt/enginehost.ts`): the extension unpacked with
   `config.json` ({port, token} - the same on every start: the last port again, the token kept in
   `youtube-engine/channel.json`; a changed extension is an update to Firefox, which re-injects the
-  content scripts into the loaded page, a second engine at every start, 2026-11-07), a proxy file `extensions/youtube-engine@sofa` (MV2: host
-  permissions come with the install), prefs
+  content scripts into the loaded page, a second engine at every start, 2026-11-07), a proxy file `extensions/youtube-engine@sofa`, prefs
   `xpinstall.signatures.required=false` (ESR) and `extensions.autoDisableScopes=0`.
 
 Prefs (`SFYTBrowser.m`): the extension's (above); the firefox-x11 port's remote-X defaults that a

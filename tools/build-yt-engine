@@ -23,18 +23,17 @@ fi
 # bundles (one esbuild run), dependencies resolved from the build install (the sources stay free of
 # node_modules):
 #   extension/page.js    the engine in the youtube.com page (content script, page world)
-#   extension/bridge.js  joins the page to the extension (content script, isolated world)
-#   extension/background.js  the extension's relay to Sofa's loopback server
+#   extension/bridge.js  joins the page to Sofa's loopback server (content script, isolated world)
 #   engine.js            offline tests only: the engine as a global for a BiDi preload script
 W="$SRC/res/sofa-yt/web"
 rm -rf "$OUT.tmp" && mkdir -p "$OUT.tmp/extension"
 NODE_PATH="$DEP/node_modules" "$NODE" "$DEP/node_modules/esbuild-wasm/bin/esbuild" \
-  "extension/page=$W/page-main.ts" "extension/bridge=$W/bridge.ts" "extension/background=$W/background.ts" "engine=$W/bidi-main.ts" \
+  "extension/page=$W/page-main.ts" "extension/bridge=$W/bridge.ts" "engine=$W/bidi-main.ts" \
   --bundle --format=iife --platform=browser --target=firefox140 --minify --legal-comments=none \
   --log-level=warning --outdir="$OUT.tmp"
 cp "$W/extension/manifest.json" "$OUT.tmp/extension/"
 # STAMP = the extension's content hash: Sofa reinstalls the extension into its profile only when it
 # changes (SFYTBrowser.m: a changed unpacked extension is an update that re-injects into open tabs)
-(cd "$OUT.tmp/extension" && cat manifest.json page.js bridge.js background.js | shasum -a 256 | cut -d' ' -f1) > "$OUT.tmp/STAMP"
+(cd "$OUT.tmp/extension" && cat manifest.json page.js bridge.js | shasum -a 256 | cut -d' ' -f1) > "$OUT.tmp/STAMP"
 rm -rf "$OUT" && mv "$OUT.tmp" "$OUT"
 echo "yt engine -> $OUT: extension/page.js $(( $(wc -c < "$OUT/extension/page.js") / 1024 )) KB, extension/bridge.js, engine.js (tests)"

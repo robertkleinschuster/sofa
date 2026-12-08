@@ -47,7 +47,7 @@ NSString *SFYTChannelNewToken(void) {
 
 #pragma mark Connection
 
-// The newest connection is the extension's (a restarted background, a taken-over browser after a
+// The newest connection is the extension's (a reloaded page's bridge, a taken-over browser after a
 // Sofa restart); an older one is closed. Commands queued while there was none go out now.
 - (void)connected:(SFWebSocket *)ws {
     [_socket close];

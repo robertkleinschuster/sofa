@@ -68,11 +68,13 @@ test('the engine injects as a preload script, says ready over its channel, answe
   }
 });
 
-test('extension: the relay background is persistent (an MV3 event page is stopped when idle)', () => {
-  // 2026-11-07: as an MV3 event page Firefox stopped the background after 30 s without extension
-  // events; the bridge's port closed and the engine page was cut off from Sofa for good
+test('extension: no background page - the bridge (content script) holds the connection to Sofa', () => {
+  // 2026-11-07: an MV3 event page was stopped after 30 s without extension events and cut the page
+  // off; the MV2 persistent background that replaced it relayed media through the parent process,
+  // which kept it until a rare GC (2026-12-08, unit-channel.test.ts). The bridge lives as long as
+  // the page and needs no background; MV2 also keeps the page's CSP off the bridge's connection.
   const manifest = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../../res/sofa-yt/web/extension/manifest.json'), 'utf8')) as
-    { manifest_version: number; background: { persistent?: boolean } };
+    { manifest_version: number; background?: unknown };
   assert.equal(manifest.manifest_version, 2);
-  assert.equal(manifest.background.persistent, true);
+  assert.equal(manifest.background, undefined);
 });

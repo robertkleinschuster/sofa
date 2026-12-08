@@ -1,5 +1,5 @@
 // Sofa's side of the engine channel, for tests (docs/youtube-engine.md "Channel"; Sofa's own is
-// ObjC, SFYTChannel): a loopback server the extension's background holds a WebSocket to - commands
+// ObjC, SFYTChannel): a loopback server the extension's bridge holds a WebSocket to - commands
 // out as text, answers and events in (text, or protocol.ts' binary container) - plus installing the
 // extension into a Firefox profile. A minimal RFC 6455 server: node has a WebSocket client, no server.
 import fs from 'node:fs';

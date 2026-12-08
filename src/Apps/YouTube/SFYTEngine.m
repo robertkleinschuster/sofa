@@ -136,7 +136,7 @@ static const double kConsentReadMin = 2.5, kConsentReadMax = 5.5;
         if (run != self->_run) return;
         if (!ok) [self runFailed:@"browser did not start"];
         // the page is loaded and will not report itself again: its engine is started (409) or
-        // starts now; the extension's background finds this Sofa on the same port by itself
+        // starts now; the extension's bridge finds this Sofa on the same port by itself
         else if (adopted) [self startPage:++self->_page polls:kPagePolls];
     }];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLaunchTimeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

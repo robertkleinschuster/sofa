@@ -1,7 +1,7 @@
 // The messages between Sofa and the engine page (docs/youtube-engine.md "Channel"). Sofa sends
 // commands; the page answers each by id and sends events on its own. Structured values on the
-// extension's hops (page-main.ts <-> bridge.ts <-> background.ts: bytes stay Uint8Array); on the
-// WebSocket to Sofa a batch of them is JSON text, or the binary container when it carries bytes.
+// extension's hop (page-main.ts <-> bridge.ts: bytes stay Uint8Array); on the WebSocket to Sofa a
+// batch of them is JSON text, or the binary container when it carries bytes.
 import type { EngineEvent, SofaEngine } from './engine.ts';
 
 /** The engine calls Sofa may make (everything of SofaEngine except connect). */
@@ -31,7 +31,7 @@ export interface Upload { answers: Answer[]; events: EngineEvent[] }
 export function encodeUpload(up: Upload): string | Uint8Array<ArrayBuffer> {
   const blobs: Uint8Array[] = [];
   const json = JSON.stringify(up, (_k, v: unknown) => {
-    if (v instanceof Uint8Array) { blobs.push(v); return { $blob: blobs.length - 1 }; }
+    if (isBytes(v)) { blobs.push(v); return { $blob: blobs.length - 1 }; }
     return v;
   });
   if (!blobs.length) return json;
@@ -45,6 +45,14 @@ export function encodeUpload(up: Upload): string | Uint8Array<ArrayBuffer> {
     at += 4 + part.length;
   }
   return out;
+}
+
+/**
+ * A Uint8Array of any realm: the bridge (isolated world) reads the page's values through wrappers,
+ * where `instanceof` names the page's Uint8Array, not its own - the bytes would go out as JSON.
+ */
+function isBytes(v: unknown): v is Uint8Array {
+  return ArrayBuffer.isView(v) && Object.prototype.toString.call(v) === '[object Uint8Array]';
 }
 
 /** The inverse of encodeUpload (tests play Sofa with it); throws on a malformed message. */
