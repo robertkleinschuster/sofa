@@ -119,10 +119,15 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(end - start))
         self.send_header("Content-Type", "video/mp4"); self.end_headers()
         with open(F, "rb") as f:
-            f.seek(start); left = end - start
+            f.seek(start); left = end - start; sent = 0
             while left > 0:
                 b = f.read(min(65536, left)); left -= len(b)
                 if not b: break
+                # the drop file: one connection is cut mid-body (a CDN reset) - once, then served normally
+                if sent > 262144 and os.path.exists(sys.argv[2] + ".drop"):
+                    os.remove(sys.argv[2] + ".drop"); self.close_connection = True
+                    import socket; self.connection.shutdown(socket.SHUT_RDWR); return
+                sent += len(b)
                 try: self.wfile.write(b); self.wfile.flush()
                 except Exception: return
                 time.sleep(float(sys.argv[4]))
@@ -297,8 +302,11 @@ for i in $(seq 1 120); do grep -q "downloads: done example:1\|downloads: FAILED 
 REUSED=$(grep 'media-proxy: filling example:1 ' "$LOG" | sed -n 's/.*buffered \([0-9][0-9]*\) bytes.*/\1/p' | tail -1)
 [ "${REUSED:-0}" -ge "$PREFETCH_BYTES" ] && grep -q 'downloads: done example:1' "$LOG" && ok "manual download reuses the actual predictive buffer ($REUSED bytes)" || bad "manual download did not reuse predictive bytes: $REUSED < $PREFETCH_BYTES"
 cmd "prefetch cancel"
+touch "$T/media.port.drop"   # the source cuts this fill's connection once (2026-12-05: ZDF's CDN)
 cmd "dlget example:2"
 for i in $(seq 1 120); do grep -q "downloads: done example:2\|downloads: FAILED example:2" "$LOG" && break; sleep 0.25; done
+[ ! -e "$T/media.port.drop" ] && grep -q "media-proxy: example:2 - resuming at" "$LOG" && ok "a cut source connection is resumed where it broke" \
+  || bad "no resume after a cut connection: $(grep 'media-proxy' "$LOG" | tail -3)"
 grep -q "media-proxy: filling example:2" "$LOG" && grep -q "downloads: done example:2" "$LOG" && ok "filled through the proxy" \
   || bad "not filled: $(grep 'example:2\|media-proxy' "$LOG" | tail -3)"
 pgrep -f "ffmpeg.*example" >/dev/null && bad "an ffmpeg ran" || ok "no ffmpeg"

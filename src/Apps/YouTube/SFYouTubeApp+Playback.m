@@ -12,6 +12,7 @@
 #import "SFDownloads.h"
 #import "SFEngine.h"
 #import "SFYTWatch.h"
+#import "SFYTSessionLoss.h"
 
 static NSString *const kBotMsg = @"YouTube lässt gerade keine Wiedergabe zu – bitte in ein paar Minuten noch einmal versuchen.";
 
@@ -221,10 +222,9 @@ static NSDictionary *publishedInfo(NSDictionary *r) {
 // the engine's page went away: its local URLs are gone - the player reopens right away instead of waiting
 // for mpv's reconnects and the stall watchdog
 + (NSString *)playbackSessionLostNotification { return SFYTEngineSessionsLostNotification; }
-// without a sid every session is gone (page reload); with one, only that session
+// which playbacks a lost session ends: SFYTSessionLoss.h
 + (BOOL)playback:(NSDictionary *)source lostIn:(NSNotification *)lost {
-    NSString *sid = lost.userInfo[@"sid"];
-    return !sid || [sid isEqual:source[@"sid"]];
+    return SFYTSessionLossEnds(source, lost.userInfo[@"sid"]);
 }
 
 // live via the engine: the end of the playlist is either the end of the broadcast (upstream

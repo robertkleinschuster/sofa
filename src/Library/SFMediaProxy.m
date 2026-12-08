@@ -237,9 +237,36 @@ NSString *SFProxyHash(NSString *s) {
     });
 }
 
+// A transport failure (the connection reset, a dead link) is resumed where it broke: a reader has
+// no reconnect of its own (2026-12-05: ZDF's CDN dropped a connection right after a long pause and
+// the phone's transcoded stream died with it). Retries stop after kRetries attempts in a row that
+// brought no new byte; an HTTP error or another file is no transport failure and is not retried.
+static const NSUInteger kRetries = 3;
+
 // Background: the source's bytes [from, to) of the session's file, gathered to kFlush pieces, each
 // written to the store and handed to `each` (NO: stop). YES when all arrived.
 - (BOOL)stream:(SFProxySession *)s from:(long long)from to:(long long)to rate:(long long)rate budget:(NSString *)budget each:(BOOL (^)(NSData *))each {
+    long long at = from;
+    NSUInteger fruitless = 0;
+    for (;;) {
+        long long before = at;
+        BOOL stop = NO;
+        BOOL ok = [self streamOnce:s from:&at to:to rate:rate budget:budget stop:&stop each:each];
+        if (stop) return NO;
+        if (at >= to) return at == to;
+        if (ok) return NO;   // the source ended early without an error: not a broken link
+        fruitless = at > before ? 1 : fruitless + 1;
+        if (fruitless > kRetries) return NO;
+        SFLog(@"media-proxy: %@ - resuming at %lld (attempt %lu)", s.item, at, (unsigned long)fruitless);
+        [NSThread sleepForTimeInterval:fruitless];   // 1, 2, 3 s: a reset CDN edge gets a moment
+    }
+}
+
+// One source request for [*at, to): *at moves with every byte handed on; *stop when a block asked
+// to stop (reader gone, budget withdrawn, another file). NO on a transport error.
+- (BOOL)streamOnce:(SFProxySession *)s from:(long long *)atp to:(long long)to rate:(long long)rate budget:(NSString *)budget
+              stop:(BOOL *)stopp each:(BOOL (^)(NSData *))each {
+    long long from = *atp;
     __block long long at = from;
     __block BOOL stop = NO;
     NSMutableData *buf = [NSMutableData new];
@@ -266,9 +293,10 @@ NSString *SFProxyHash(NSString *s) {
         if (buf.length >= kFlush && !flush()) { stop = YES; return NO; }
         return YES;
     }, &e);
-    if (!stop && !flush()) stop = YES;
+    if (!stop && !flush()) stop = YES;   // (also after a transport error: what arrived is good)
     if (!ok) SFLog(@"media-proxy: %@ [%lld, %lld) failed at %lld: %@", s.item, from, to, at, e.localizedDescription);
-    return ok && !stop && at == to;
+    *atp = at; *stopp = stop;
+    return ok;
 }
 
 #pragma mark Filling
