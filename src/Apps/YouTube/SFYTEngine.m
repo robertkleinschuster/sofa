@@ -164,6 +164,8 @@ static const double kConsentReadMin = 2.5, kConsentReadMax = 5.5;
 // past the limit the browser is restarted like one that died: a player reopens its stream
 // (sessions-lost notification), a download retries - far better than a frozen machine. The figure
 // is the whole process group: ~1.2 GB in normal use (main + content processes, 2026-11-08).
+// Since 2026-12-09 the memory really in use (top's MEM, SFYTTopMemory.h) instead of the resident
+// size, which kept pages the browser had freed long ago (1297 MB resident, 803 MB in use).
 static const NSTimeInterval kMemoryCheckEvery = 300;
 static NSUInteger BrowserMemoryLimitMB(void) {
     double v = [SFDevEnv(@"SOFA_ENGINE_MEMORY_LIMIT_MB") doubleValue];   // tests lower it
@@ -193,11 +195,11 @@ static NSUInteger BrowserIdleRestartMB(void) {
         NSDictionary *health = dict(dict(h)[@"engine"]);   // the page's health carries the engine's under "engine"
         double pageAge = [num(dict(h)[@"pageAgeS"]) doubleValue];   // survives taking over a running browser
         SFBackground(^{
-            NSUInteger mb = [browser memoryMB];   // ps: off the main thread
+            NSUInteger rss = 0, mb = [browser memoryUsedMB:&rss];   // ps, top: off the main thread
             [browser applyPriority];   // processes started since (content processes come and go)
             SFMain(^{
                 if (run != self->_run || self->_state != SFYTEngineReady || !mb) return;
-                SFLog(@"yt-engine: memory: browser %lu MB, %@ sessions holding %@ MB", (unsigned long)mb,
+                SFLog(@"yt-engine: memory: browser %lu MB in use (%lu MB resident), %@ sessions holding %@ MB", (unsigned long)mb, (unsigned long)rss,
                       health[@"sessions"] ?: @"?", health[@"bufferedMB"] ?: @"?");
                 if (mb > BrowserMemoryLimitMB()) [self runFailed:[NSString stringWithFormat:@"browser uses %lu MB (limit %lu) - restarting it",
                                                                  (unsigned long)mb, (unsigned long)BrowserMemoryLimitMB()]];

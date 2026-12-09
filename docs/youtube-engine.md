@@ -291,6 +291,11 @@ Sofa loopback server  <-- one WebSocket (token) -->  bridge.js       (content sc
   relay, +73 MB with the bridge's own socket; the parent's live heap 1.0 GB vs 0.34 GB.
   (An MV3 event page had been no option either: Firefox stops it after 30 s without extension
   events, `extensions.background.idle.timeout`, 2026-11-07.)
+- Memory watchdog (`SFYTEngine checkMemory`, every 5 min): restarts the browser above 3000 MB, or
+  above 2200 MB (1800 MB hot) after two idle checks. Since 2026-12-09 the figure is the memory the
+  browser's processes really use (top's MEM, `SFYTTopMemory.h`), not their resident size: the
+  firefox-x11 build uses the system malloc, which keeps freed pages resident, and RSS counts the
+  shared libxul code once per process (1297 MB resident vs 803 MB in use). The log keeps both.
 - Protocol (`web/protocol.ts`): commands `{id, method, args}` from Sofa, answers `{id, value|error}`,
   events (`ready`, `log`, `block`, `consent`, `lounge`). One WebSocket (RFC 6455, `SFWebSocket`) to
   `ws://127.0.0.1:<port>/engine/ws?token=`, held by the bridge while its page lives

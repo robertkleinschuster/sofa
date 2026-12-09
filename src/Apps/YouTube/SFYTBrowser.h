@@ -31,8 +31,9 @@
 // One line per browser process (pid, %cpu, rss, command) - what the browser is doing right now,
 // for the log when the page stops answering. Blocking (ps, ~50 ms); nil when it is not running.
 - (NSString *)processSnapshot;
-// Resident memory of all the browser's processes together (MB), 0 when it is not running. Blocking (ps).
-- (NSUInteger)memoryMB;
+// Memory all the browser's processes really use together (MB, top's MEM: SFYTTopMemory.h), their
+// resident size into residentMB (ps RSS, for the log); 0 when it is not running. Blocking (ps, top).
+- (NSUInteger)memoryUsedMB:(NSUInteger *)residentMB;
 // Sofa rests (SFRest): every browser process and the display at background priority - the kernel
 // throttles their CPU and disk I/O (PRIO_DARWIN_BG; same user, reversible). Setting it applies it;
 // applyPriority applies it again (processes started since, a taken-over or new browser). Both run

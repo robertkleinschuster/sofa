@@ -4,6 +4,7 @@
 #import "SFYTPointer.h"
 #import "SFYTProcess.h"
 #import "SFYTPriority.h"
+#import "SFYTTopMemory.h"
 #import "SFYTEnginePrefs.h"
 #import "SFYTRamProfile.h"
 #import "SFRest.h"
@@ -307,21 +308,38 @@ static NSData *ExtensionConfig(uint16_t port, NSString *token) {
     return [lines componentsJoinedByString:@" | "];
 }
 
-- (NSUInteger)memoryMB {
-    pid_t group = _firefox;
-    if (group <= 0) return 0;
-    NSTask *ps = [NSTask new];
-    ps.launchPath = @"/bin/ps";
-    ps.arguments = @[@"-o", @"rss=", @"-g", @(group).stringValue];
+// one tool's output, or nil (blocking)
+static NSString *SFRunTool(NSString *path, NSArray *args) {
+    NSTask *t = [NSTask new];
+    t.launchPath = path;
+    t.arguments = args;
     NSPipe *out = [NSPipe pipe];
-    ps.standardOutput = out;
-    ps.standardError = [NSFileHandle fileHandleWithNullDevice];
-    @try { [ps launch]; } @catch (NSException *e) { return 0; }
+    t.standardOutput = out;
+    t.standardError = [NSFileHandle fileHandleWithNullDevice];
+    @try { [t launch]; } @catch (NSException *e) { return nil; }
     NSData *d = [out.fileHandleForReading readDataToEndOfFile];
-    [ps waitUntilExit];
+    [t waitUntilExit];
+    return t.terminationStatus == 0 ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : nil;
+}
+
+- (NSUInteger)memoryUsedMB:(NSUInteger *)residentMB {
+    pid_t group = _firefox;
+    if (residentMB) *residentMB = 0;
+    if (group <= 0) return 0;
+    NSString *ps = SFRunTool(@"/bin/ps", @[@"-o", @"pid=,rss=", @"-g", @(group).stringValue]);
+    NSMutableSet *pids = [NSMutableSet set];
     unsigned long long kb = 0;
-    for (NSString *l in [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] componentsSeparatedByString:@"\n"]) kb += (unsigned long long)l.longLongValue;
-    return (NSUInteger)(kb / 1024);
+    for (NSString *l in [ps componentsSeparatedByString:@"\n"]) {
+        NSArray *f = [[l stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] componentsSeparatedByString:@" "];
+        if (f.count < 2 || [f[0] intValue] <= 0) continue;
+        [pids addObject:@([f[0] intValue])];
+        kb += (unsigned long long)[f.lastObject longLongValue];
+    }
+    if (!pids.count) return 0;
+    if (residentMB) *residentMB = (NSUInteger)(kb / 1024);
+    // top samples every process (~20 ms); a process gone in between makes the sum partial: ps then
+    long long used = SFYTTopMemoryMB(SFRunTool(@"/usr/bin/top", @[@"-l", @"1", @"-s", @"0", @"-stats", @"pid,mem"]), pids);
+    return used > 0 ? (NSUInteger)used : (NSUInteger)(kb / 1024);
 }
 
 - (void)setWantBackground:(BOOL)want { _prio.want = want; }
