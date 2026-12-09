@@ -80,7 +80,13 @@ test('channel: the bridge relays commands, answers with media and events; the pa
   const host = await startEngineHost();
   const dir = tempDir('sofa-yt-channel-');
   const profile = path.join(dir, 'profile');
-  writeProfile(profile, EXTENSION_PREFS);
+  // youtube.com is a public https origin and Sofa loopback: Firefox's Local Network Access checks
+  // that hop for a page. The test page counts as public (address-space override) with the checks at
+  // their strictest - the bridge's socket must pass them as the extension's, not the page's
+  writeProfile(profile, {
+    ...EXTENSION_PREFS, 'network.lna.enabled': true, 'network.lna.blocking': true, 'network.lna.websocket.enabled': true,
+    'network.lna.address_space.public.override': `127.0.0.1:${port}`,
+  });
   const ext = path.join(dir, 'built');
   fs.cpSync(EXTENSION, ext, { recursive: true });
   const manifest = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json'), 'utf8')) as { content_scripts: { matches: string[] }[] };
