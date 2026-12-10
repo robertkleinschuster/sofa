@@ -28,9 +28,18 @@ extern NSString *const SFRestDidChangeNotification;
 + (BOOL)nightStopEnabled;
 + (void)setNightStopEnabled:(BOOL)on;
 + (BOOL)isNight;                     // 23-6 h local time
+// A device (the phone app) uses Sofa: any thread, at every request. Sofa may rest - the TV's screen
+// is off - while the phone browses and plays through it (2026-12-10: a phone's video failed, the
+// engine's BotGuard attestation ran throttled behind a dark TV); the engine must serve it at full
+// speed until a while after the device's last request.
++ (void)noteDeviceUse;
++ (BOOL)deviceInUse;
+// the engine's processes quiet (background priority, the night stop): resting and no device in use
++ (BOOL)engineQuiet;
 @end
 
 // pure (tests): the rest decision and the context the daemon hears - playback before rest
 BOOL SFRestShouldRest(BOOL screensAsleep, BOOL switchedOff, BOOL playing);
 NSString *SFRestContextFor(BOOL resting, BOOL playing);
+BOOL SFRestEngineQuiet(BOOL resting, BOOL deviceInUse);
 void SFRestSetDisplayProbe(BOOL (*probe)(void));   // tests: whether the screen is off (NULL = the real one)

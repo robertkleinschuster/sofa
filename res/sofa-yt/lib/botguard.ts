@@ -34,6 +34,11 @@ interface PageChallenge {
 }
 
 export const FETCH_TIMEOUT_MS = 15000;
+// BotGuard's snapshot: until the VM has started (bgutils races only that). bgutils' own default is 3 s - the whole
+// setup measured 0.3-3.2 s, the first after a page load ~10 s, and a phone's open behind a dark TV
+// (engine at background priority) hit those 3 s (2026-12-10). Ours leaves the GenerateIT request
+// room within webpo.ts SETUP_TIMEOUT_MS (30 s).
+export const SNAPSHOT_TIMEOUT_MS = 15000;
 
 export async function attest(env: AttestEnv): Promise<MinterSetup> {
   const t0 = performance.now();
@@ -50,7 +55,7 @@ export async function attest(env: AttestEnv): Promise<MinterSetup> {
     const bg = await BotGuardClient.create({ program: challenge.bgChallenge.program,
       globalName: challenge.bgChallenge.globalName, globalObject: env.globalObject });
     const webPoSignalOutput: WebPoSignalOutput = [];
-    const bgResponse = await bg.snapshot({ webPoSignalOutput });
+    const bgResponse = await bg.snapshot({ webPoSignalOutput }, SNAPSHOT_TIMEOUT_MS);
     const itRes = await fetch(buildURL('GenerateIT', true), { method: 'POST', headers: getHeaders(),
       body: JSON.stringify(['O43z0dpjhgX20SCx4KAo', bgResponse]), signal: sig() });
     if (!itRes.ok) throw new Error(`webpo: GenerateIT HTTP ${itRes.status}`);

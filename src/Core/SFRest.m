@@ -14,6 +14,9 @@ static const int kHintTTL = 90;               // three beats: the daemon falls b
 static NSTimeInterval Beat(void) { return SFDevSeconds(@"SOFA_REST_BEAT", 30); }        // hint heartbeat (each answered with the state)
 static NSTimeInterval StateFresh(void) { return SFDevSeconds(@"SOFA_FAND_FRESH", 120); } // no answer for this long: level 0
 static NSTimeInterval OffCheck(void) { return SFDevSeconds(@"SOFA_OFF_CHECK", 8); }      // "Ausschalten": did the screen go off?
+// a device counts as using Sofa this long after its last request: a phone playing asks every few
+// seconds (segments, progress), one browsing between taps far less often
+static NSTimeInterval DeviceHold(void) { return SFDevSeconds(@"SOFA_DEVICE_HOLD", 120); }
 // whether the screen is off; dev instances: never theirs (tests set a probe)
 // CGDisplayIsAsleep alone missed it after an update relaunch with the screen off (2026-11-17: it said
 // awake, the display wrangler stood at power state 0) - the wrangler's state counts too (4 on, 3 dim)
@@ -38,11 +41,14 @@ void SFRestSetDisplayProbe(BOOL (*probe)(void)) { gDisplayAsleep = probe ?: Real
 BOOL SFRestShouldRest(BOOL screensAsleep, BOOL switchedOff, BOOL playing) {
     return !playing && (screensAsleep || switchedOff);
 }
+BOOL SFRestEngineQuiet(BOOL resting, BOOL deviceInUse) { return resting && !deviceInUse; }
 NSString *SFRestContextFor(BOOL resting, BOOL playing) {
     return playing ? SFFanContextPlayback : resting ? SFFanContextRest : SFFanContextIdle;
 }
 
-static BOOL gStarted, gResting, gPlaying, gScreensAsleep, gSwitchedOff;
+static BOOL gStarted, gResting, gPlaying, gScreensAsleep, gSwitchedOff, gDeviceInUse;
+static NSTimeInterval gDeviceUntil;   // main thread
+static NSTimer *gDeviceTimer;
 static NSInteger gLevel;
 static NSUInteger gOffGeneration;      // a later switch-off or wake makes an earlier screen check moot
 static NSTimeInterval gStateAt;        // when the daemon's last state arrived (Sofa's clock)
@@ -53,6 +59,33 @@ static NSTimer *gBeat;
 @implementation SFRest
 
 + (BOOL)resting { return gResting; }
++ (BOOL)deviceInUse { return gDeviceInUse; }
++ (BOOL)engineQuiet { return SFRestEngineQuiet(gResting, gDeviceInUse); }
+
++ (void)noteDeviceUse {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        gDeviceUntil = [NSDate timeIntervalSinceReferenceDate] + DeviceHold();
+        if (gDeviceInUse) return;
+        gDeviceInUse = YES;
+        SFLog(@"rest: a device uses Sofa%@", gResting ? @" - the engine at full speed while resting" : @"");
+        [self deviceCheckLater];
+        [self changed];
+    });
+}
+
+// the hold ends at the last request plus DeviceHold: checked then (a later request moved it on)
++ (void)deviceCheckLater {
+    [gDeviceTimer invalidate];
+    NSTimeInterval left = gDeviceUntil - [NSDate timeIntervalSinceReferenceDate];
+    gDeviceTimer = [NSTimer scheduledTimerWithTimeInterval:MAX(left, 0.05) target:self selector:@selector(deviceCheck) userInfo:nil repeats:NO];
+}
++ (void)deviceCheck {
+    if ([NSDate timeIntervalSinceReferenceDate] < gDeviceUntil) { [self deviceCheckLater]; return; }
+    gDeviceTimer = nil;
+    gDeviceInUse = NO;
+    SFLog(@"rest: no device uses Sofa any more");
+    [self changed];
+}
 + (NSInteger)thermalLevel { return gLevel; }
 + (BOOL)backgroundDeferred { return gLevel >= 1; }
 + (BOOL)nightStopEnabled { return SFNightStopEnabled(); }

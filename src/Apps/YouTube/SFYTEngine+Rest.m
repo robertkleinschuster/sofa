@@ -3,7 +3,8 @@
 // prebuffer (SFRest), follows in batches (SFFollows). A restart is a fresh youtube.com page and
 // BotGuard attestation, and many restarts made YouTube suspicious (NOTES 2026-11-07) - so the
 // browser is only ended at night when the user chose "Nachts ganz ruhen" (Energie menu), and not
-// while a download fills. Waking (a key, the screen) brings it back at once.
+// while a download fills. Waking (a key, the screen) brings it back at once - and so does a device
+// using Sofa (the phone app, SFRest deviceInUse): the engine then serves it at full speed.
 #import "SFYTEngine+Private.h"
 #import "SFRest.h"
 #import "SFLounge.h"
@@ -24,7 +25,7 @@ static NSString *gRestoppedNight;   // the night it was ended a second time (SFY
 }
 
 - (void)restChanged:(NSNotification *)n {
-    BOOL rest = [SFRest resting];
+    BOOL rest = [SFRest engineQuiet];
     [self setBrowserBackground:rest];   // the wanted state, always (the browser applies it, also to a later one)
     [gNightCheck invalidate]; gNightCheck = nil;
     if (rest) {
@@ -36,7 +37,7 @@ static NSString *gRestoppedNight;   // the night it was ended a second time (SFY
 }
 
 - (void)nightCheck {
-    BOOL want = [SFRest resting] && [SFRest nightStopEnabled] && [SFRest isNight] && ![SFDownloads shared].active.count;
+    BOOL want = [SFRest engineQuiet] && [SFRest nightStopEnabled] && [SFRest isNight] && ![SFDownloads shared].active.count;
     NSString *night = SFYTNightKey([NSDate date], nil);
     switch (SFYTNightDecide(want, gNightStopped, self.ready, [night isEqualToString:gRestoppedNight], ![SFRest isNight] || ![SFRest nightStopEnabled])) {
         case SFYTNightStop:

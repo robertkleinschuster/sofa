@@ -71,3 +71,36 @@ test('a mint that hangs fails after its deadline; the next token comes from a fr
   await assert.rejects(p.mintString('vid'), /PO token mint timed out/);
   assert.equal(await p.mintString('vid'), 'token-2', 'the hung minter was dropped');
 });
+
+// Incident 2026-12-10: a phone's open behind a dark TV (the engine at background priority) failed with
+// "VM operation timed out" - bgutils' own 3 s default for BotGuard's snapshot, never chosen here. A VM
+// that answers after 4 s must pass; the attestation then goes on to GenerateIT (stubbed: no request
+// leaves the machine).
+test('attest(): a BotGuard VM slower than bgutils\' 3 s default still attests', { timeout: 20000 }, async () => {
+  const { attest } = await import('../../res/sofa-yt/lib/botguard.ts');
+  const challenge = { R: { bgChallenge: { interpreterUrl: { privateDoNotAccessOrElseTrustedResourceUrlWrappedValue: '//interpreter.invalid/x.js' },
+    program: 'program', globalName: 'fakeBotGuard' } } };
+  const vm = {
+    a: (_program: string, setup: (snapshot: (done: (r: string) => void) => void) => void) => {
+      // the VM hands over its functions after 4 s (bgutils' race covers this start, not the answer)
+      setTimeout(() => setup((done) => done('bg-response')), 4000);
+      return [() => 'sync'];
+    },
+  };
+  const realFetch = globalThis.fetch;
+  let generateIT: string | null = null;
+  globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+    generateIT = init?.body ?? '';
+    throw new Error('stubbed GenerateIT');
+  }) as typeof fetch;
+  try {
+    await assert.rejects(attest({
+      page: async () => `<script>window.ytAtN(${JSON.stringify(challenge)})</script>`,
+      loadInterpreter: async () => {},
+      globalObject: { fakeBotGuard: vm },
+    }), /stubbed GenerateIT/, 'the snapshot finished (no VM timeout) and the attestation went on');
+    assert.match(String(generateIT), /bg-response/, 'GenerateIT got the slow snapshot\'s response');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

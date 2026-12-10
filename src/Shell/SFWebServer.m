@@ -7,6 +7,7 @@
 #import "SFStore.h"
 #import "SFJSON.h"
 #import "SFWebErrors.h"
+#import "SFRest.h"
 
 NSString *const SFWebServerStatusDidChangeNotification = @"SFWebServerStatusDidChange";
 const NSInteger SFWebAPIVersion = 1;
@@ -105,6 +106,7 @@ void SFWebReply(SFHTTPExchange *x, NSInteger status, id object) {
     }
     if (!r.secure) { [self plain:x via:via]; return; }
     if ([first isEqualToString:@"m"] && parts.count >= 3) {   // a stream's capability path
+        [SFRest noteDeviceUse];   // a device plays: the engine behind the stream at full speed
         [[SFWebStreams shared] serve:x stream:parts[1] rest:[parts subarrayWithRange:NSMakeRange(2, parts.count - 2)]];
         return;
     }
@@ -133,6 +135,7 @@ void SFWebReply(SFHTTPExchange *x, NSInteger status, id object) {
         rest = [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)];
         [[SFWebAccess shared] check:r.peer done:^(SFWebVerdict verdict, SFWebPeer *peer, NSString *text) {
             if (via == SFWebViaOld && verdict == SFWebAllowed) [self noteOldAddressUsedBy:peer.name];
+            if (verdict == SFWebAllowed) [SFRest noteDeviceUse];   // the engine answers it at full speed (SFRest)
             [self api:x parts:rest address:[self addressFor:via] verdict:verdict peer:peer text:text];
         }];
         return;

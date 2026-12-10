@@ -52,7 +52,7 @@ int main(void) {
         NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"rest-%d", getpid()]];
         [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
         setenv("SOFA_FAND_DIR", dir.fileSystemRepresentation, 1);
-        setenv("SOFA_OFF_CHECK", "0.3", 1); setenv("SOFA_REST_BEAT", "0.3", 1); setenv("SOFA_FAND_FRESH", "1", 1);
+        setenv("SOFA_OFF_CHECK", "0.3", 1); setenv("SOFA_DEVICE_HOLD", "0.4", 1); setenv("SOFA_REST_BEAT", "0.3", 1); setenv("SOFA_FAND_FRESH", "1", 1);
         SFRestSetDisplayProbe(probe);
         int d = socket(AF_UNIX, SOCK_DGRAM, 0);
         struct sockaddr_un a = {0}; a.sun_family = AF_UNIX;
@@ -157,6 +157,20 @@ int main(void) {
         expect([SFRest resting], @"the screen went off: resting, the earlier check moot");
         screens(NO); displayAsleep = NO;
         spin(0.1);
+
+        // a device (the phone) uses Sofa behind the dark TV (2026-12-10: its video failed, the engine
+        // throttled): resting stays, the engine is not quiet while it asks and for the hold after
+        expect(SFRestEngineQuiet(YES, NO) && !SFRestEngineQuiet(YES, YES) && !SFRestEngineQuiet(NO, NO), @"engine quiet: resting, no device");
+        screens(YES); spin(0.1);
+        expect([SFRest resting] && [SFRest engineQuiet], @"dark TV: engine quiet");
+        before = changes;
+        [SFRest noteDeviceUse]; spin(0.1);
+        expect([SFRest resting] && [SFRest deviceInUse] && ![SFRest engineQuiet] && changes == before + 1, @"a device asks: still resting, engine at full speed, told");
+        for (int i = 0; i < 4; i++) { [SFRest noteDeviceUse]; spin(0.2); }
+        expect([SFRest deviceInUse] && changes == before + 1, @"requests within the hold: in use throughout, told once");
+        spin(0.6);
+        expect(![SFRest deviceInUse] && [SFRest engineQuiet] && changes == before + 2, @"the hold after the last request over: engine quiet again, told");
+        screens(NO); spin(0.1);
         close(d);
         [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
     }
