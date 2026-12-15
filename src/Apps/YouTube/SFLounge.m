@@ -19,7 +19,7 @@ static NSString *const kScreenName = @"Sofa";   // keep ASCII (double escaping w
 
 @implementation SFLounge {
     dispatch_queue_t _q;            // session state + sending (serial)
-    NSString *_screenID, *_deviceID, *_token;
+    NSString *_screenID, *_screenSecret, *_deviceID, *_token;
     NSString *_sid, *_gsid;
     NSInteger _aid, _rid, _ofs;
     NSMutableData *_frameBuf;
@@ -86,13 +86,17 @@ static NSString *const kScreenName = @"Sofa";   // keep ASCII (double escaping w
     _deviceID = [st setting:[self key:@"deviceId"]];
     if (!_deviceID) { _deviceID = [[[NSUUID UUID] UUIDString] lowercaseString]; [st setSetting:_deviceID forKey:[self key:@"deviceId"]]; }
     _screenID = [st setting:[self key:@"screenId"]];
-    if (!_screenID.length) {   // empty = "all phones disconnected" -> new screenId
+    _screenSecret = [st setting:[self key:@"screenSecret"]];
+    // empty = "all phones disconnected", or one from before the secret (SFLoungeForm.h) -> a new screen
+    if (!_screenID.length || !_screenSecret.length) {
         NSInteger code = 0;
-        NSData *d = [self http:@"GET" url:[kAPI stringByAppendingString:@"/pairing/generate_screen_id"] body:nil status:&code];
-        NSString *s = [[[NSString alloc] initWithData:d ?: [NSData data] encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if (code != 200 || s.length < 10 || s.length > 64) return NO;
-        _screenID = s;
-        [st setSetting:s forKey:[self key:@"screenId"]];
+        NSData *d = [self http:@"GET" url:[kAPI stringByAppendingString:@"/pairing/generate_screen_id?enable_screen_id_secret_generation=true"] body:nil status:&code];
+        NSString *secret = nil, *sid = code == 200 ? SFLoungeScreenFrom(d, &secret) : nil;
+        if (!sid) { SFLog(@"lounge: no screen identity (%ld)", (long)code); return NO; }
+        _screenID = sid; _screenSecret = secret;
+        [st setSetting:sid forKey:[self key:@"screenId"]];
+        [st setSetting:secret forKey:[self key:@"screenSecret"]];
+        [st setSetting:@"" forKey:[self key:@"token"]];   // a token is the old screen's
     }
     _token = [st setting:[self key:@"token"]];
     double refreshAt = [[st setting:[self key:@"tokenRefresh"]] doubleValue];
@@ -128,8 +132,8 @@ static NSString *const kScreenName = @"Sofa";   // keep ASCII (double escaping w
 
 // This screen's identity gone (on _q): its phones too - the next ensureIdentity makes a new one
 - (void)clearScreen {
-    for (NSString *k in @[@"screenId", @"token", @"tokenRefresh"]) [[SFStore shared] setSetting:@"" forKey:[self key:k]];
-    _screenID = nil; _token = nil; _sid = nil; _refusal = nil;
+    for (NSString *k in @[@"screenId", @"screenSecret", @"token", @"tokenRefresh"]) [[SFStore shared] setSetting:@"" forKey:[self key:k]];
+    _screenID = nil; _screenSecret = nil; _token = nil; _sid = nil; _refusal = nil;
     @synchronized (_remotes) { [_remotes removeAllObjects]; }
     SFMain(^{
         [[NSNotificationCenter defaultCenter] postNotificationName:SFLoungeRemotesDidChangeNotification object:self];
@@ -146,8 +150,9 @@ static NSString *const kScreenName = @"Sofa";   // keep ASCII (double escaping w
             if (attempt == 1 && !SFLoungeRetryWithNewToken(st) && !gone) break;   // SFLoungeRetry.h
             if (gone) { if (![self renewScreen]) break; }
             else if (attempt == 1 || !self->_token || !self->_screenID) { if (![self ensureIdentity] || (attempt == 1 && ![self refreshToken])) break; }
-            NSString *body = formBody(@[@[@"access_type", @"permanent"], @[@"app", @"sofa"], @[@"lounge_token", self->_token],
-                                        @[@"screen_id", self->_screenID], @[@"screen_name", kScreenName], @[@"device_id", self->_deviceID]]);
+            NSString *body = formBody([@[@[@"access_type", @"permanent"], @[@"app", @"sofa"], @[@"lounge_token", self->_token],
+                                         @[@"screen_id", self->_screenID], @[@"screen_name", kScreenName], @[@"device_id", self->_deviceID]]
+                                       arrayByAddingObjectsFromArray:SFLoungeSecretParams(self->_screenSecret)]);
             NSData *d = [self http:@"POST" url:[kAPI stringByAppendingString:@"/pairing/get_pairing_code?ctx=pair"] body:body status:&st];
             NSString *s = [[[NSString alloc] initWithData:d ?: [NSData data] encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             if (st == 200 && s.length == 12) code = s;
@@ -162,7 +167,8 @@ static NSString *const kScreenName = @"Sofa";   // keep ASCII (double escaping w
 - (NSString *)commonParams {
     return formBody(@[@[@"device", @"LOUNGE_SCREEN"], @[@"id", _deviceID], @[@"name", kScreenName], @[@"app", @"sofa"],
                       @[@"theme", @"cl"], @[@"capabilities", @"dsp,mic,dpa,ntb"], @[@"mdxVersion", @"2"],
-                      @[@"loungeIdToken", _token ?: @""], @[@"VER", @"8"], @[@"v", @"2"], @[@"t", @"1"]]);
+                      @[@"loungeIdToken", _token ?: @""], @[@"VER", @"8"], @[@"v", @"2"], @[@"t", @"1"],
+                      SFLoungeSecretParams(_screenSecret)[0], SFLoungeSecretParams(_screenSecret)[1]]);
 }
 
 - (NSString *)deviceInfo {

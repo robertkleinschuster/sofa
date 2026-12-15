@@ -80,6 +80,23 @@ receiver), `plaincast` (aykevl, Go, receiver), `pyytlounge` (FabioGNR, Python, s
 
 ### 1.1 generate_screen_id **[live]**
 
+**Since 2026-12 (screen id secret):** YouTube refuses a screen without its secret - `bc/bind` and
+`get_pairing_code` answer 403 "Invalid or missing screen id secret" (rolled out gradually: on
+2026-12-15 first now and then, then always). youtube.com/tv asks for the pair and sends the
+secret along:
+
+```
+GET .../pairing/generate_screen_id?enable_screen_id_secret_generation=true
+→ 200 {"screenId": "<64 chars>", "screenIdSecret": "<base64>"}
+every bc/bind (init, poll, send) and get_pairing_code: ...&screenIdSecret=<secret>&enforce_screen_id_secret_validation=true
+```
+
+Sofa stores both (`lounge.screenId`, `lounge.screenSecret`), replaces a stored id without a secret
+(its phones pair once more), and makes a new screen when YouTube refuses one this way anyway
+(`SFLoungeRetry.h`, at most once an hour). Source: yt-cast-receiver issue #11 (2026-12-13),
+confirmed live here 2026-12-15 (the plain id: 403; the pair: session open). The section below is
+the format before.
+
 ```
 GET https://www.youtube.com/api/lounge/pairing/generate_screen_id
 → 200 text/plain
