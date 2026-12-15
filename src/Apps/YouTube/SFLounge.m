@@ -1,31 +1,17 @@
-#import "SFLoungeRetry.h"
 #import "SFLounge.h"
+#import "SFLoungeRetry.h"
 #import "SFYTEngine.h"
 #import "SFStore.h"
 #import "SFModel.h"
 #import "SFPlayerScreen.h"
 #import "SFVolume.h"
 #import "SFLoungeMessages.h"
+#import "SFLoungeForm.h"
 #import "SFYouTubeApp.h"
 
 NSString *const SFLoungeRemotesDidChangeNotification = @"SFLoungeRemotesDidChangeNotification";
 static NSString *const kAPI = @"https://www.youtube.com/api/lounge";
 static NSString *const kScreenName = @"Sofa";   // keep ASCII (double escaping with special characters)
-
-static NSString *formEncode(NSString *s) {
-    return (__bridge_transfer NSString *)CFURLCreateStringByAddingPercentEscapes(NULL, (__bridge CFStringRef)(s ?: @""), NULL,
-        CFSTR(":/?#[]@!$&'()*+,;=\" %<>{}|\\^`"), kCFStringEncodingUTF8);
-}
-static NSString *formBody(NSArray *pairs) {   // @[@[k,v], ...] (order is kept)
-    NSMutableArray *a = [NSMutableArray new];
-    for (NSArray *p in pairs) [a addObject:[NSString stringWithFormat:@"%@=%@", formEncode(p[0]), formEncode(p[1])]];
-    return [a componentsJoinedByString:@"&"];
-}
-static NSString *zx(void) {
-    static const char cs[] = "abcdefghijklmnopqrstuvwxyz0123456789";
-    char b[13]; for (int i = 0; i < 12; i++) b[i] = cs[arc4random_uniform(36)]; b[12] = 0;
-    return @(b);
-}
 
 @interface SFLounge ()
 - (void)feed:(NSData *)d;
@@ -41,6 +27,8 @@ static NSString *zx(void) {
     BOOL _running;
     NSUInteger _loopGen;
     NSDate *_lastAlive;
+    NSString *_refusal;             // the last refusal's text (SFLoungeScreenGone); on _q
+    NSDate *_screenRenewed;
     NSString *_cpn;
     NSTimer *_tick;
     SFPlaybackState _lastState;
@@ -79,16 +67,6 @@ static NSString *zx(void) {
 
 // One request, made by the YouTube engine's page like youtube.com/tv makes it (SFYTEngine
 // loungeRequest) - the lounge is part of YouTube's one client. Blocking: on _q, never main.
-// What YouTube says with a refusal (2026-12-15: 403s after a phone left), for the log: the text of
-// an HTML error page, at most 200 characters (no ids or tokens are echoed in it).
-static NSString *RefusalText(NSData *d) {
-    NSString *t = [[NSString alloc] initWithData:d ?: [NSData data] encoding:NSUTF8StringEncoding] ?: @"";
-    t = [t stringByReplacingOccurrencesOfString:@"<[^>]*>" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, t.length)];
-    t = [t stringByReplacingOccurrencesOfString:@"\\s+" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, t.length)];
-    t = [t stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-    return t.length ? [t substringToIndex:MIN(t.length, (NSUInteger)200)] : @"(empty)";
-}
-
 - (NSData *)http:(NSString *)method url:(NSString *)url body:(NSString *)body status:(NSInteger *)st {
     __block NSData *data = nil;
     __block NSInteger status = 0;
@@ -138,19 +116,42 @@ static NSString *RefusalText(NSData *d) {
     return YES;
 }
 
+// A new screenId when YouTube no longer knows this one (SFLoungeScreenGone) - at most once an hour.
+// On _q; NO when not now or the new one could not be had.
+- (BOOL)renewScreen {
+    if (_screenRenewed && -[_screenRenewed timeIntervalSinceNow] < SFLoungeScreenRenewMin) return NO;
+    _screenRenewed = [NSDate date];
+    [self clearScreen];
+    SFLog(@"lounge: YouTube no longer knows this screen - a new screenId (phones pair again)");
+    return [self ensureIdentity];
+}
+
+// This screen's identity gone (on _q): its phones too - the next ensureIdentity makes a new one
+- (void)clearScreen {
+    for (NSString *k in @[@"screenId", @"token", @"tokenRefresh"]) [[SFStore shared] setSetting:@"" forKey:[self key:k]];
+    _screenID = nil; _token = nil; _sid = nil; _refusal = nil;
+    @synchronized (_remotes) { [_remotes removeAllObjects]; }
+    SFMain(^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:SFLoungeRemotesDidChangeNotification object:self];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"SFLibraryDidChange" object:nil];   // relabel the phone tile (YouTube -> Mehr)
+    });
+}
+
 - (void)fetchPairingCode:(void (^)(NSString *, NSError *))done {
     dispatch_async(_q, ^{
         NSString *code = nil;
         NSInteger st = 0;
         for (int attempt = 0; attempt < 2 && !code; attempt++) {
-            if (attempt == 1 && !SFLoungeRetryWithNewToken(st)) break;   // SFLoungeRetry.h
-            if (attempt == 1 || !self->_token || !self->_screenID) { if (![self ensureIdentity] || (attempt == 1 && ![self refreshToken])) break; }
+            BOOL gone = attempt == 1 && SFLoungeScreenGone(st, self->_refusal);
+            if (attempt == 1 && !SFLoungeRetryWithNewToken(st) && !gone) break;   // SFLoungeRetry.h
+            if (gone) { if (![self renewScreen]) break; }
+            else if (attempt == 1 || !self->_token || !self->_screenID) { if (![self ensureIdentity] || (attempt == 1 && ![self refreshToken])) break; }
             NSString *body = formBody(@[@[@"access_type", @"permanent"], @[@"app", @"sofa"], @[@"lounge_token", self->_token],
                                         @[@"screen_id", self->_screenID], @[@"screen_name", kScreenName], @[@"device_id", self->_deviceID]]);
             NSData *d = [self http:@"POST" url:[kAPI stringByAppendingString:@"/pairing/get_pairing_code?ctx=pair"] body:body status:&st];
             NSString *s = [[[NSString alloc] initWithData:d ?: [NSData data] encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             if (st == 200 && s.length == 12) code = s;
-            else SFLog(@"lounge: pairing code refused (%ld): %@", (long)st, RefusalText(d));
+            else SFLog(@"lounge: pairing code refused (%ld): %@", (long)st, self->_refusal = SFLoungeRefusalText(d));
         }
         SFMain(^{ done(code, code ? nil : SFError(@"Kein Code verfügbar – YouTube nicht erreichbar.")); });
     });
@@ -177,7 +178,8 @@ static NSString *RefusalText(NSData *d) {
     NSInteger st = 0;
     NSData *d = [self http:@"POST" url:url body:@"count=0" status:&st];
     if (st != 200 || !d) {
-        if (st) SFLog(@"lounge: bind refused (%ld): %@", (long)st, RefusalText(d));
+        _refusal = SFLoungeRefusalText(d);
+        if (st) SFLog(@"lounge: bind refused (%ld): %@", (long)st, _refusal);
         return st ?: -1;
     }
     _frameBuf = [NSMutableData new];
@@ -213,15 +215,8 @@ static NSString *RefusalText(NSData *d) {
 - (void)forgetAllPhones {
     BOOL wasPaused = self.paused;
     [self stop];
-    dispatch_sync(_q, ^{
-        SFStore *st = [SFStore shared];
-        for (NSString *k in @[@"screenId", @"token", @"tokenRefresh"]) [st setSetting:@"" forKey:[self key:k]];
-        self->_screenID = nil; self->_token = nil; self->_sid = nil;
-    });
-    @synchronized (_remotes) { [_remotes removeAllObjects]; }
+    dispatch_sync(_q, ^{ [self clearScreen]; });
     SFLog(@"lounge: all phones disconnected (new screenId)");
-    [[NSNotificationCenter defaultCenter] postNotificationName:SFLoungeRemotesDidChangeNotification object:self];
-    [[NSNotificationCenter defaultCenter] postNotificationName:@"SFLibraryDidChange" object:nil];   // relabel the phone tile (YouTube -> Mehr)
     if (!wasPaused) [self start];
 }
 
@@ -264,6 +259,7 @@ static NSString *RefusalText(NSData *d) {
                     if (![self ensureIdentity]) return;
                     st = [self openSession];
                     if (st == 401 || st == 410) { [self refreshToken]; st = [self openSession]; }
+                    if (SFLoungeScreenGone(st, self->_refusal) && [self renewScreen]) st = [self openSession];
                     if (st == 200) dispatch_async(dispatch_get_main_queue(), ^{ [self greet]; });
                 }
                 ok = self->_sid != nil;
