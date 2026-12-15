@@ -1,3 +1,4 @@
+#import "SFLoungeRetry.h"
 #import "SFLounge.h"
 #import "SFYTEngine.h"
 #import "SFStore.h"
@@ -78,6 +79,16 @@ static NSString *zx(void) {
 
 // One request, made by the YouTube engine's page like youtube.com/tv makes it (SFYTEngine
 // loungeRequest) - the lounge is part of YouTube's one client. Blocking: on _q, never main.
+// What YouTube says with a refusal (2026-12-15: 403s after a phone left), for the log: the text of
+// an HTML error page, at most 200 characters (no ids or tokens are echoed in it).
+static NSString *RefusalText(NSData *d) {
+    NSString *t = [[NSString alloc] initWithData:d ?: [NSData data] encoding:NSUTF8StringEncoding] ?: @"";
+    t = [t stringByReplacingOccurrencesOfString:@"<[^>]*>" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, t.length)];
+    t = [t stringByReplacingOccurrencesOfString:@"\\s+" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, t.length)];
+    t = [t stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    return t.length ? [t substringToIndex:MIN(t.length, (NSUInteger)200)] : @"(empty)";
+}
+
 - (NSData *)http:(NSString *)method url:(NSString *)url body:(NSString *)body status:(NSInteger *)st {
     __block NSData *data = nil;
     __block NSInteger status = 0;
@@ -130,14 +141,16 @@ static NSString *zx(void) {
 - (void)fetchPairingCode:(void (^)(NSString *, NSError *))done {
     dispatch_async(_q, ^{
         NSString *code = nil;
+        NSInteger st = 0;
         for (int attempt = 0; attempt < 2 && !code; attempt++) {
+            if (attempt == 1 && !SFLoungeRetryWithNewToken(st)) break;   // SFLoungeRetry.h
             if (attempt == 1 || !self->_token || !self->_screenID) { if (![self ensureIdentity] || (attempt == 1 && ![self refreshToken])) break; }
-            NSInteger st = 0;
             NSString *body = formBody(@[@[@"access_type", @"permanent"], @[@"app", @"sofa"], @[@"lounge_token", self->_token],
                                         @[@"screen_id", self->_screenID], @[@"screen_name", kScreenName], @[@"device_id", self->_deviceID]]);
             NSData *d = [self http:@"POST" url:[kAPI stringByAppendingString:@"/pairing/get_pairing_code?ctx=pair"] body:body status:&st];
             NSString *s = [[[NSString alloc] initWithData:d ?: [NSData data] encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             if (st == 200 && s.length == 12) code = s;
+            else SFLog(@"lounge: pairing code refused (%ld): %@", (long)st, RefusalText(d));
         }
         SFMain(^{ done(code, code ? nil : SFError(@"Kein Code verfügbar – YouTube nicht erreichbar.")); });
     });
@@ -163,7 +176,10 @@ static NSString *zx(void) {
                      formBody(@[@[@"deviceInfo", [self deviceInfo]]]), zx()];
     NSInteger st = 0;
     NSData *d = [self http:@"POST" url:url body:@"count=0" status:&st];
-    if (st != 200 || !d) return st ?: -1;
+    if (st != 200 || !d) {
+        if (st) SFLog(@"lounge: bind refused (%ld): %@", (long)st, RefusalText(d));
+        return st ?: -1;
+    }
     _frameBuf = [NSMutableData new];
     [self feed:d];
     if (!_sid) return -2;

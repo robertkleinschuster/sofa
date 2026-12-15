@@ -1,3 +1,4 @@
+#import "SFLoungeRetry.h"
 #import "SFPairScreen.h"
 #import "SFLounge.h"
 #import "SFLayers.h"
@@ -11,6 +12,8 @@
     NSTimer *_second;
     NSTimer *_refresh;
     BOOL _visible, _loading;
+    NSTimeInterval _retryIn;   // after a refusal (SFPairRetryNext; a fresh visit starts over)
+    NSUInteger _visit;         // a retry of an earlier visit does not run
 }
 
 - (instancetype)initWithTheme:(SFTheme *)theme {
@@ -60,6 +63,8 @@
 - (void)willAppear {
     [super willAppear];
     _visible = YES;
+    _retryIn = SFPairRetryFirst;
+    _visit++;
     [_second invalidate]; [_refresh invalidate]; _refresh = nil;   // idempotent (overlay in front)
     [self updatePhones];
     [self loadCode];
@@ -75,6 +80,7 @@
 }
 
 static const NSTimeInterval kCodeLife = 295;   // safely below the measured 300 s
+// No code: asked again at a human pace (SFLoungeRetry.h) - every try is a request to YouTube
 
 - (void)updateCountdown {
     if (!_validUntil) {
@@ -106,13 +112,20 @@ static const NSTimeInterval kCodeLife = 295;   // safely below the measured 300 
             NSString *f = [NSString stringWithFormat:@"%@ %@ %@ %@", [code substringWithRange:NSMakeRange(0, 3)], [code substringWithRange:NSMakeRange(3, 3)],
                            [code substringWithRange:NSMakeRange(6, 3)], [code substringWithRange:NSMakeRange(9, 3)]];
             s->_code.text = f;
+            s->_retryIn = SFPairRetryFirst;
             s->_validUntil = [NSDate dateWithTimeIntervalSinceNow:kCodeLife];
             s->_hint.text = @"Kurz vor Ablauf erscheint automatisch ein neuer Code. Einmal verbunden, findet das Handy Sofa danach von selbst (Cast-Symbol).";
         } else {
             s->_code.text = @"–";
             s->_validUntil = nil;
             s->_hint.text = e.localizedDescription ?: @"Kein Code verfügbar.";
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [ws loadCode]; });
+            NSUInteger visit = s->_visit;
+            NSTimeInterval wait = s->_retryIn;
+            s->_retryIn = SFPairRetryNext(wait);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                SFPairScreen *again = ws;
+                if (again && again->_visit == visit) [again loadCode];
+            });
         }
         [s layoutForSize:s.size];
     }];
