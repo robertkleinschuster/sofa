@@ -306,66 +306,6 @@ NSString *SFCacheDir(void) {
     return gDataDir ? ensureDir([gDataDir stringByAppendingPathComponent:@"Caches"]) : SFSharedCacheDir();
 }
 
-BOOL SFReducedMotion = NO;
-void SFAnimate(CFTimeInterval dur, dispatch_block_t changes) {
-    if (SFReducedMotion) { SFNoAnimate(changes); return; }
-    [CATransaction begin];
-    [CATransaction setAnimationDuration:dur];
-    [CATransaction setAnimationTimingFunction:
-        [CAMediaTimingFunction functionWithControlPoints:0.25 :0.1 :0.25 :1.0]];
-    changes();
-    [CATransaction commit];
-}
-void SFShadowPathFromBounds(CALayer *layer) {
-    CGFloat r = MIN(layer.cornerRadius, MIN(layer.bounds.size.width, layer.bounds.size.height) / 2);
-    CGPathRef p = CGPathCreateWithRoundedRect(layer.bounds, r, r, NULL);
-    layer.shadowPath = p;
-    CGPathRelease(p);
-}
-
-void SFFadeOpacity(CALayer *layer, float to, CFTimeInterval dur) {
-    CALayer *shown = layer.presentationLayer;
-    float from = shown ? shown.opacity : layer.opacity;
-    for (NSString *key in [layer animationKeys] ?: @[]) {
-        CAAnimation *a = [layer animationForKey:key];
-        if ([a isKindOfClass:[CAPropertyAnimation class]] && [((CAPropertyAnimation *)a).keyPath isEqualToString:@"opacity"]) [layer removeAnimationForKey:key];
-    }
-    SFNoAnimate(^{ layer.opacity = to; });
-    if (dur <= 0 || from == to) return;
-    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
-    fade.fromValue = @(from); fade.toValue = @(to); fade.duration = dur;
-    fade.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.25 :0.1 :0.25 :1.0];
-    [layer addAnimation:fade forKey:@"opacity"];
-}
-
-void SFFadeInNew(CALayer *layer, CFTimeInterval dur) {
-    if (SFReducedMotion || dur <= 0 || layer.opacity <= 0) return;
-    CABasicAnimation *in = [CABasicAnimation animationWithKeyPath:@"opacity"];
-    in.fromValue = @0; in.toValue = @(layer.opacity); in.duration = dur;
-    in.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.25 :0.1 :0.25 :1.0];
-    [layer addAnimation:in forKey:@"appear"];
-}
-
-void SFMoveLayer(CALayer *layer, CGPoint to, CFTimeInterval dur) {
-    CALayer *shown = layer.presentationLayer;
-    CGPoint from = shown ? shown.position : layer.position;
-    SFNoAnimate(^{ layer.position = to; });
-    if (SFReducedMotion || dur <= 0 || CGPointEqualToPoint(from, to)) return;
-    CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:@"position"];
-    move.fromValue = [NSValue valueWithPoint:NSPointFromCGPoint(from)];
-    move.toValue = [NSValue valueWithPoint:NSPointFromCGPoint(to)];
-    move.duration = dur;
-    move.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.25 :0.1 :0.25 :1.0];
-    [layer addAnimation:move forKey:@"move"];
-}
-
-void SFNoAnimate(dispatch_block_t changes) {
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    changes();
-    [CATransaction commit];
-}
-
 #import <objc/message.h>
 // Video layers render black in renderInContext: (mpv's CAOpenGLLayer). They are
 // hidden while rendering; one that can produce its frame (mpv: devCopyFrameOfSize:, dev mode) is

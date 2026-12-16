@@ -66,27 +66,11 @@
         self->_bg.zPosition = -10;
         [L addSublayer:self->_bg];
 
-        if (!self->_backdrop) {
-            // image + gradients in one container whose opacity animates as a whole
-            self->_backdropBox = [CALayer layer];
-            self->_backdropBox.zPosition = -5;
-            self->_backdropBox.opacity = 0;
-            self->_backdrop = [SFImageLayer layer];
-            self->_backdropFade = [CAGradientLayer layer];
-            self->_backdropFadeBottom = [CAGradientLayer layer];
-            [self->_backdropBox addSublayer:self->_backdrop];
-            [self->_backdropBox addSublayer:self->_backdropFade];
-            [self->_backdropBox addSublayer:self->_backdropFadeBottom];
-            [L addSublayer:self->_backdropBox];
+        if (!self.overlay) {   // the video itself is an overlay's backdrop
+            if (!self->_backdrop) { self->_backdrop = [SFBackdrop new]; [L addSublayer:self->_backdrop.layer]; }
+            self->_backdrop.strength = (self.showsHero ? 0.75 : 0.4) * (t.light ? 0.6 : 1);   // more restrained on grid pages
+            [self->_backdrop layoutForSize:size];
         }
-        // background image top right, faded out to the left and bottom
-        CGFloat bw = size.width * 0.62, bh = bw * 9 / 16;
-        self->_backdropBox.frame = CGRectMake(size.width - bw, 0, bw, bh);
-        self->_backdrop.frame = self->_backdropBox.bounds;
-        self->_backdropFade.hidden = YES; self->_backdropFadeBottom.hidden = YES;
-        self->_backdrop.fadeEdges = YES;
-        self->_backdrop.alwaysFadesIn = YES;
-        self->_backdrop.placeholderColor = nil;
         [self buildHeader:size];
         if (!self->_content) {
             self->_content = [CALayer layer];
@@ -209,8 +193,8 @@ static void auditImages(SFPage *page) {
     // the first rows of a page already on screen (its answer came after the entrance): they fade in
     // instead of appearing in one frame; a page there before the entrance comes with it
     if (!hadRows && _rows.count && self.layer.superlayer) {
-        SFFadeInNew(_content, 0.25);
-        if (_hero) SFFadeInNew(_hero, 0.25);
+        SFFadeInNew(_content, SFMotionMove);
+        if (_hero) SFFadeInNew(_hero, SFMotionMove);
     }
 }
 
@@ -242,8 +226,8 @@ static void auditImages(SFPage *page) {
     } else if (!on && _spinner) {   // fades out while the page fades in
         CALayer *sp = _spinner;
         _spinner = nil;
-        SFFadeOpacity(sp, 0, 0.2);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SFFadeOpacity(sp, 0, SFMotionMove);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((SFMotionMove + SFMotionSettle) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             SFNoAnimate(^{ [sp removeFromSuperlayer]; });
         });
     }

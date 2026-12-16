@@ -56,9 +56,16 @@ static NSString *SFRowIdentity(SFRow *r) {
     *row = target; *col = MAX(0, c);   // focusRow clamps the column itself
 }
 
-// The tiles of `old` (the same row on the page before) that still show an item of `r` move to that
-// item's column; the others go. Returns the kept ones.
-- (NSArray *)adoptedTilesOf:(SFRow *)old into:(SFRow *)r {
+// Where a layer is on screen along one axis, in its carrier's coordinates: its own shown position
+// plus its carrier's (a tile on its strip, a row on the content).
+static CGFloat SFShown(CALayer *l, BOOL x) {
+    CGPoint p = ((CALayer *)(l.presentationLayer ?: l)).position;
+    return x ? p.x : p.y;
+}
+
+// The tiles of `old` (the same row on the page before) that still show an item of `r` take that
+// item's column (placed there by settleRebuilt:); the others are returned in `gone`.
+- (NSArray *)adoptedTilesOf:(SFRow *)old into:(SFRow *)r gone:(NSMutableArray *)gone {
     NSMutableDictionary *byLook = [NSMutableDictionary new];   // look key -> tiles (an item may appear twice)
     for (SFTileLayer *tl in old.tiles.allValues) {
         NSString *k = SFTileLookKey(tl.item);
@@ -77,11 +84,36 @@ static NSString *SFRowIdentity(SFRow *r) {
         [tl adoptItem:r.items[c]];
         r.tiles[@(c)] = tl;
         [kept addObject:tl];
-        CGPoint to = CGPointMake([self xForCol:c inRow:r] + tl.bounds.size.width / 2, 0);
-        if (!CGPointEqualToPoint(tl.position, to)) SFMoveLayer(tl, to, 0.3);   // an item before it came or went
     }
-    SFNoAnimate(^{ for (NSArray *gone in byLook.allValues) for (CALayer *l in gone) [l removeFromSuperlayer]; });
+    for (NSArray *rest in byLook.allValues) [gone addObjectsFromArray:rest];
     return kept;
+}
+
+// After a rebuild every carrier stands where the new page wants it (at once: the content's scroll,
+// a strip's offset); what stays moves on screen from where it was shown, what went fades out there,
+// what came fades in where it belongs (SFMotion rules 3 and 5). A strip that jumped one column
+// while its tiles slid back made the focused tile leap aside and return (2026-12-16, motion trace).
+- (void)settleRebuilt:(NSArray *)rows kept:(NSArray *)kept gone:(NSArray *)gone fresh:(NSArray *)fresh shown:(NSMapTable *)shown {
+    for (SFRow *r in rows) {   // a row: from its place on screen (content coordinates)
+        CGPoint to = CGPointMake(0, r.y), from = CGPointMake(0, [[shown objectForKey:r.layer] doubleValue] + self->_scrollY);
+        SFMotionFromTo(r.layer, @"position", [NSValue valueWithPoint:NSPointFromCGPoint(from)], [NSValue valueWithPoint:NSPointFromCGPoint(to)], SFMotionMove);
+    }
+    for (SFTileLayer *tl in kept) {   // a tile: from its place on screen (strip coordinates)
+        CGFloat stripX = tl.superlayer.position.x;
+        CGPoint to = tl.position, from = CGPointMake([[shown objectForKey:tl] doubleValue] - stripX, to.y);
+        SFMotionFromTo(tl, @"position", [NSValue valueWithPoint:NSPointFromCGPoint(from)], [NSValue valueWithPoint:NSPointFromCGPoint(to)], SFMotionMove);
+    }
+    for (CALayer *l in gone) {
+        NSNumber *at = [shown objectForKey:l];
+        BOOL tile = [l isKindOfClass:[SFTileLayer class]];
+        if (at) SFMotionSet(l, @"position", [NSValue valueWithPoint:tile ? NSMakePoint(at.doubleValue - l.superlayer.position.x, l.position.y)
+                                                                     : NSMakePoint(0, at.doubleValue + self->_scrollY)]);
+        SFFadeOpacity(l, 0, SFMotionMove);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((SFMotionMove + SFMotionSettle) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            SFNoAnimate(^{ [l removeFromSuperlayer]; });
+        });
+    }
+    for (CALayer *l in fresh) SFFadeInNew(l, SFMotionMove);
 }
 
 // A page rebuilt with new data (details, recommendations or episodes arriving, a download done, a
@@ -91,12 +123,18 @@ static NSString *SFRowIdentity(SFRow *r) {
 // up in three steps (user 2026-11-07). The focus goes straight to where it belongs: on the way
 // through the page's first row the backdrop faded out and back in at every Home refresh, and rows
 // near the top were built (their pictures loaded) while the focused ones deep down were torn down
-// and built again (2026-12-05).
+// and built again (2026-12-05). Then everything settles from where it was on screen (settleRebuilt:).
 - (void)buildRowsFocusing:(SFFocusMemory *)memory {
     NSTimeInterval t0 = [NSDate timeIntervalSinceReferenceDate];
+    // where rows and tiles are on screen now (a row: its y on screen; a tile: its x on its row)
+    NSMapTable *shown = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsObjectPointerPersonality valueOptions:NSPointerFunctionsStrongMemory];
+    CGFloat contentY = SFShown(_content, NO);
     NSMutableDictionary *keep = [NSMutableDictionary new];   // identity -> materialized rows of the old page
     for (SFRow *r in _rows) {
         if (!r.layer) continue;
+        [shown setObject:@(contentY + SFShown(r.layer, NO)) forKey:r.layer];
+        CGFloat stripX = SFShown(r.strip, YES);
+        for (SFTileLayer *tl in r.tiles.allValues) [shown setObject:@(stripX + SFShown(tl, YES)) forKey:tl];
         NSString *k = SFRowIdentity(r);
         if (!keep[k]) keep[k] = [NSMutableArray new];
         [keep[k] addObject:r];
@@ -111,7 +149,7 @@ static NSString *SFRowIdentity(SFRow *r) {
         if (!heroFits) { [self->_hero removeFromSuperlayer]; self->_hero = nil; }
     });
     [self layOutRowsForSize:size];
-    NSUInteger keptTiles = 0;
+    NSMutableArray *keptRows = [NSMutableArray new], *keptTiles = [NSMutableArray new], *gone = [NSMutableArray new], *fresh = [NSMutableArray new];
     NSMutableSet *keptLayers = [NSMutableSet new];
     for (SFRow *r in _rows) {
         NSMutableArray *same = keep[SFRowIdentity(r)];
@@ -119,24 +157,24 @@ static NSString *SFRowIdentity(SFRow *r) {
         if (!old) continue;
         [same removeObjectAtIndex:0];
         [keptLayers addObject:old.layer];
+        [keptRows addObject:r];
         r.layer = old.layer; r.strip = old.strip;
         r.focusCol = MIN(old.focusCol, (NSInteger)r.items.count - 1);
         r.scrollCol = 0;   // the farthest it can scroll now (fewer items: not past the end)
         r.scrollCol = MIN(old.scrollCol, [self scrollColForRow:r col:(NSInteger)r.items.count - 1]);
-        NSSet *adopted = [NSSet setWithArray:[self adoptedTilesOf:old into:r]];
-        keptTiles += adopted.count;
+        NSArray *adopted = [self adoptedTilesOf:old into:r gone:gone];
+        [keptTiles addObjectsFromArray:adopted];
+        // the new places, at once (settleRebuilt: moves each there from the screen)
         SFNoAnimate(^{
             r.layer.position = CGPointMake(0, r.y);
-            r.strip.position = CGPointMake(-[self scrollOffsetForRow:r col:r.scrollCol], r.titleHeight);
+            for (NSNumber *c in r.tiles) { SFTileLayer *tl = r.tiles[c]; tl.position = CGPointMake([self xForCol:c.integerValue inRow:r] + tl.bounds.size.width / 2, 0); }
         });
+        SFMoveLayer(r.strip, CGPointMake(-[self scrollOffsetForRow:r col:r.scrollCol], r.titleHeight), 0);
         [self updateTilesInRow:r];
-        // what came into a row that stays: appears softly where it belongs (the rest slides aside)
-        for (SFTileLayer *tl in r.tiles.allValues) if (![adopted containsObject:tl]) SFFadeInNew(tl, 0.3);
+        for (SFTileLayer *tl in r.tiles.allValues) if (![adopted containsObject:tl]) [fresh addObject:tl];   // came into a row that stays
     }
-    NSUInteger gone = 0;
-    for (NSArray *rows in keep.allValues) for (SFRow *r in rows) { gone++; SFNoAnimate(^{ [r.layer removeFromSuperlayer]; }); }
-    NSUInteger keptRows = keptLayers.count;
-    BOOL rebuilt = keptRows + gone > 0;   // an earlier page had built rows
+    for (NSArray *rows in keep.allValues) for (SFRow *r in rows) [gone addObject:r.layer];
+    BOOL rebuilt = keptLayers.count + gone.count > 0;   // an earlier page had built rows
     if (!_rows.count) {
         SFTheme *t = self.theme;
         _empty = [SFLabel labelWithFont:[t regular:32] color:t.textDim];
@@ -147,6 +185,8 @@ static NSString *SFRowIdentity(SFRow *r) {
         _empty.position = CGPointMake((size.width - U(1200)) / 2, (size.height - h) / 2);
         [self.layer addSublayer:_empty];
         if (self.showsHero) [self updateHeroFor:nil];
+        SFMoveLayer(_content, CGPointMake(0, -_scrollY), 0);   // where the rows that go are placed from (a scroll may still run)
+        [self settleRebuilt:@[] kept:@[] gone:gone fresh:rebuilt ? @[_empty] : @[] shown:shown];
         return;
     }
     NSInteger row, col;
@@ -164,19 +204,20 @@ static NSString *SFRowIdentity(SFRow *r) {
     }
     SFRow *nr = _headerFocus ? nil : _rows[_row];
     if (wasFocused && wasFocused != nr.tiles[@(nr.focusCol)]) wasFocused.focused = NO;   // a kept tile that lost the focus
-    if (rebuilt) {   // rows on screen now: kept or built anew (rows off screen get none yet)
-        NSUInteger tiles = 0, liveKept = 0;
-        NSMutableArray *fresh = [NSMutableArray new];
-        for (SFRow *r in _rows) {
-            if (!r.layer) continue;
-            tiles += r.tiles.count;
-            if ([keptLayers containsObject:r.layer]) liveKept++;
-            else [fresh addObject:[NSString stringWithFormat:@"%@#%lu", r.title ?: @"-", (unsigned long)r.firstIndex]];
-        }
-        SFLog(@"rows: rebuilt %@ in %.0f ms - %lu kept, %lu new (%@) - tiles %lu kept, %lu new", _page.title ?: @"(Start)",
-              ([NSDate timeIntervalSinceReferenceDate] - t0) * 1000, (unsigned long)liveKept,
-              (unsigned long)fresh.count, [fresh componentsJoinedByString:@", "], (unsigned long)keptTiles, (unsigned long)(tiles - MIN(tiles, keptTiles)));
+    if (!rebuilt) return;   // a page's first rows: its entrance shows them
+    NSUInteger tiles = 0, liveKept = 0;
+    NSMutableArray *freshNames = [NSMutableArray new];
+    for (SFRow *r in _rows) {   // rows on screen now: kept or built anew (rows off screen get none yet)
+        if (!r.layer) continue;
+        tiles += r.tiles.count;
+        if ([keptLayers containsObject:r.layer]) { liveKept++; continue; }
+        [fresh addObject:r.layer];
+        [freshNames addObject:[NSString stringWithFormat:@"%@#%lu", r.title ?: @"-", (unsigned long)r.firstIndex]];
     }
+    [self settleRebuilt:keptRows kept:keptTiles gone:gone fresh:fresh shown:shown];
+    SFLog(@"rows: rebuilt %@ in %.0f ms - %lu kept, %lu new (%@) - tiles %lu kept, %lu new", _page.title ?: @"(Start)",
+          ([NSDate timeIntervalSinceReferenceDate] - t0) * 1000, (unsigned long)liveKept, (unsigned long)freshNames.count,
+          [freshNames componentsJoinedByString:@", "], (unsigned long)keptTiles.count, (unsigned long)(tiles - MIN(tiles, keptTiles.count)));
 }
 
 // The row models of the page (no layers): rails and grid lines top down.
@@ -325,7 +366,7 @@ static NSString *SFRowIdentity(SFRow *r) {
 // once; one off screen waits until the motion has stopped: built in the same transaction as the
 // scroll, its tiles' pictures arrived mid-animation as new textures - first visits to rows ran
 // at 29-41 fps (frame meter 2026-11-07).
-static const NSTimeInterval kBuildAheadDelay = 0.4;   // > the row animation (0.34 s)
+static const NSTimeInterval kBuildAheadDelay = SFMotionScroll + 0.06;   // once the row move has run
 // A shelf with more to load: once the focus is within six tiles of a rail's end or two lines of a
 // grid's, its next portion - appended at the end, the page rebuilt keeping the focus (rows that did
 // not change keep their layers: nothing shown moves).

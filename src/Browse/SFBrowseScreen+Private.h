@@ -15,6 +15,7 @@
 #import "SFWatchLater.h"
 #import "SFApp.h"
 #import "SFLibraryPages.h"
+#import "SFBackdrop.h"
 
 // A visible "row" section: rail = one row; grid = several rows.
 @interface SFRow : NSObject
@@ -48,9 +49,7 @@
     SFPage *_page;
     BOOL _pinTop;   // start focus below the first row: do not scroll while the row is visible
     CALayer *_bg;
-    SFImageLayer *_backdrop;
-    CALayer *_backdropBox;
-    CAGradientLayer *_backdropFade, *_backdropFadeBottom;
+    SFBackdrop *_backdrop;        // nil on an overlay
     CALayer *_header;
     SFLabel *_wordmark, *_pageTitle, *_clock, *_hint, *_phone;
     NSTimer *_prefetchTimer;      // app preload (preloadOnFocus:) while focus rests
@@ -112,7 +111,7 @@
 - (void)focusHeaderSearch;
 - (BOOL)handleKey:(SFKey)key;
 - (void)bump:(NSInteger)dir;
-- (void)updateBackdropFor:(SFItem *)it;
+- (void)followBackdropTo:(SFItem *)it;
 - (void)buildHero:(CGSize)size;
 - (void)updateHeroFor:(SFItem *)it;
 @end

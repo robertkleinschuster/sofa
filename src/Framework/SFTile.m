@@ -24,6 +24,7 @@ static id<SFTileStatusSource> gStatus;
 @implementation SFTileLayer {
     SFTileStyle _style;
     SFTheme *_theme;
+    CALayer *_holder;        // carries the shadow; the picture is masked inside it
     SFImageLayer *_image;
     CALayer *_ring;
     CALayer *_progressBg, *_progress;
@@ -54,7 +55,7 @@ static id<SFTileStatusSource> gStatus;
         CGFloat corner = (st == SFTileStyleCircle || st == SFTileStyleButton) ? ih / 2 : U(theme.corner);
 
         // shadow carrier (without masksToBounds), the masked image inside it
-        CALayer *holder = [CALayer layer];
+        CALayer *holder = _holder = [CALayer layer];
         holder.frame = CGRectMake(0, 0, w, ih);
         holder.cornerRadius = corner;
         holder.shadowColor = CGColorGetConstantColor(kCGColorBlack);
@@ -64,7 +65,6 @@ static id<SFTileStatusSource> gStatus;
         CGPathRef sp = CGPathCreateWithRoundedRect(holder.bounds, corner, corner, NULL);
         holder.shadowPath = sp;
         CGPathRelease(sp);
-        holder.name = @"holder";
         [self addSublayer:holder];
 
         _image = [SFImageLayer layer];
@@ -314,21 +314,17 @@ NSString *SFTileLookKey(SFItem *i) {
     });
 }
 
+// The focused tile zooms from its top centre, its ring and shadow come in (SFMotionFocus); it is on
+// top of its neighbours at once, the one that lost the focus below them at once (SFMotion rule 4).
 - (void)setFocused:(BOOL)f {
     if (_focused == f) return;
     _focused = f;
-    CALayer *holder = nil;
-    for (CALayer *l in self.sublayers) if ([l.name isEqualToString:@"holder"]) holder = l;
-    CGFloat s = _style == SFTileStyleApp ? 1.12 : (_style == SFTileStyleCircle ? 1.12 : 1.08);
-    SFAnimate(0.22, ^{
+    CGFloat s = (_style == SFTileStyleApp || _style == SFTileStyleCircle) ? 1.12 : 1.08;
+    SFNoAnimate(^{ self.zPosition = f ? 10 : 0; });
+    SFAnimate(SFMotionFocus, ^{
         self.transform = f ? CATransform3DMakeScale(s, s, 1) : CATransform3DIdentity;
-        self.zPosition = f ? 10 : 0;
-        holder.shadowOpacity = f ? 0.55 : 0;
+        self->_holder.shadowOpacity = f ? 0.55 : 0;
         self->_ring.opacity = f ? 1 : 0;
-        self->_title.color = f ? self->_theme.text : self->_theme.text;
     });
-    if (_title) {
-        _title.opacity = 1;
-    }
 }
 @end

@@ -179,10 +179,10 @@ static NSString *const kToChannel = @"Zum Kanal", *const kFollowingChannel = @"D
         });
     }
     CGFloat s = self.round ? 1.1 : 1.06;
-    SFAnimate(0.22, ^{
+    SFNoAnimate(^{ self.zPosition = focused ? 10 : 0; });   // on top at once (SFMotion rule 4)
+    SFAnimate(SFMotionFocus, ^{
         self.opacity = !self.shownNow ? 0 : (focused ? 1 : (engaged ? 0.55 : 0.92));
         self.transform = focused ? CATransform3DMakeScale(s, s, 1) : CATransform3DIdentity;
-        self.zPosition = focused ? 10 : 0;
         self->_ring.opacity = focused ? 1 : 0;
         self->_shade.opacity = focused ? 1 : 0;
         self->_title.opacity = focused ? 1 : 0;

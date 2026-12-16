@@ -1,5 +1,6 @@
 // Screen base class and navigator (stack, transitions, input dispatch).
 #import "SFCore.h"
+#import "SFMotion.h"
 #import "SFTheme.h"
 
 @class SFNavigator;

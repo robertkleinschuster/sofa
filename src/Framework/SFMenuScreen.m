@@ -184,7 +184,7 @@
             }
         }
     };
-    if (anim) SFAnimate(0.18, ch); else SFNoAnimate(ch);
+    if (anim) SFAnimate(SFMotionQuick, ch); else SFNoAnimate(ch);
 }
 
 - (NSInteger)selectedIndex { return _sel; }

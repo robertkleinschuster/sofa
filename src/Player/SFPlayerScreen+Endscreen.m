@@ -186,7 +186,7 @@ static NSString *const kKeyOK = @"OK", *const kKeyMenu = @"MENU", *const kKeyDow
         SFEndTile *t = _esTiles[i];
         [t setLook:engaged focused:engaged && (NSInteger)i == _esFocus bounds:_esVideoRect];
     }
-    SFAnimate(0.3, ^{ self->_esScrim.opacity = engaged ? 1 : 0; });
+    SFAnimate(SFMotionMove, ^{ self->_esScrim.opacity = engaged ? 1 : 0; });
     [self esLayoutHint];
 }
 
@@ -196,7 +196,7 @@ static NSString *const kKeyOK = @"OK", *const kKeyMenu = @"MENU", *const kKeyDow
     if (!_esHint) return;
     CGRect u = CGRectNull;
     for (SFEndTile *t in _esTiles) if (t.shownNow) u = CGRectUnion(u, t.frame);
-    if (CGRectIsNull(u)) { SFAnimate(0.25, ^{ self->_esHint.opacity = 0; }); return; }
+    if (CGRectIsNull(u)) { SFAnimate(SFMotionMove, ^{ self->_esHint.opacity = 0; }); return; }
     SFTheme *th = [self esTheme];
     BOOL engaged = [self esEngaged];
     NSColor *fg = [NSColor colorWithDeviceWhite:1 alpha:0.92];
@@ -273,7 +273,7 @@ static NSString *const kKeyOK = @"OK", *const kKeyMenu = @"MENU", *const kKeyDow
         CGFloat cx = CGRectGetMidX(best), y = CGRectGetMinY(best);
         self->_esHint.position = CGPointMake(round(cx), round(y + h / 2));
     });
-    SFAnimate(0.3, ^{ self->_esHint.opacity = 1; });
+    SFAnimate(SFMotionMove, ^{ self->_esHint.opacity = 1; });
 }
 
 - (void)devSetEndscreen:(NSArray *)elements {
@@ -311,7 +311,7 @@ static NSString *const kKeyOK = @"OK", *const kKeyMenu = @"MENU", *const kKeyDow
     _esFocus = [_esTiles indexOfObjectIdenticalTo:pick];
     SFLog(@"endscreen: focus %ld (%@)", (long)_esFocus, pick.kind);
     [self showOSD:NO autoHide:NO];
-    SFAnimate(0.2, ^{ self->_pauseIcon.opacity = 0; });
+    SFAnimate(SFMotionQuick, ^{ self->_pauseIcon.opacity = 0; });
     [self esRefreshLook];
 }
 

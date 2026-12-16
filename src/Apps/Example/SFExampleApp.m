@@ -252,11 +252,15 @@ static NSDictionary *withEndCards(NSDictionary *source) {
 
 // Home rows mixed from all apps (SFHomeFeatures.h): items per topic. A real app reads them from its
 // start page (SFHomeFeaturesFromPage) and sets `drm` / `geoRegion` from the source's raw data -
-// Home then leaves out what can't play here. The three channels exercise exactly that (tools/test-home).
+// Home then leaves out what can't play here. The channels exercise exactly that (tools/test-home): the
+// region one comes first, so a finding about it shifts every tile after it - with more than a screen
+// of channels the row's scroll position changes too (test-home 9: nothing on screen may jump).
 + (void)homeFeatures:(void (^)(NSDictionary *))done {
     SFLog(@"example: home features asked");
     NSMutableArray *live = [NSMutableArray new];
-    for (NSArray *e in @[@[@"live1", @"Testkanal", @""], @[@"live2", @"Testkanal DRM", @"drm"], @[@"live3", @"Testkanal XX", @"XX"]]) {
+    NSMutableArray *channels = [@[@[@"live3", @"Testkanal XX", @"XX"], @[@"live1", @"Testkanal", @""], @[@"live2", @"Testkanal DRM", @"drm"]] mutableCopy];
+    for (int k = 4; k <= 8; k++) [channels addObject:@[[NSString stringWithFormat:@"live%d", k], [NSString stringWithFormat:@"Testkanal %d", k], @""]];
+    for (NSArray *e in channels) {
         SFItem *i = video(@[e[0], e[1], @""]);
         i.kind = SFItemLive; i.badge = @"LIVE"; i.duration = 0; i.showRef = nil;
         i.drm = [e[2] isEqualToString:@"drm"];

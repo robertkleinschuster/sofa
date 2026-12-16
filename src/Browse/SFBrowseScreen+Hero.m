@@ -5,34 +5,10 @@
 
 #pragma mark Hero / Backdrop
 
-// The backdrop follows the focus in two steps (user 2026-11-07): leaving a tile fades its picture
-// out at once; once the focus rests on the next one, that one's picture fades in. They never
-// overlap, and fast navigation does not flicker through pictures. Every fade starts where the
-// picture is on screen (SFFadeOpacity): moving on mid fade-in, or back mid fade-out, turns the fade
-// around instead of jumping; a picture that arrives after the focus left stays hidden (SFImageLayer).
-static const NSTimeInterval kBackdropOut = 0.25;
-
-- (void)leaveBackdropFor:(SFItem *)next {
-    if (self.overlay) return;
-    NSString *src = (next.backdrop ?: next.image) ?: _page.backdrop;
-    if ([src isEqualToString:_backdrop.source] || _backdrop.opacity == 0) return;
-    SFFadeOpacity(_backdrop, 0, kBackdropOut);
-}
-
-- (void)updateBackdropFor:(SFItem *)it {
-    if (self.overlay) return;   // the video itself is the backdrop
-    NSString *src = it.backdrop ?: _page.backdrop;
-    if ([src isEqualToString:_backdrop.source] && _backdropBox.opacity > 0) {
-        if (_backdrop.opacity < 1) SFFadeOpacity(_backdrop, 1, 0.3);   // back on the tile it left (also mid fade-out)
-        return;
-    }
-    if (!src.length) { SFAnimate(0.4, ^{ self->_backdropBox.opacity = 0; }); return; }
-    _backdrop.fallbackSource = it.backdrop && it.image.length ? it.image : nil;   // big image missing -> the tile image
-    SFFadeOpacity(_backdrop, 1, 0);   // empty until the new picture fades in (an old fade-out ends here)
-    _backdrop.source = src;
-    CGFloat op = self.showsHero ? 0.75 : 0.4;   // more restrained on grid pages
-    if (self.theme.light) op *= 0.6;
-    SFAnimate(0.5, ^{ self->_backdropBox.opacity = op; });
+// A page without a hero: the item's TV-sized picture, else the page's own (a show's fanart); the
+// tile picture stands in when the big one fails to load.
+- (void)followBackdropTo:(SFItem *)it {
+    [_backdrop follow:it.backdrop ?: _page.backdrop fallback:it.backdrop && it.image.length ? it.image : nil];
 }
 
 - (void)buildHero:(CGSize)size {
@@ -50,12 +26,19 @@ static const NSTimeInterval kBackdropOut = 0.25;
     [self.layer addSublayer:_hero];
 }
 
-static const NSTimeInterval kBackdropRest = 0.25;   // after the hero's 0.12 s: 0.37 s after the key
+// The hero follows the focus once it rests a moment (kHeroSettle): fast navigation draws no text per
+// step. Its text is drawn off the main thread; text, sizes and positions change together once drawn,
+// in a crossfade. A slow draw (colour emoji at hero size) must not leave the last item's text up:
+// past kHeroSlowDraw the old text fades out, the new one fades in when it is ready. Only the latest
+// step touches the hero - an earlier one finishing late leaves it to the latest, so fast navigation
+// never fades it out and in again in between.
+static const NSTimeInterval kHeroSettle = 0.12, kHeroSlowDraw = 0.1;
 
 - (void)updateHeroFor:(SFItem *)it {
     NSUInteger seq = ++_heroSeq;
-    [self leaveBackdropFor:it];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    // every app's backdrop is the TV-sized version of the same picture; the tile picture stands in
+    [_backdrop follow:it.backdrop ?: it.image ?: _page.backdrop fallback:it.image];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kHeroSettle * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (seq != self->_heroSeq) return;
         CGFloat w = self.size.width * (self.overlay ? 0.6 : 0.5);
         NSString *title = it.heroTitle ?: it.title ?: self->_page.title;
@@ -94,18 +77,14 @@ static const NSTimeInterval kBackdropRest = 0.25;   // after the hero's 0.12 s: 
         SFLabelLook *plotLook = [pl lookForText:plot maxLines:MAX(1, lines) width:w];
         NSString *before = [NSString stringWithFormat:@"%@|%@|%@", tl.text, ml.text, pl.text];
         NSString *after = [NSString stringWithFormat:@"%@|%@|%@", title, metaText, plot];
-        // Drawn off the main thread; text, sizes and pictures change together once drawn. A slow
-        // draw (colour emoji at hero size) must not leave the last item's text up meanwhile: past
-        // 0.1 s the old text fades out and the new one fades in when it is ready.
-        __block BOOL applied = NO, faded = NO;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (applied || seq != self->_heroSeq || [before isEqualToString:after]) return;
-            faded = YES;
-            SFFadeOpacity(self->_hero, 0, 0.15);
+        BOOL changed = ![before isEqualToString:after];
+        __block BOOL applied = NO;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kHeroSlowDraw * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (!applied && seq == self->_heroSeq && changed) SFFadeOpacity(self->_hero, 0, SFMotionQuick);
         });
         [SFLabelLook render:@[titleLook, metaLook, plotLook] done:^{
             applied = YES;
-            if (seq != self->_heroSeq) { if (faded) SFFadeOpacity(self->_hero, 1, 0.2); return; }   // a newer step shows its own
+            if (seq != self->_heroSeq) return;   // a newer step shows its own
             SFNoAnimate(^{
                 [tl applyLook:titleLook];
                 [ml applyLook:metaLook];
@@ -115,29 +94,16 @@ static const NSTimeInterval kBackdropRest = 0.25;   // after the hero's 0.12 s: 
                 ml.position = CGPointMake(U(96), y + h1 + U(10));
                 pl.position = CGPointMake(U(96), y + h1 + h2 + U(26));
             });
-            // fades only when it says something new: a page rebuilt with more data keeps its hero still
-            if (faded) SFFadeOpacity(self->_hero, 1, 0.2);
-            else if (![before isEqualToString:after]) {
+            // faded out meanwhile (a slow draw, now or in a step before): back in; else a crossfade -
+            // only when it says something new: a page rebuilt with more data keeps its hero still
+            if (self->_hero.opacity < 1) SFFadeOpacity(self->_hero, 1, SFMotionFocus);
+            else if (changed) {
                 CATransition *tr = [CATransition animation];
-                tr.type = kCATransitionFade; tr.duration = 0.25;
-                [self->_hero addAnimation:tr forKey:@"fade"];
+                tr.type = kCATransitionFade; tr.duration = SFMotionFocus;
+                tr.timingFunction = SFMotionCurve();
+                [self->_hero addAnimation:tr forKey:@"crossfade"];
             }
         }];
-        // the big picture of the focused item (every app's backdrop is the TV-sized version of the
-        // same picture), else its tile picture; the tile picture also stands in when the big one
-        // fails to load (YouTube: old videos have no maxres version)
-        SFItem *b = nil;
-        if (it.backdrop.length || it.image.length) { b = [SFItem new]; b.backdrop = it.backdrop ?: it.image; b.image = it.image; }
-        // load it meanwhile (decoded into the shared cache): at rest it fades in at once, not after a download
-        if (b.backdrop.length && !self.overlay) {
-            CGFloat px = MAX(self->_backdrop.bounds.size.width, self->_backdrop.bounds.size.height) * self->_backdrop.contentsScale;
-            [[SFImageCache shared] imageForSource:b.backdrop maxPixel:px < 1 ? 512 : px blurred:self->_backdrop.blurred completion:^(CGImageRef img) {}];
-        }
-        // the next picture comes once the focus rests, after the scroll animation (0.34 s): fast
-        // navigation starts no load and no fade per step
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kBackdropRest * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (seq == self->_heroSeq) [self updateBackdropFor:b];
-        });
     });
 }
 @end

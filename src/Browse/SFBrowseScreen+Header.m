@@ -188,13 +188,13 @@ static CGFloat textWidth(SFLabel *l) {
     if (![SFNet isOnline]) {   // offline takes precedence: explains why online content does not play
         SFNoAnimate(^{ self->_hint.text = @"Keine Internetverbindung – Downloads sind verfügbar"; });
         [self layoutStatusRow];
-        SFAnimate(0.2, ^{ self->_hint.opacity = 1; self->_hintKey.opacity = 0; });
+        SFAnimate(SFMotionQuick, ^{ self->_hint.opacity = 1; self->_hintKey.opacity = 0; });
         return;
     }
     if (![_hint.text isEqualToString:@"halten: Optionen"]) { SFNoAnimate(^{ self->_hint.text = @"halten: Optionen"; }); [self layoutStatusRow]; }
     SFItem *it = _headerFocus ? nil : [self focusedItem];
     BOOL show = it && (it.kind == SFItemVideo || it.kind == SFItemLive || (it.kind == SFItemFolder && ([it.identifier hasPrefix:@"show:"] || [it.identifier hasPrefix:@"downloads:"] || [[SFFollows shared] canFollow:it])));
-    SFAnimate(0.2, ^{ self->_hint.opacity = show ? 0.85 : 0; self->_hintKey.opacity = show ? 0.85 : 0; });
+    SFAnimate(SFMotionQuick, ^{ self->_hint.opacity = show ? 0.85 : 0; self->_hintKey.opacity = show ? 0.85 : 0; });
 }
 
 - (void)updateClock {

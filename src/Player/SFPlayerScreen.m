@@ -251,7 +251,7 @@ static const NSTimeInterval kFailedMoveOn = 5;
     if (on) [self updateBar];
     if (on != _osdVisible) {
         _osdVisible = on;
-        SFAnimate(on ? 0.2 : 0.5, ^{ self->_osd.opacity = on ? 1 : 0; });
+        SFAnimate(on ? SFMotionQuick : SFMotionAway, ^{ self->_osd.opacity = on ? 1 : 0; });
     }
     if (on && autoHide && _engine.playing)
         _osdTimer = [NSTimer scheduledTimerWithTimeInterval:4 target:self selector:@selector(autoHide) userInfo:nil repeats:NO];
@@ -280,7 +280,7 @@ static const NSTimeInterval kFailedMoveOn = 5;
     [self postState];
     BOOL paused = _engine && !_engine.playing && !_ended && !_failed && _engine.status == SFEngineReady;
     BOOL tiles = [self esEngaged];   // choosing among end screen tiles: no OSD/pause icon over them
-    SFAnimate(0.2, ^{ self->_pauseIcon.opacity = paused && !tiles ? 1 : 0; });
+    SFAnimate(SFMotionQuick, ^{ self->_pauseIcon.opacity = paused && !tiles ? 1 : 0; });
     if (paused) { if (!tiles) [self showOSD:YES autoHide:NO]; [self setAssertion:NO]; }
     else if (_engine.playing) {
         [self setAssertion:YES];

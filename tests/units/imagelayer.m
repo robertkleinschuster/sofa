@@ -1,4 +1,4 @@
-// sources: src/Framework/SFLayers.m src/Framework/SFImageCache.m src/Framework/SFImageDiskLRU.m src/Core/SFHostFetch.m src/Framework/SFWebP.m
+// sources: src/Framework/SFLayers.m src/Framework/SFMotion.m src/Framework/SFImageCache.m src/Framework/SFImageDiskLRU.m src/Core/SFHostFetch.m src/Framework/SFWebP.m
 // flags: -I/opt/local/include -L/opt/local/lib -lwebp
 // SFImageLayer (incident 2026-12-05, tiles blinking as their pictures arrived): a picture that
 // arrives fades in over the placeholder by a crossfade of the layer's contents - never by its

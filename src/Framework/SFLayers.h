@@ -1,5 +1,6 @@
 // Basic UI building blocks: text layer and asynchronously loaded image layer.
 #import "SFCore.h"
+#import "SFMotion.h"
 #import "SFImageCache.h"
 
 @class SFLabelLook;

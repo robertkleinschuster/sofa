@@ -62,6 +62,55 @@
           "d": {
             "channel": "Beispielsendung",
             "channelImage": "https://example.invalid/channel.jpg",
+            "geo": "XX",
+            "id": "example:live3",
+            "image": "/tmp/sofa-api/media/picture.png",
+            "kind": 1,
+            "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+            "ref": "example:live3",
+            "schedule": [
+              {
+                "end": 1800003600,
+                "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+                "start": 1800000000,
+                "title": "Testsendung"
+              },
+              {
+                "end": 1800003600,
+                "start": 1800000000,
+                "title": "Nächste Sendung"
+              }
+            ],
+            "source": "example",
+            "title": "Testkanal XX"
+          },
+          "id": "example:live3",
+          "img": "/img/<signature>?u=%2Ftmp%2Fsofa-api%2Fmedia%2Fpicture.png",
+          "kind": "live",
+          "mark": true,
+          "next": {
+            "end": 1800003600,
+            "start": 1800000000,
+            "title": "Nächste Sendung"
+          },
+          "now": {
+            "end": 1800003600,
+            "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+            "start": 1800000000,
+            "title": "Testsendung"
+          },
+          "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+          "source": "example",
+          "theme": "example",
+          "title": "Testkanal XX"
+        },
+        {
+          "badge": "LIVE",
+          "channel": "Beispielsendung",
+          "channelImg": "/img/<signature>?u=https%3A%2F%2Fexample.invalid%2Fchannel.jpg",
+          "d": {
+            "channel": "Beispielsendung",
+            "channelImage": "https://example.invalid/channel.jpg",
             "id": "example:live1",
             "image": "/tmp/sofa-api/media/picture.png",
             "kind": 1,
@@ -110,12 +159,11 @@
           "d": {
             "channel": "Beispielsendung",
             "channelImage": "https://example.invalid/channel.jpg",
-            "geo": "XX",
-            "id": "example:live3",
+            "id": "example:live4",
             "image": "/tmp/sofa-api/media/picture.png",
             "kind": 1,
             "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
-            "ref": "example:live3",
+            "ref": "example:live4",
             "schedule": [
               {
                 "end": 1800003600,
@@ -130,9 +178,9 @@
               }
             ],
             "source": "example",
-            "title": "Testkanal XX"
+            "title": "Testkanal 4"
           },
-          "id": "example:live3",
+          "id": "example:live4",
           "img": "/img/<signature>?u=%2Ftmp%2Fsofa-api%2Fmedia%2Fpicture.png",
           "kind": "live",
           "mark": true,
@@ -150,7 +198,199 @@
           "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
           "source": "example",
           "theme": "example",
-          "title": "Testkanal XX"
+          "title": "Testkanal 4"
+        },
+        {
+          "badge": "LIVE",
+          "channel": "Beispielsendung",
+          "channelImg": "/img/<signature>?u=https%3A%2F%2Fexample.invalid%2Fchannel.jpg",
+          "d": {
+            "channel": "Beispielsendung",
+            "channelImage": "https://example.invalid/channel.jpg",
+            "id": "example:live5",
+            "image": "/tmp/sofa-api/media/picture.png",
+            "kind": 1,
+            "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+            "ref": "example:live5",
+            "schedule": [
+              {
+                "end": 1800003600,
+                "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+                "start": 1800000000,
+                "title": "Testsendung"
+              },
+              {
+                "end": 1800003600,
+                "start": 1800000000,
+                "title": "Nächste Sendung"
+              }
+            ],
+            "source": "example",
+            "title": "Testkanal 5"
+          },
+          "id": "example:live5",
+          "img": "/img/<signature>?u=%2Ftmp%2Fsofa-api%2Fmedia%2Fpicture.png",
+          "kind": "live",
+          "mark": true,
+          "next": {
+            "end": 1800003600,
+            "start": 1800000000,
+            "title": "Nächste Sendung"
+          },
+          "now": {
+            "end": 1800003600,
+            "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+            "start": 1800000000,
+            "title": "Testsendung"
+          },
+          "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+          "source": "example",
+          "theme": "example",
+          "title": "Testkanal 5"
+        },
+        {
+          "badge": "LIVE",
+          "channel": "Beispielsendung",
+          "channelImg": "/img/<signature>?u=https%3A%2F%2Fexample.invalid%2Fchannel.jpg",
+          "d": {
+            "channel": "Beispielsendung",
+            "channelImage": "https://example.invalid/channel.jpg",
+            "id": "example:live6",
+            "image": "/tmp/sofa-api/media/picture.png",
+            "kind": 1,
+            "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+            "ref": "example:live6",
+            "schedule": [
+              {
+                "end": 1800003600,
+                "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+                "start": 1800000000,
+                "title": "Testsendung"
+              },
+              {
+                "end": 1800003600,
+                "start": 1800000000,
+                "title": "Nächste Sendung"
+              }
+            ],
+            "source": "example",
+            "title": "Testkanal 6"
+          },
+          "id": "example:live6",
+          "img": "/img/<signature>?u=%2Ftmp%2Fsofa-api%2Fmedia%2Fpicture.png",
+          "kind": "live",
+          "mark": true,
+          "next": {
+            "end": 1800003600,
+            "start": 1800000000,
+            "title": "Nächste Sendung"
+          },
+          "now": {
+            "end": 1800003600,
+            "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+            "start": 1800000000,
+            "title": "Testsendung"
+          },
+          "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+          "source": "example",
+          "theme": "example",
+          "title": "Testkanal 6"
+        },
+        {
+          "badge": "LIVE",
+          "channel": "Beispielsendung",
+          "channelImg": "/img/<signature>?u=https%3A%2F%2Fexample.invalid%2Fchannel.jpg",
+          "d": {
+            "channel": "Beispielsendung",
+            "channelImage": "https://example.invalid/channel.jpg",
+            "id": "example:live7",
+            "image": "/tmp/sofa-api/media/picture.png",
+            "kind": 1,
+            "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+            "ref": "example:live7",
+            "schedule": [
+              {
+                "end": 1800003600,
+                "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+                "start": 1800000000,
+                "title": "Testsendung"
+              },
+              {
+                "end": 1800003600,
+                "start": 1800000000,
+                "title": "Nächste Sendung"
+              }
+            ],
+            "source": "example",
+            "title": "Testkanal 7"
+          },
+          "id": "example:live7",
+          "img": "/img/<signature>?u=%2Ftmp%2Fsofa-api%2Fmedia%2Fpicture.png",
+          "kind": "live",
+          "mark": true,
+          "next": {
+            "end": 1800003600,
+            "start": 1800000000,
+            "title": "Nächste Sendung"
+          },
+          "now": {
+            "end": 1800003600,
+            "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+            "start": 1800000000,
+            "title": "Testsendung"
+          },
+          "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+          "source": "example",
+          "theme": "example",
+          "title": "Testkanal 7"
+        },
+        {
+          "badge": "LIVE",
+          "channel": "Beispielsendung",
+          "channelImg": "/img/<signature>?u=https%3A%2F%2Fexample.invalid%2Fchannel.jpg",
+          "d": {
+            "channel": "Beispielsendung",
+            "channelImage": "https://example.invalid/channel.jpg",
+            "id": "example:live8",
+            "image": "/tmp/sofa-api/media/picture.png",
+            "kind": 1,
+            "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+            "ref": "example:live8",
+            "schedule": [
+              {
+                "end": 1800003600,
+                "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+                "start": 1800000000,
+                "title": "Testsendung"
+              },
+              {
+                "end": 1800003600,
+                "start": 1800000000,
+                "title": "Nächste Sendung"
+              }
+            ],
+            "source": "example",
+            "title": "Testkanal 8"
+          },
+          "id": "example:live8",
+          "img": "/img/<signature>?u=%2Ftmp%2Fsofa-api%2Fmedia%2Fpicture.png",
+          "kind": "live",
+          "mark": true,
+          "next": {
+            "end": 1800003600,
+            "start": 1800000000,
+            "title": "Nächste Sendung"
+          },
+          "now": {
+            "end": 1800003600,
+            "plot": "Was gerade läuft – aus dem Programm der Quelle.",
+            "start": 1800000000,
+            "title": "Testsendung"
+          },
+          "plot": "Ein Video der Beispiel-App – Vorlage für neue Apps (docs/new-app.md).",
+          "source": "example",
+          "theme": "example",
+          "title": "Testkanal 8"
         }
       ],
       "layout": "rail",

@@ -78,26 +78,6 @@ NSString *SFCacheDir(void);
 // YouTube bot-check pause: one IP) and the dev control pipes. ~/Library/Caches/Sofa.
 NSString *SFSharedCacheDir(void);
 
-// Animation helper: animate all changes in the block with a uniform curve.
-// SFReducedMotion (set by the shell while the Mac runs warm, SFRest): SFAnimate changes at once -
-// fewer frames to render
-extern BOOL SFReducedMotion;
-void SFAnimate(CFTimeInterval dur, dispatch_block_t changes);
-void SFNoAnimate(dispatch_block_t changes);
-// Fades a layer's opacity to `to` from what is on screen now (its presentation value): any running
-// opacity animation (a fade-in, an earlier fade) is replaced, never jumped over - a fade interrupted
-// halfway turns around where it is. dur <= 0: at once.
-void SFFadeOpacity(CALayer *layer, float to, CFTimeInterval dur);
-// A layer that comes into view (built now, possibly in this same transaction): its opacity from 0
-// to its model value. Under SFReducedMotion at once.
-void SFFadeInNew(CALayer *layer, CFTimeInterval dur);
-// Moves a layer to `to` from where it is on screen now, with SFAnimate's curve - also a layer whose
-// actionForKey: refuses implicit position changes (tiles). Under SFReducedMotion at once.
-void SFMoveLayer(CALayer *layer, CGPoint to, CFTimeInterval dur);
-// The layer's shadow shape as its rounded bounds (call after sizing it). Without a shadowPath Core
-// Animation derives every shadow from the layer's alpha, offscreen, on every frame it composites.
-void SFShadowPathFromBounds(CALayer *layer);
-
 extern BOOL SFDevMode;   // invisible development mode (main.m)
 // Test knobs: environment variable NAME, honoured in dev instances only (never in the real app).
 NSString *SFDevEnv(NSString *name);

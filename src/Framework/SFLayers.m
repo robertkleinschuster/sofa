@@ -62,8 +62,6 @@ static CGImageRef FadedImage(CGImageRef src) {
 
 @implementation SFImageLayer
 
-static const NSTimeInterval kFadeIn = 0.3;
-
 - (instancetype)init {
     if ((self = [super init])) {
         self.contentsGravity = kCAGravityResizeAspectFill;
@@ -150,11 +148,12 @@ static id SFClearImage(void) {
         CABasicAnimation *in = [CABasicAnimation animationWithKeyPath:@"contents"];
         in.fromValue = before ?: SFClearImage();
         in.toValue = img;
-        in.duration = kFadeIn;
+        in.duration = SFMotionMove;
+        in.timingFunction = SFMotionCurve();
         [self addAnimation:in forKey:@"fadein"];
     }
     [CATransaction commit];
-    if (fade && self.alwaysFadesIn) SFFrameMeterMeasure(@"fade-in", kFadeIn);
+    if (fade && self.alwaysFadesIn) SFFrameMeterMeasure(@"fade-in", SFMotionMove);
 }
 @end
 
@@ -225,7 +224,7 @@ static NSColor *SFAdaptiveBackground(SFLogoInfo li, NSColor *placeholder) {
             if (!s || ![s.source isEqualToString:want]) return;
             NSColor *bg = SFAdaptiveBackground(li, s.placeholderColor);
             if (!bg) return;
-            if (animated) SFAnimate(0.25, ^{ s.backgroundColor = bg.CGColor; });   // with the logo's fade-in
+            if (animated) SFAnimate(SFMotionMove, ^{ s.backgroundColor = bg.CGColor; });   // with the logo's fade-in
             else SFNoAnimate(^{ s.backgroundColor = bg.CGColor; });
         });
     });

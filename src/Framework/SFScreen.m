@@ -121,14 +121,14 @@ static __weak SFNavigator *gMainNav;
     // runs from the end value to the end value - the menu panel jumped in instead of sliding (one
     // frame in 0.32 s, frame meter 2026-11-07)
     [CATransaction flush];
-    SFFrameMeterMeasure([@"open " stringByAppendingString:NSStringFromClass([s class])], 0.32);
+    SFFrameMeterMeasure([@"open " stringByAppendingString:NSStringFromClass([s class])], SFMotionScreenIn);
     // Only the new screen moves: it fades in over the old one, which stays as it is underneath
     // until it is covered. Both fading at once (the old one out, the new one in) let the black
     // behind them through - every page change dimmed halfway, a dark blink (2026-12-05).
-    SFAnimate(0.32, ^{ [s enter]; });
+    SFAnimate(SFMotionScreenIn, ^{ [s enter]; });
     [s didAppear];
     if (old && s.isOpaque) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((SFMotionScreenIn + SFMotionSettle) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if ([self isCovered:old]) SFNoAnimate(^{ [old.layer removeFromSuperlayer]; });
         });
     }
@@ -155,11 +155,11 @@ static __weak SFNavigator *gMainNav;
         under.layer.opacity = 1;
         under.layer.transform = CATransform3DIdentity;
     });
-    SFFrameMeterMeasure([@"close " stringByAppendingString:NSStringFromClass([s class])], 0.28);
-    SFAnimate(0.28, ^{ [s exit]; });
+    SFFrameMeterMeasure([@"close " stringByAppendingString:NSStringFromClass([s class])], SFMotionScreenOut);
+    SFAnimate(SFMotionScreenOut, ^{ [s exit]; });
     [under didAppear];
     [self settle];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((SFMotionScreenOut + SFMotionSettle) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SFNoAnimate(^{ [s.layer removeFromSuperlayer]; });
     });
 }
@@ -167,7 +167,7 @@ static __weak SFNavigator *gMainNav;
 // A quick second OK on a menu option (double press) used to reach the screen below as soon as the
 // menu popped - and opened or played the focused tile there. For the length of the exit animation
 // OK/Play go nowhere; arrows and MENU still work.
-- (void)settle { _settleUntil = [NSDate timeIntervalSinceReferenceDate] + 0.3; }
+- (void)settle { _settleUntil = [NSDate timeIntervalSinceReferenceDate] + SFMotionScreenOut + SFMotionSettle; }
 
 - (void)popToRoot {
     while (_stack.count > 2) {
@@ -219,10 +219,10 @@ static __weak SFNavigator *gMainNav;
         [self->_root insertSublayer:s.layer above:old.layer];
     });
     [CATransaction flush];   // start state first (see push:)
-    SFAnimate(0.25, ^{ s.layer.opacity = 1; });
+    SFAnimate(SFMotionScreenIn, ^{ s.layer.opacity = 1; });
     [s didAppear];
     [self settle];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((SFMotionScreenIn + SFMotionSettle) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SFNoAnimate(^{ [old.layer removeFromSuperlayer]; });
     });
 }
@@ -302,13 +302,13 @@ static __weak SFNavigator *gMainNav;
         self->_volHUD.position = CGPointMake(sz.width - U(96) - U(260), U(100));
         self->_volLabel.text = muted ? @"Stumm" : [NSString stringWithFormat:@"%d", (int)lroundf(v * 16)];
     });
-    SFAnimate(0.12, ^{
+    SFAnimate(SFMotionQuick, ^{
         self->_volFill.frame = CGRectMake(0, 0, U(330) * (muted ? 0 : v), U(14));
         self->_volHUD.opacity = 1;
     });
     NSUInteger seq = ++_volSeq;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (seq == self->_volSeq) SFAnimate(0.4, ^{ self->_volHUD.opacity = 0; });
+        if (seq == self->_volSeq) SFAnimate(SFMotionAway, ^{ self->_volHUD.opacity = 0; });
     });
 }
 
@@ -344,9 +344,9 @@ static __weak SFNavigator *gMainNav;
         self->_toastLayer.position = CGPointMake(sz.width / 2, sz.height - fromBottom);
         self->_toastLabel.position = CGPointMake(U(32), U(22));   // label = width − 2·32
     });
-    SFAnimate(0.25, ^{ self->_toastLayer.opacity = 1; });
+    SFAnimate(SFMotionMove, ^{ self->_toastLayer.opacity = 1; });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (seq == self->_toastSeq) SFAnimate(0.4, ^{ self->_toastLayer.opacity = 0; });
+        if (seq == self->_toastSeq) SFAnimate(SFMotionAway, ^{ self->_toastLayer.opacity = 0; });
     });
 }
 @end

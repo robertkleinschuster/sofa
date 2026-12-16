@@ -21,8 +21,8 @@
     [self loadMoreNear:r col:col];
     CGFloat x0 = r.strip.position.x;
     [self scrollToRow:r animated:anim];
-    if (anim && old != r) SFFrameMeterMeasure(@"row", 0.34);
-    else if (anim && r.strip.position.x != x0) SFFrameMeterMeasure(@"col", 0.3);   // the rail scrolls
+    if (anim && old != r) SFFrameMeterMeasure(@"row", SFMotionScroll);
+    else if (anim && r.strip.position.x != x0) SFFrameMeterMeasure(@"col", SFMotionMove);   // the rail scrolls
 
     // the focus changes hands once: a tile that keeps it (a rebuilt page, the same tile) is not let go
     // and taken again - inside one transaction that ran its zoom from small to large again
@@ -35,7 +35,7 @@
         SFLog(@"browse: focus on %@", _focusKey ?: @"-");
     }
     if (self.showsHero) [self updateHeroFor:it];
-    else [self updateBackdropFor:it];
+    else [self followBackdropTo:it];
 }
 
 // Scrolls the page to show row `r` at its focus column: vertically the row at the top edge of the
@@ -53,20 +53,13 @@
         NSInteger sc = [self scrollColForRow:r col:r.focusCol];
         r.scrollCol = sc;
         [self updateTilesInRow:r];
-        CGFloat dx = -[self scrollOffsetForRow:r col:sc];
-        void (^move)(void) = ^{ r.strip.position = CGPointMake(dx, r.titleHeight); };
-        if (anim) SFAnimate(0.3, move); else SFNoAnimate(move);
+        SFMoveLayer(r.strip, CGPointMake(-[self scrollOffsetForRow:r col:sc], r.titleHeight), anim ? SFMotionMove : 0);
     }
-    // hide rows above the content area (they do not run under header/hero)
-    CGFloat limit = self->_contentTop - U(20);
-    void (^vmove)(void) = ^{
-        self->_content.position = CGPointMake(0, -self->_scrollY);
-        for (SFRow *x in self->_rows) {
-            if (!x.layer) continue;
-            x.layer.opacity = (x.y - self->_scrollY < limit) ? 0 : 1;
-        }
-    };
-    if (anim) SFAnimate(0.34, vmove); else SFNoAnimate(vmove);
+    // the page moves to the row; rows above the content area step out (they do not run under header/hero)
+    CFTimeInterval dur = anim ? SFMotionScroll : 0;
+    SFMoveLayer(_content, CGPointMake(0, -_scrollY), dur);
+    CGFloat limit = _contentTop - U(20);
+    for (SFRow *x in _rows) if (x.layer) SFFadeOpacity(x.layer, (x.y - _scrollY < limit) ? 0 : 1, dur);
 }
 
 - (void)updateSearchPill:(BOOL)anim {
@@ -81,7 +74,7 @@
         self->_searchLabel.color = fg;
         self->_searchPill.transform = f ? CATransform3DMakeScale(1.08, 1.08, 1) : CATransform3DIdentity;
     };
-    if (anim) SFAnimate(0.16, ch); else SFNoAnimate(ch);
+    if (anim) SFAnimate(SFMotionQuick, ch); else SFNoAnimate(ch);
 }
 
 - (void)focusHeaderSearch {
@@ -109,12 +102,9 @@
                 return YES;
             case SFKeyMenu: case SFKeyMenuHold:
                 return NO;
-            default: {   // bump (around the focused size 1.08, without snapping back)
-                CAKeyframeAnimation *a = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
-                a.values = @[@1.08, @1.14, @1.08]; a.duration = 0.2;
-                [_searchPill addAnimation:a forKey:@"bump"];
+            default:   // nowhere to go: a nudge on top of its focused size
+                SFBump(_searchPill, @"transform.scale", 0.06);
                 return YES;
-            }
         }
     }
     if (!_rows.count) {
@@ -183,14 +173,9 @@
     }
 }
 
+// Nowhere to go: the focused tile nudges that way (dir -1 left, 1 right, 0 up/down) and back.
 - (void)bump:(NSInteger)dir {
-    // subtle "bump" feedback
     SFTileLayer *t = [_rows[_row] tiles][@([_rows[_row] focusCol])];
-    if (!t) return;
-    CAKeyframeAnimation *a = [CAKeyframeAnimation animationWithKeyPath:dir ? @"position.x" : @"position.y"];
-    CGFloat base = dir ? t.position.x : t.position.y, d = U(10) * (dir ?: 1);
-    a.values = @[@(base), @(base + d), @(base - d * 0.4), @(base)];
-    a.duration = 0.25;
-    [t addAnimation:a forKey:@"bump"];
+    if (t) SFBump(t, dir ? @"position.x" : @"position.y", U(10) * (dir ?: 1));
 }
 @end

@@ -27,6 +27,10 @@
 #      nothing is asked before that or after the last portion
 #   8. the quick menu (SFQuickMenu, user 2026-11-08): MENU on Home and MENU held anywhere open it
 #      (once), on a page it starts with "Zum Startbildschirm", which goes home
+#   9. a rebuild moves nothing on screen by a jump (motion trace, SFDevMotionTrace): a channel going and
+#      coming back before the focused tile far along the row shifts the tiles and the row's scroll -
+#      the strip jumped a column at once while its tiles slid back, the focused tile leapt aside and
+#      returned (2026-12-16); everything slides from where it is, what goes fades out, what comes in
 # Exit code 0 = all ok.
 set -u
 unset DYLD_INSERT_LIBRARIES
@@ -84,6 +88,10 @@ echo "==> 2. geo findings"
 n=$(grep -c "browse: focus on" "$LOG"); cmd "key down"
 for i in $(seq 1 30); do [ "$(grep -c 'browse: focus on' "$LOG")" -gt "$n" ] && break; sleep 0.1; done
 [ "$(grep -c 'browse: focus on' "$LOG")" -gt "$n" ] || bad "the focus did not move down"
+# onto the normal channel, past the region one (it goes in a moment: the focus would have to move)
+n=$(grep -c "browse: focus on" "$LOG"); cmd "key right"
+for i in $(seq 1 30); do [ "$(grep -c 'browse: focus on' "$LOG")" -gt "$n" ] && break; sleep 0.1; done
+grep 'browse: focus on' "$LOG" | tail -1 | grep -q 'example:live1$' || bad "not on the normal channel: $(grep 'browse: focus on' "$LOG" | tail -1)"
 m=$(log_mark "$LOG")
 cmd "region XX 0"; waitlog "geo: device outside XX" || bad "outside not logged"
 L=$(rows live)
@@ -237,6 +245,25 @@ waitlog "bluetooth: pair Testkopfhörer -> ok" && ok "choosing them pairs and co
 s0=$(sounds); cmd "key menu"; sleep 0.5; cmd "key down"; cmd "key select"; for i in $(seq 1 30); do [ "$(sounds)" -gt "$s0" ] && break; sleep 0.1; done
 snd=$(grep 'menu: sound - ' "$LOG" | tail -1 | sed 's/.*sound - //')
 case "$snd" in *", Testkopfhörer trennen, Testlautsprecher, Kopfhörer koppeln") ok "now paired and connected: 'trennen'";; *) bad "Ton menu after pairing: '$snd'";; esac
+
+echo "==> 9. a rebuild moves nothing by a jump"
+quit
+start SOFA_OFFLINE=1
+cmd "region XX 1"; waitlog "geo: device inside XX"; sleep 0.5
+for i in 1 2 3 4 5 6; do case "$(focus)" in example:live*) break;; esac; keys down 1; done   # down to "Jetzt live"
+keys right 6; sleep 0.8   # its last tile: the row is scrolled to its end, a channel fewer scrolls it back a column
+check "at the end of the live row" "$(focus)" "example:live8"
+trace() {   # trace LABEL COMMAND: the motion trace's verdict over a rebuild the command causes
+  local m; m=$(log_mark "$LOG"); cmd "motiontrace 1.5 $1"; sleep 0.1; cmd "$2"
+  for i in $(seq 1 40); do log_since $m "$LOG" | grep -q "motion: $1 - " && break; sleep 0.1; done
+  log_since $m "$LOG" | grep "motion: " | sed 's/.*motion: //'
+}
+out=$(trace channel-gone "region XX 0")
+case "$(echo "$out" | tail -1)" in *" 0 blink, 0 flash, 0 jump;"*) ok "a channel before the focus goes: nothing jumps or blinks";; *) bad "channel gone: $(echo "$out" | head -4 | tr '\n' '|')";; esac
+check "the focus stays on its tile" "$(focus)" "example:live8"
+out=$(trace channel-back "region XX 1")
+case "$(echo "$out" | tail -1)" in *" 0 blink, 0 flash, 0 jump;"*) ok "it comes back: nothing jumps or blinks";; *) bad "channel back: $(echo "$out" | head -4 | tr '\n' '|')";; esac
+check "the focus still on its tile" "$(focus)" "example:live8"
 
 [ $fail = 0 ] && echo "==> test-home ok" || echo "==> test-home FAILED"
 exit $fail

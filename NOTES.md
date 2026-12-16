@@ -398,6 +398,24 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   queue (SFImageCache split from SFLayers). A page's first rows arriving after its entrance fade in;
   the spinner fades out. Regression: test-home 2 (rebuild keeps rows, tiles and the focus) and 7.
 
+- 2026-12-16: **Motion as one system** (user: the thumbs' transitions "flackert manchmal komisch",
+  rebuild animations and transitions so they simply make sense, refactor as if planned from the start).
+  Measured instead of guessed: the dev motion trace samples the presentation tree once per frame and
+  names blinks, flashes and jumps (the filmstrip, ~90 ms a frame, is too slow for 0.2 s moves). The
+  cause: a rebuilt row whose scroll offset changed (a channel coming or going before the focus, near
+  the row's end) placed its strip at once while its tiles slid from their old places on the strip -
+  the focused tile leapt a column aside and slid back (every Home refresh that changed "Jetzt live").
+  Probed on 10.9 first: Core Animation's implicit animations do start from the presentation value
+  (interrupted fades turn around), so implicit `SFAnimate` stays; an additive keyframe nudges on top
+  of a running move. Now: `SFMotion` (Framework) owns durations, the curve and the moves (out of
+  SFCore); a rebuild settles everything from where it was shown (kept rows and tiles slide, gone
+  ones fade out in place, new ones fade in); a tile's order changes at once (two tiles trading the
+  focus swapped which one was drawn over the other halfway); nudges are additive (the old ones jumped
+  a tile mid-slide to its target, the keyboard's press snapped from 1.1 to 1); `SFBackdrop` is the
+  one backdrop for hero and grid pages (grid pages swapped the picture at every key); the hero's text
+  is touched by the latest step only (fast navigation faded it out and in between steps). Regression:
+  test-home 9 (fails with the old settling), tests/units/motion.m and motionaudit.m.
+
 - 2026-12-05: **The web API serves the iOS app only** (user: "as if built new for the iOS app"; the PWA
   and pairing went the same day). `formats` is Apple's HLS codecs (`av01 hvc1 avc1 mp4a`, another
   refused; `SFWebStreamFormats`, `SFAVHLSCodec`): no VP9/Opus delivery, no Opus copy - a stored VP9/AV1 +
@@ -452,7 +470,10 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
 - Transitions are invisible to `shot` (it renders the model tree: where animations end). `sofa-dev do
   "filmstrip /path/prefix N MS" "key down"` renders what is on screen (the presentation tree) N times
   MS apart, half size (`SFDevFilmstrip`, dev instances; the log line lists each frame's time); a contact
-  sheet: `ffmpeg -i prefix-%02d.png -vf "scale=480:-1,tile=4x3" -frames:v 1 sheet.png`. The frame meter
+  sheet: `ffmpeg -i prefix-%02d.png -vf "scale=480:-1,tile=4x3" -frames:v 1 sheet.png`. Faster and
+  without looking: `sofa-dev do "motiontrace 2 LABEL" "key right"` samples once per frame and logs each
+  blink, flash and jump with its layer, then "motion: LABEL - ... 0 blink, 0 flash, 0 jump; keys ...".
+  The frame meter
   counts the main display's frames - a dev instance's offscreen window adds none to it.
 - Log `~/Library/Logs/Sofa.log`, stderr `~/Library/Caches/Sofa/dev.stderr`, crash reports
   are reported by `sofa-dev check`.

@@ -348,17 +348,12 @@ static const NSInteger kCols = 10, kMaxSug = 6, kMaxLen = 80;
                : @"Play/Pause: Zeichen löschen   ·   Mitte halten: alles löschen   ·   Rechts halten: zu „Suchen“   ·   MENU: zurück")
             : @"Mitte: sofort suchen   ·   Mitte halten: in die Textzeile übernehmen   ·   Links: zur Tastatur";
     };
-    if (anim) SFAnimate(0.14, ch); else SFNoAnimate(ch);
+    if (anim) SFAnimate(SFMotionQuick, ch); else SFNoAnimate(ch);
 }
 
 - (void)bump:(BOOL)horizontal {
     CALayer *l = _area == 0 ? [self focusedKey].bg : _sugHighlight;
-    if (!l) return;
-    CAKeyframeAnimation *a = [CAKeyframeAnimation animationWithKeyPath:horizontal ? @"position.x" : @"position.y"];
-    CGFloat base = horizontal ? l.position.x : l.position.y, d = U(8);
-    a.values = @[@(base), @(base + d), @(base - d * 0.4), @(base)];
-    a.duration = 0.22;
-    [l addAnimation:a forKey:@"bump"];
+    if (l) SFBump(l, horizontal ? @"position.x" : @"position.y", U(8));
 }
 
 - (void)moveGridRow:(NSInteger)dr {
@@ -429,10 +424,7 @@ static const NSInteger kCols = 10, kMaxSug = 6, kMaxLen = 80;
             return;
         }
     }
-    // short "press" feedback
-    CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
-    a.fromValue = @0.95; a.toValue = @1.1; a.duration = 0.12;
-    [k.bg addAnimation:a forKey:@"press"];
+    SFBump(k.bg, @"transform.scale", -0.05);   // pressed: in and back
 }
 
 - (BOOL)handleKey:(SFKey)key {

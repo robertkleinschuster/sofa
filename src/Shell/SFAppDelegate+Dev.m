@@ -28,6 +28,7 @@
 #import "SFAppDelegate.h"
 #import "SFFrameMeter.h"
 #import "SFDevFilmstrip.h"
+#import "SFDevMotionTrace.h"
 #import "SFApp.h"
 #import "SFWebAccessScreen.h"
 #import <ImageIO/ImageIO.h>
@@ -118,6 +119,7 @@ static BOOL realAppCommand(NSString *cmd) {
         SFLog(@"dev: parse written %@", a[3]);
     } else if ([cmd isEqualToString:@"key"]) {
         SFKey k = SFKeyFromName(arg);
+        SFDevMotionTraceNoteKey(arg);
         if ((NSInteger)k >= 0) [self.nav sendKey:k];
         else SFLog(@"dev: unknown key %@", arg);
     } else if ([cmd isEqualToString:@"framemeter"] && arg) {   // Dev: frame meter on|off (SFFrameMeter)
@@ -129,6 +131,9 @@ static BOOL realAppCommand(NSString *cmd) {
     } else if ([cmd isEqualToString:@"filmstrip"] && arg) {   // Dev: "filmstrip PREFIX N MS" - N renders of what is on screen, MS apart (SFDevFilmstrip.h)
         NSArray *a = [arg componentsSeparatedByString:@" "];
         if (a.count == 3) SFDevFilmstrip(self.nav.layer, a[0], [a[1] integerValue], [a[2] integerValue]);
+    } else if ([cmd isEqualToString:@"motiontrace"] && arg) {   // Dev: "motiontrace SECONDS LABEL" - flicker by numbers (SFDevMotionTrace.h)
+        NSArray *a = [arg componentsSeparatedByString:@" "];
+        SFDevMotionTrace(self.nav.layer, a.count > 1 ? a[1] : @"trace", [a[0] doubleValue]);
     } else if ([cmd isEqualToString:@"mpvset"] && arg) {   // dev: set an mpv property, e.g. "mpvset vid no" (tests self-healing)
         id eng = [self topPlayer].engineForDiagnostics;
         NSArray *kv = [arg componentsSeparatedByString:@" "];

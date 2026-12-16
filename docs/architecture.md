@@ -272,6 +272,15 @@ fixed times.
 - Components: SFTile (styles), shelf/grid, hero, header bar, side menu (rows, toggles,
   details, scroll + edge fade), confirm dialog, toast, keyboard, image layer (fallback,
   fades), icon art, subtitle builder (`SFDotJoin`), empty/offline states.
+- Motion (`src/Framework/SFMotion.h` - the durations, the curve, the moves, and the rules in full):
+  a change happens at once or moves from what is on screen now, never from an earlier target; "at
+  once" also ends a move still running on that property. A carrier that changes its own coordinates
+  (a rail's strip, the content after a rebuild) does so at once, and what it carries moves on screen
+  from where it was shown. What has the focus is on top at once - a layer's order never animates.
+  Nothing appears or vanishes in one frame while in view: it fades, a picture crossfades over its
+  placeholder. Durations are named by what moves (focus, a slide, a screen, what leaves on its own),
+  never written as numbers at the call. Proof is measured, not looked at: the dev motion trace
+  (`motiontrace`, `src/Shell/SFDevMotionTrace.h`) names every blink, flash and jump.
 - Interaction: SFNavigator + SFScreen key handling, focus model (row/grid, focus memory,
   Up to header), remote grammar (OK, OK halten = Optionen, MENU, MENU halten = Sofa-Menü (SFQuickMenu: Start, Ton, Energie, Einstellungen), ▶❚❚,
   hold Left/Right = seek), context menu builder.
