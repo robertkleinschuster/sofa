@@ -30,6 +30,12 @@ NSString *SFLogPath(void);
 static inline void SFMain(dispatch_block_t b) {
     if ([NSThread isMainThread]) b(); else dispatch_async(dispatch_get_main_queue(), b);
 }
+
+// Several asynchronous requests at once (each task calls its `got` once, on any thread); `done`
+// runs on the main thread when all have answered, with their answers in the tasks' order
+// (NSNull for nil). One request failing leaves the others' answers.
+typedef void (^SFJoinTask)(void (^got)(id answer));
+void SFJoin(NSArray *tasks, void (^done)(NSArray *answers));
 static inline void SFBackground(dispatch_block_t b) {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), b);
 }

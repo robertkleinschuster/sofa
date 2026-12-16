@@ -170,9 +170,11 @@ the channel's picture from the follow (its uploads playlist names none). Watched
 items whose `geoRegion` (raw source data, e.g. ZDF `geoLocation`) the device is known to be
 outside of (`SFNet stateOfRegion:` – learned from every `checkRegion:…region:`, stored 24 h;
 an app that features region-limited items probes once if the state is unknown).
-An app's start page is framed the same way for every app (`SFHome appScreen:`): the app's
-`homeLoader` shelves + followed shows/Neue Folgen (unless `homeIncludesFollows`) + Später
-ansehen + the Suche tile and header button.
+An app's start page is composed the same way for every app (`src/Browse/SFStartPage.h`): the app
+delivers only its own shelves; the composition puts Weiterschauen first, then Später ansehen, Neue
+Folgen and Meine Sendungen (unless `homeIncludesFollows`), and the Suche tile at the head of the
+shelf the app marks `navigation` (otherwise a row of its own). Gathering the parts (`SFStartPageLoader`)
+is separate from the composition, which is pure and unit-tested - no row is found by its title.
 
 ## Network identity
 
@@ -271,7 +273,13 @@ fixed times.
   theme names – a new visual decision becomes a token.
 - Components: SFTile (styles), shelf/grid, hero, header bar, side menu (rows, toggles,
   details, scroll + edge fade), confirm dialog, toast, keyboard, image layer (fallback,
-  fades), icon art, subtitle builder (`SFDotJoin`), empty/offline states.
+  fades), icon art, subtitle builder (`SFDotJoin`), empty/offline states, guide screen
+  (`SFGuideScreen`: steps, a code or address in large type, its validity, a QR code, status lines -
+  connecting a phone, installing the iOS app). A screen built by hand is a component not extracted
+  yet: an app or the shell sets what a component says, never how it is laid out.
+- Shared logic for apps (Core): one page of results per query (`SFSearchResultsPage`), one wording
+  for a source that is down (`SFUnreachable`), parallel requests joined in order (`SFJoin`,
+  `SFNet jsonTask:`). An app's code is what is specific to its source - parsing and refs.
 - Motion (`src/Framework/SFMotion.h` - the durations, the curve, the moves, and the rules in full):
   a change happens at once or moves from what is on screen now, never from an earlier target; "at
   once" also ends a move still running on that property. A carrier that changes its own coordinates

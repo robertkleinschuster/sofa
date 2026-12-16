@@ -98,34 +98,4 @@
     return i;
 }
 
-// Add followed content to a Mediathek's online start page (follows concept):
-//   Weiterschauen · Neue Folgen (followed shows, streamed) · Meine Sendungen (+ downloads tile at the end) · Mediathek …
-// Downloads are only a state of a video (fast start, offline) – not a world of their own.
-+ (SFPageLoader)withLocalShows:(SFPageLoader)online source:(NSString *)source {
-    return ^(SFPageDone done) {
-        online(^(SFPage *page, NSError *err) {
-            [[SFLibrary shared] whenReady:^{
-                SFFollows *fo = [SFFollows shared];
-                NSMutableArray *mine = [NSMutableArray new];
-                for (SFItem *f in [fo follows:source]) { f.style = SFTileStyleWide; [mine addObject:f]; }
-                SFDownloads *dl = [SFDownloads shared];
-                BOOL anyDL = [dl bytesUsedFor:source] > 0;
-                for (SFItem *a in [dl active]) if ([a.source isEqualToString:source]) anyDL = YES;
-                if (anyDL) [mine addObject:[self downloadsTile:source]];
-                NSArray *news = [fo latest:30 source:source];
-                if (!page && !mine.count) { done(nil, err); return; }
-                SFPage *p = page ?: [SFPage page:nil theme:source shelves:@[]];
-                NSMutableArray *sh = [p.shelves mutableCopy] ?: [NSMutableArray new];
-                NSUInteger at = sh.count ? 1 : 0;   // the app opens on its own content
-                for (NSUInteger k = 0; k < sh.count; k++) if ([[sh[k] title] isEqualToString:@"Weiterschauen"]) at = k + 1;
-                if (mine.count) [sh insertObject:[SFShelf shelf:@"Meine Sendungen" style:SFTileStyleWide items:mine] atIndex:MIN(at, sh.count)];
-                if (news.count) [sh insertObject:[SFShelf shelf:@"Neue Folgen" style:SFTileStyleLandscape items:news] atIndex:MIN(at, sh.count)];
-                if (!page && err) p.emptyText = @"Die Mediathek ist gerade nicht erreichbar.";
-                p.shelves = sh;
-                done(p, nil);
-            }];
-        });
-    };
-}
-
 @end

@@ -1,6 +1,7 @@
 // Home screen (app tiles, continue watching, new episodes …) and the frame of the apps' start
 // pages. Settings: SFHome+Settings.m. Library pages (shows, history, downloads): src/Browse.
 #import "SFHome.h"
+#import "SFStartPage.h"
 #import "SFLibraryPages.h"
 #import "SFStore.h"
 #import "SFApp.h"
@@ -118,18 +119,8 @@ static NSArray *marked(NSArray *items) {
     return s;
 }
 
-// An app's start page: the app's own shelves (SFApp homeLoader) framed by the shell – followed
-// shows/new episodes (unless the app shows them itself), "Später ansehen", the "Suche" tile and
-// the header search button.
-+ (SFPageLoader)appLoader:(NSString *)source {
-    Class<SFApp> app = [SFAppRegistry appNamed:source];
-    if (!app) return nil;
-    SFPageLoader online = [app homeLoader];
-    if (!([app respondsToSelector:@selector(homeIncludesFollows)] && [app homeIncludesFollows]))
-        online = [SFLibraryPages withLocalShows:online source:source];
-    online = SFWithWatchLater(online, source);   // shelf "Später ansehen" (own watch list)
-    return SFWithSearchTile(online, source);     // tile "Suche"
-}
+// An app's start page: its own shelves and the viewer's rows (SFStartPage).
++ (SFPageLoader)appLoader:(NSString *)source { return SFStartPageLoader(source); }
 
 + (SFScreen *)appScreen:(NSString *)source {
     SFPageLoader online = [self appLoader:source];

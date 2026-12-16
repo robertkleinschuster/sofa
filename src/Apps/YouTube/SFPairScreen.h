@@ -1,7 +1,7 @@
-// "Mit Handy verbinden": shows the TV code for the YouTube app (Lounge), renews it
-// every 4 min and lists connected phones. Menu = back.
-#import "SFScreen.h"
+// "Mit Handy verbinden" (an SFGuideScreen): the TV code for the YouTube app (Lounge), renewed
+// shortly before it expires, and the connected phones. OK: the connection menu. Menu = back.
+#import "SFGuideScreen.h"
 
-@interface SFPairScreen : SFScreen
+@interface SFPairScreen : SFGuideScreen
 + (void)showConnectionMenuOn:(SFNavigator *)nav;   // phone settings (pause, share, connect, disconnect)
 @end

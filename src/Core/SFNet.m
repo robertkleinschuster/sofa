@@ -124,6 +124,10 @@ id<NSURLSessionDelegate> SFTrustAllSessionDelegate(void) {
     }] resume];
 }
 
++ (SFJoinTask)jsonTask:(NSString *)url cacheAge:(NSTimeInterval)age {
+    return ^(void (^got)(id)) { [self getJSON:url headers:nil cacheAge:age done:^(id j, NSError *e) { got(j); }]; };
+}
+
 + (void)getJSON:(NSString *)url headers:(NSDictionary *)headers cacheAge:(NSTimeInterval)age done:(SFJSONDone)done {
     NSURL *u = [NSURL URLWithString:url];
     if (!u) { SFMain(^{ done(nil, SFError(@"Ungültige Adresse.")); }); return; }

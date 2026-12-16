@@ -7,7 +7,6 @@
 #import "SFEngine.h"
 #import "SFNet.h"
 #import "SFCurl.h"
-#import "SFStore.h"
 
 static NSString *const kAPI = @"https://api-tvthek.orf.at/api/v4.3";
 // Publicly known app key (MServer OrfOnConstants.AUTH / yt-dlp).
@@ -138,7 +137,7 @@ static NSArray *listItems(id j) {   // profiles/genres lists (episodes: SFORFPar
     return ^(SFPageDone done) {
         [self get:@"/page/start" cache:900 done:^(id j, NSError *e) {
             NSArray *lanes = arr(j);
-            if (!lanes) { done(nil, e ?: SFError(@"ORF ON nicht erreichbar.")); return; }
+            if (!lanes) { done(nil, e ?: SFUnreachable([self appName])); return; }
             NSMutableArray *wanted = [NSMutableArray new];
             for (NSDictionary *l in lanes) {
                 if (!dict(l)) continue;
@@ -149,34 +148,27 @@ static NSArray *listItems(id j) {   // profiles/genres lists (episodes: SFORFPar
                 [wanted addObject:@[h, str(l[@"title"]) ?: ([t isEqualToString:@"hero"] ? @"Highlights" : @""), str(l[@"layout"]) ?: @""]];
                 if (wanted.count >= 16) break;
             }
-            NSMutableArray *results = [NSMutableArray new];
-            for (NSUInteger k = 0; k < wanted.count; k++) [results addObject:[NSNull null]];
-            dispatch_group_t g = dispatch_group_create();
-            for (NSUInteger k = 0; k < wanted.count; k++) {
-                dispatch_group_enter(g);
-                NSString *h = wanted[k][0];
+            NSMutableArray *tasks = [NSMutableArray new];   // every lane's items, then the live channels
+            for (NSArray *w in wanted) {
+                NSString *h = w[0];
                 NSString *u = [h stringByAppendingString:[h rangeOfString:@"?"].location == NSNotFound ? @"?limit=20" : @"&limit=20"];
-                [self get:u cache:900 done:^(id lj, NSError *le) {
-                    NSArray *items = [SFORFParser episodeItems:lj];
-                    if (items.count) results[k] = items;
-                    dispatch_group_leave(g);
-                }];
+                [tasks addObject:^(void (^got)(id)) { [self get:u cache:900 done:^(id lj, NSError *le) { got([SFORFParser episodeItems:lj]); }]; }];
             }
-            __block NSArray *live = @[];
-            dispatch_group_enter(g);
-            [self liveItems:^(NSArray *items) { live = items; dispatch_group_leave(g); }];
-            dispatch_group_notify(g, dispatch_get_main_queue(), ^{
+            [tasks addObject:^(void (^got)(id)) { [self liveItems:got]; }];
+            SFJoin(tasks, ^(NSArray *answers) {
+                NSArray *live = arr(answers.lastObject);
                 NSMutableArray *shelves = [NSMutableArray new];
-                NSArray *cont = [[SFStore shared] continueWatching:20 source:@"orf"];
-                if (cont.count) [shelves addObject:[SFShelf shelf:@"Weiterschauen" style:SFTileStyleLandscape items:cont]];
                 for (NSUInteger k = 0; k < wanted.count; k++) {
-                    if (results[k] == [NSNull null]) continue;
-                    [shelves addObject:[SFShelf shelf:wanted[k][1] style:SFTileStyleLandscape items:results[k]]];
+                    NSArray *items = arr(answers[k]);
+                    if (!items.count) continue;
+                    [shelves addObject:[SFShelf shelf:wanted[k][1] style:SFTileStyleLandscape items:items]];
                     if (k == 0) {
                         if (live.count) [shelves addObject:[SFShelf shelf:@"Live" style:SFTileStyleLandscape items:live]];
-                        [shelves addObject:[SFShelf shelf:@"Entdecken" style:SFTileStyleWide items:@[
+                        SFShelf *discover = [SFShelf shelf:@"Entdecken" style:SFTileStyleWide items:@[
                             [self navFolder:@"Sendungen A–Z" ident:@"orfnav:az" icon:@"az" loader:[self azLoader]],
-                            [self navFolder:@"Kategorien" ident:@"orfnav:genres" icon:@"grid" loader:[self genresLoader]]]]];
+                            [self navFolder:@"Kategorien" ident:@"orfnav:genres" icon:@"grid" loader:[self genresLoader]]]];
+                        discover.navigation = YES;
+                        [shelves addObject:discover];
                     }
                 }
                 done([SFPage page:nil theme:@"orf" shelves:shelves], nil);
@@ -192,15 +184,12 @@ static NSArray *listItems(id j) {   // profiles/genres lists (episodes: SFORFPar
     return ^(SFPageDone done) {
         [self get:[NSString stringWithFormat:@"/search/%@?limit=30", [SFNet escape:query]] cache:600 done:^(id j, NSError *e) {
             NSDictionary *eps = dict(dict(dict(j)[@"search"])[@"episodes"]);
-            if (!eps && !dict(j)) { done(nil, e ?: SFError(@"ORF-Suche nicht erreichbar.")); return; }
+            if (!eps && !dict(j)) { done(nil, e ?: SFUnreachable([self appName])); return; }
             void (^finish)(NSArray *) = ^(NSArray *items) {
                 NSInteger total = [nn(eps[@"total"]) integerValue];
                 NSString *h = total > (NSInteger)items.count ? [NSString stringWithFormat:@"Sendungen · %lu von %ld", (unsigned long)items.count, (long)total]
                                                              : [NSString stringWithFormat:@"%lu Sendungen", (unsigned long)items.count];
-                SFPage *p = [SFPage page:[NSString stringWithFormat:@"„%@“", query] theme:@"orf"
-                                 shelves:items.count ? @[[SFShelf grid:h style:SFTileStyleLandscape items:items]] : @[]];
-                if (!items.count) p.emptyText = [NSString stringWithFormat:@"Keine Treffer für „%@“.", query];
-                done(p, nil);
+                done(SFSearchResultsPage(query, @"orf", @[[SFShelf grid:h style:SFTileStyleLandscape items:items]]), nil);
             };
             NSMutableArray *items = [[SFORFParser episodeItems:@{@"_items": arr(eps[@"items"]) ?: @[]}] mutableCopy];
             NSString *next = str(eps[@"next"]);

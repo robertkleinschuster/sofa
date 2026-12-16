@@ -5,7 +5,6 @@
 #import "SFJSON.h"
 #import "SFEngine.h"
 #import "SFNet.h"
-#import "SFStore.h"
 
 static NSString *const kGW = @"https://api.ardmediathek.de/page-gateway";
 
@@ -24,7 +23,7 @@ static NSString *imageURL(NSDictionary *images, NSString *key, int width) {
 + (SFPageLoader)loaderForURL:(NSString *)url title:(NSString *)title {
     return ^(SFPageDone done) {
         [SFNet getJSON:url headers:nil cacheAge:900 done:^(id j, NSError *e) {
-            if (![j isKindOfClass:[NSDictionary class]]) { done(nil, e ?: SFError(@"ARD Mediathek nicht erreichbar.")); return; }
+            if (![j isKindOfClass:[NSDictionary class]]) { done(nil, e ?: SFUnreachable([self appName])); return; }
             SFPage *p = [self pageFromGateway:j title:title ?: str(j[@"title"])];
             [self attachSchedules:[self liveItemsOf:p] done:^{ done(p, nil); }];
         }];
@@ -143,13 +142,9 @@ static NSString *imageURL(NSDictionary *images, NSString *key, int width) {
 + (SFPageLoader)homeLoader {
     return ^(SFPageDone done) {
         [SFNet getJSON:[kGW stringByAppendingString:@"/pages/ard/home?embedded=true"] headers:nil cacheAge:600 done:^(id j, NSError *e) {
-            if (![j isKindOfClass:[NSDictionary class]]) { done(nil, e ?: SFError(@"ARD Mediathek nicht erreichbar.")); return; }
+            if (![j isKindOfClass:[NSDictionary class]]) { done(nil, e ?: SFUnreachable([self appName])); return; }
             SFPage *p = [self pageFromGateway:j title:nil];
             NSMutableArray *shelves = [p.shelves mutableCopy];
-            // continue watching first, navigation (categories / A-Z) as its own row
-            NSArray *cont = [[SFStore shared] continueWatching:20 source:@"ard"];
-            NSMutableArray *front = [NSMutableArray new];
-            if (cont.count) [front addObject:[SFShelf shelf:@"Weiterschauen" style:SFTileStyleLandscape items:cont]];
             NSArray *nav = @[
                 [self folder:@"Sendungen A–Z" url:[kGW stringByAppendingString:@"/pages/ard/editorial/experiment-a-z?embedded=true"] image:nil],
                 [self folder:@"Filme" url:[kGW stringByAppendingString:@"/pages/ard/editorial/filme?embedded=true"] image:nil],
@@ -160,8 +155,9 @@ static NSString *imageURL(NSDictionary *images, NSString *key, int width) {
                 [self folder:@"Kultur" url:[kGW stringByAppendingString:@"/pages/ard/editorial/kultur?embedded=true"] image:nil],
                 [self folder:@"Kinder & Familie" url:[kGW stringByAppendingString:@"/pages/ard/editorial/kinderfamilie?embedded=true"] image:nil],
             ];
-            [front addObject:[SFShelf shelf:@"Entdecken" style:SFTileStyleWide items:nav]];
-            [shelves insertObjects:front atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(MIN(1, shelves.count), front.count)]];
+            SFShelf *discover = [SFShelf shelf:@"Entdecken" style:SFTileStyleWide items:nav];   // navigation (categories / A-Z) as its own row
+            discover.navigation = YES;
+            [shelves insertObject:discover atIndex:MIN((NSUInteger)1, shelves.count)];
             p.shelves = shelves;
             [self attachSchedules:[self liveItemsOf:p] done:^{ done(p, nil); }];
         }];
@@ -172,19 +168,10 @@ static NSString *imageURL(NSDictionary *images, NSString *key, int width) {
 + (SFPageLoader)searchLoader:(NSString *)query {
     return ^(SFPageDone done) {
         NSString *q = [SFNet escape:query];
-        __block id shows = nil, vods = nil;
-        __block NSError *err = nil;
-        dispatch_group_t g = dispatch_group_create();
-        dispatch_group_enter(g);
-        [SFNet getJSON:[NSString stringWithFormat:@"%@/widgets/ard/search/grouping?searchString=%@&pageNumber=0&pageSize=24", kGW, q] headers:nil cacheAge:600 done:^(id j, NSError *e) {
-            shows = dict(j); if (!j) err = e; dispatch_group_leave(g);
-        }];
-        dispatch_group_enter(g);
-        [SFNet getJSON:[NSString stringWithFormat:@"%@/widgets/ard/search/vod?searchString=%@&pageNumber=0&pageSize=60", kGW, q] headers:nil cacheAge:600 done:^(id j, NSError *e) {
-            vods = dict(j); if (!j) err = e; dispatch_group_leave(g);
-        }];
-        dispatch_group_notify(g, dispatch_get_main_queue(), ^{
-            if (!shows && !vods) { done(nil, err ?: SFError(@"ARD-Suche nicht erreichbar.")); return; }
+        SFJoin(@[[SFNet jsonTask:[NSString stringWithFormat:@"%@/widgets/ard/search/grouping?searchString=%@&pageNumber=0&pageSize=24", kGW, q] cacheAge:600],
+                 [SFNet jsonTask:[NSString stringWithFormat:@"%@/widgets/ard/search/vod?searchString=%@&pageNumber=0&pageSize=60", kGW, q] cacheAge:600]], ^(NSArray *got) {
+            NSDictionary *shows = dict(got[0]), *vods = dict(got[1]);
+            if (!shows && !vods) { done(nil, SFUnreachable([self appName])); return; }
             NSMutableArray *shelves = [NSMutableArray new];
             NSMutableArray *a = [NSMutableArray new], *b = [NSMutableArray new];
             for (NSDictionary *t in arr(dict(shows)[@"teasers"])) { SFItem *it = [self itemFromTeaser:t]; if (it) [a addObject:it]; }
@@ -194,9 +181,7 @@ static NSString *imageURL(NSDictionary *images, NSString *key, int width) {
             NSInteger total = [nn(dict(dict(vods)[@"pagination"])[@"totalElements"]) integerValue];
             NSString *h = total > (NSInteger)b.count ? [NSString stringWithFormat:@"Videos · beste %lu von %ld", (unsigned long)b.count, (long)total] : @"Videos";
             if (b.count) [shelves addObject:[SFShelf grid:h style:SFTileStyleLandscape items:b]];
-            SFPage *p = [SFPage page:[NSString stringWithFormat:@"„%@“", query] theme:@"ard" shelves:shelves];
-            if (!shelves.count) p.emptyText = [NSString stringWithFormat:@"Keine Treffer für „%@“.", query];
-            done(p, nil);
+            done(SFSearchResultsPage(query, @"ard", shelves), nil);
         });
     };
 }

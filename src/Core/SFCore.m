@@ -343,6 +343,29 @@ void SFRenderLayerTree(CALayer *root, CGContextRef ctx) {
     [CATransaction commit];
 }
 
+void SFJoin(NSArray *tasks, void (^done)(NSArray *answers)) {
+    NSMutableArray *answers = [NSMutableArray new];
+    for (NSUInteger i = 0; i < tasks.count; i++) [answers addObject:[NSNull null]];
+    dispatch_group_t g = dispatch_group_create();
+    [tasks enumerateObjectsUsingBlock:^(SFJoinTask task, NSUInteger i, BOOL *stop) {
+        dispatch_group_enter(g);
+        __block BOOL once = NO;
+        task(^(id answer) {
+            @synchronized (answers) {
+                if (once) return;   // a task answering twice is counted once
+                once = YES;
+                if (answer) answers[i] = answer;
+            }
+            dispatch_group_leave(g);
+        });
+    }];
+    dispatch_group_notify(g, dispatch_get_main_queue(), ^{
+        NSArray *out;
+        @synchronized (answers) { out = [answers copy]; }
+        done(out);
+    });
+}
+
 NSString *SFDevEnv(NSString *name) {
     NSString *v = SFDevMode ? [NSProcessInfo processInfo].environment[name] : nil;
     return v.length ? v : nil;

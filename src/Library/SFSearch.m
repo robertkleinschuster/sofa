@@ -127,27 +127,3 @@ SFItem *SFSearchTile(NSString *source) {
     return i;
 }
 
-SFPageLoader SFWithSearchTile(SFPageLoader loader, NSString *source) {
-    if (!searchLoader(source, @"")) return loader;
-    return ^(SFPageDone done) {
-        loader(^(SFPage *page, NSError *err) {
-            if (!page) { done(page, err); return; }
-            NSMutableArray *shelves = [page.shelves mutableCopy] ?: [NSMutableArray new];
-            SFItem *tile = SFSearchTile(source);
-            for (NSString *title in @[@"Mehr", @"Entdecken", @"Kategorien"]) {
-                for (NSUInteger k = 0; k < shelves.count; k++) {
-                    SFShelf *s = shelves[k];
-                    if (![s.title isEqualToString:title] || s.layout != SFShelfRail) continue;
-                    tile.style = s.style;
-                    s.items = [@[tile] arrayByAddingObjectsFromArray:s.items ?: @[]];
-                    page.shelves = shelves;
-                    done(page, err);
-                    return;
-                }
-            }
-            [shelves insertObject:[SFShelf shelf:nil style:SFTileStyleWide items:@[tile]] atIndex:MIN((NSUInteger)1, shelves.count)];
-            page.shelves = shelves;
-            done(page, err);
-        });
-    };
-}

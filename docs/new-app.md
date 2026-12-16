@@ -51,10 +51,17 @@ Wording: `showsAreChannels = YES` makes shows "Kanäle" with "Videos" and round 
 
 A page is an `SFPage` of `SFShelf`s of `SFItem`s, delivered asynchronously by an
 `SFPageLoader` block (`done(page, error)` on main). Folder items carry their own
-`pageLoader`; videos carry a ref. The shell frames your `homeLoader` with the shared shelves
-(Weiterschauen, Neue Folgen/Meine Sendungen, Später ansehen, Downloads, the "Suche" tile)
-– don't add those yourself (`homeIncludesFollows = YES` if your start page shows followed
-shows itself).
+`pageLoader`; videos carry a ref. Your `homeLoader` delivers only your own shelves; the start page
+around them is composed for every app alike (`src/Browse/SFStartPage.h`: Weiterschauen, Später
+ansehen, Neue Folgen/Meine Sendungen, Downloads, the "Suche" tile) - don't add those yourself
+(`homeIncludesFollows = YES` if your start page shows followed shows itself). Mark the shelf that
+leads into your source's sections (categories, "Entdecken") `navigation = YES`: the Suche tile
+goes first in it.
+
+Use the shared pieces instead of writing them again: `SFSearchResultsPage` (a search's page and
+its empty text), `SFUnreachable`/`SFUnreachableText` (the error when your source is down),
+`SFJoin` with `[SFNet jsonTask:cacheAge:]` (several requests at once, answers in order). An
+instruction or connection page is an `SFGuideScreen` (set its texts, nothing else).
 
 Long lists (all of a channel's videos, playlists): give the shelf a `moreLoader` instead of loading
 everything up front - it is called when the viewer comes within six tiles of a rail's end (two

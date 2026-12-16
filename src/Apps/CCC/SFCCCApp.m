@@ -1,7 +1,6 @@
 #import "SFCCCApp.h"
 #import "SFJSON.h"
 #import "SFNet.h"
-#import "SFStore.h"
 
 static NSString *const kAPI = @"https://api.media.ccc.de/public";
 
@@ -131,15 +130,9 @@ static BOOL isCongress(NSDictionary *conf) {
 + (SFPageLoader)searchLoader:(NSString *)query {
     return ^(SFPageDone done) {
         NSString *base = [NSString stringWithFormat:@"%@/events/search?q=%@", kAPI, [SFNet escape:query]];
-        __block id p1 = nil, p2 = nil;
-        __block NSError *err = nil;
-        dispatch_group_t g = dispatch_group_create();
-        dispatch_group_enter(g);
-        [SFNet getJSON:base headers:nil cacheAge:1800 done:^(id j, NSError *e) { p1 = j; err = e; dispatch_group_leave(g); }];
-        dispatch_group_enter(g);
-        [SFNet getJSON:[base stringByAppendingString:@"&page=2"] headers:nil cacheAge:1800 done:^(id j, NSError *e) { p2 = j; dispatch_group_leave(g); }];
-        dispatch_group_notify(g, dispatch_get_main_queue(), ^{
-            if (!p1) { done(nil, err ?: SFError(@"media.ccc.de ist nicht erreichbar.")); return; }
+        SFJoin(@[[SFNet jsonTask:base cacheAge:1800], [SFNet jsonTask:[base stringByAppendingString:@"&page=2"] cacheAge:1800]], ^(NSArray *got) {
+            id p1 = dict(got[0]), p2 = dict(got[1]);
+            if (!p1) { done(nil, SFUnreachable([self appName])); return; }
             NSMutableArray *items = [NSMutableArray new];
             NSMutableSet *seen = [NSMutableSet new];
             for (SFItem *i in [[self eventItems:dict(p1)[@"events"]] arrayByAddingObjectsFromArray:[self eventItems:dict(p2)[@"events"]]])
@@ -157,30 +150,20 @@ static BOOL isCongress(NSDictionary *conf) {
             NSMutableArray *ranked = [NSMutableArray new];
             for (NSInteger s = 3; s >= 0; s--) for (SFItem *i in items) if (score(i) == s) [ranked addObject:i];
             items = ranked;
-            SFPage *p = [SFPage page:[NSString stringWithFormat:@"„%@“", query] theme:@"ccc"
-                             shelves:items.count ? @[[SFShelf grid:@"Vorträge" style:SFTileStyleLandscape items:items]] : @[]];
-            if (!items.count) p.emptyText = [NSString stringWithFormat:@"Keine Treffer für „%@“.", query];
-            done(p, nil);
+            done(SFSearchResultsPage(query, @"ccc", @[[SFShelf grid:@"Vorträge" style:SFTileStyleLandscape items:items]]), nil);
         });
     };
 }
 
 + (SFPageLoader)homeLoader {
     return ^(SFPageDone done) {
-        dispatch_group_t g = dispatch_group_create();
-        __block id recent, popular, confs;
         NSInteger year = thisYear();
-        dispatch_group_enter(g);
-        [SFNet getJSON:[kAPI stringByAppendingString:@"/events/recent"] headers:nil cacheAge:1800 done:^(id j, NSError *e) { recent = j; dispatch_group_leave(g); }];
-        dispatch_group_enter(g);
-        [SFNet getJSON:[NSString stringWithFormat:@"%@/events/popular?year=%ld", kAPI, (long)year] headers:nil cacheAge:6 * 3600 done:^(id j, NSError *e) { popular = j; dispatch_group_leave(g); }];
-        dispatch_group_enter(g);
-        [SFNet getJSON:[kAPI stringByAppendingString:@"/conferences"] headers:nil cacheAge:6 * 3600 done:^(id j, NSError *e) { confs = j; dispatch_group_leave(g); }];
-        dispatch_group_notify(g, dispatch_get_main_queue(), ^{
-            if (!recent && !popular && !confs) { done(nil, SFError(@"media.ccc.de ist nicht erreichbar.")); return; }
+        SFJoin(@[[SFNet jsonTask:[kAPI stringByAppendingString:@"/events/recent"] cacheAge:1800],
+                 [SFNet jsonTask:[NSString stringWithFormat:@"%@/events/popular?year=%ld", kAPI, (long)year] cacheAge:6 * 3600],
+                 [SFNet jsonTask:[kAPI stringByAppendingString:@"/conferences"] cacheAge:6 * 3600]], ^(NSArray *got) {
+            id recent = dict(got[0]), popular = dict(got[1]), confs = dict(got[2]);
+            if (!recent && !popular && !confs) { done(nil, SFUnreachable([self appName])); return; }
             NSMutableArray *shelves = [NSMutableArray new];
-            NSArray *cont = [[SFStore shared] continueWatching:20 source:@"ccc"];
-            if (cont.count) [shelves addObject:[SFShelf shelf:@"Weiterschauen" style:SFTileStyleLandscape items:cont]];
             NSArray *r = [self eventItems:dict(recent)[@"events"]];
             if (r.count) [shelves addObject:[SFShelf shelf:@"Neu veröffentlicht" style:SFTileStyleLandscape items:r]];
             NSArray *p = [self eventItems:dict(popular)[@"events"]];

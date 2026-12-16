@@ -88,19 +88,3 @@
 }
 
 @end
-
-SFPageLoader SFWithWatchLater(SFPageLoader loader, NSString *source) {
-    return ^(SFPageDone done) {
-        loader(^(SFPage *page, NSError *err) {
-            NSArray *later = [[SFWatchLater shared] items:source];
-            if (!later.count) { done(page, err); return; }
-            SFPage *p = page ?: [SFPage page:nil theme:source shelves:@[]];
-            NSMutableArray *sh = [p.shelves mutableCopy] ?: [NSMutableArray new];
-            NSUInteger at = sh.count ? 1 : 0;   // the app opens on its own content
-            for (NSUInteger k = 0; k < sh.count; k++) if ([[sh[k] title] isEqualToString:@"Weiterschauen"]) at = k + 1;
-            [sh insertObject:[SFShelf shelf:@"Später ansehen" style:SFTileStyleLandscape items:later] atIndex:MIN(at, sh.count)];
-            p.shelves = sh;
-            done(p, page ? err : nil);
-        });
-    };
-}

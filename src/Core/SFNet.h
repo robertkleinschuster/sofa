@@ -18,6 +18,8 @@ id<NSURLSessionDelegate> SFTrustAllSessionDelegate(void);
 + (BOOL)isOnline;
 + (void)startMonitoring;
 + (void)getJSON:(NSString *)url headers:(NSDictionary *)headers cacheAge:(NSTimeInterval)age done:(SFJSONDone)done;
+// getJSON as a task for SFJoin (its answer: the JSON, or NSNull when the request failed)
++ (SFJoinTask)jsonTask:(NSString *)url cacheAge:(NSTimeInterval)age;
 + (void)postJSON:(NSString *)url body:(id)body headers:(NSDictionary *)headers cacheAge:(NSTimeInterval)age done:(SFJSONDone)done;
 // with the cache key given (a local service on a changing port: the key names what is asked, not where)
 + (void)postJSON:(NSString *)url body:(id)body headers:(NSDictionary *)headers cacheKey:(NSString *)key cacheAge:(NSTimeInterval)age done:(SFJSONDone)done;

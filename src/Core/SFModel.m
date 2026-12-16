@@ -5,6 +5,17 @@ NSError *SFError(NSString *msg) {
     return [NSError errorWithDomain:@"Sofa" code:1 userInfo:@{NSLocalizedDescriptionKey: msg ?: @"Fehler"}];
 }
 
+NSString *SFUnreachableText(NSString *what) { return [NSString stringWithFormat:@"%@ ist gerade nicht erreichbar.", what ?: @"Die Quelle"]; }
+NSError *SFUnreachable(NSString *what) { return SFError(SFUnreachableText(what)); }
+
+SFPage *SFSearchResultsPage(NSString *query, NSString *theme, NSArray *shelves) {
+    NSMutableArray *some = [NSMutableArray new];
+    for (SFShelf *s in shelves) if (s.items.count) [some addObject:s];
+    SFPage *p = [SFPage page:[NSString stringWithFormat:@"„%@“", query] theme:theme shelves:some];
+    if (!some.count) p.emptyText = [NSString stringWithFormat:@"Keine Treffer für „%@“.", query];
+    return p;
+}
+
 // Playback refs "prefix:id" are resolved by the app that owns the namespace (SFApp resolve:)
 void SFResolveRef(NSString *ref, SFURLDone done) {
     Class<SFApp> a = [SFAppRegistry appForRef:ref];

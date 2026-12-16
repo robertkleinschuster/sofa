@@ -416,6 +416,15 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   is touched by the latest step only (fast navigation faded it out and in between steps). Regression:
   test-home 9 (fails with the old settling), tests/units/motion.m and motionaudit.m.
 
+- 2026-12-16: **One component library, one start page** (user: everything uniform and modular,
+  the components a standard library so a new app is little work, the logic behind it reusable too).
+  Every app built "Weiterschauen" itself and the shell found rows by their titles to add "Später
+  ansehen" and the Suche tile. Now the start page is composed once (`SFStartPage`: pure composition,
+  unit-tested; the loader gathers the parts): apps deliver only their own shelves and mark the one
+  that leads into their sections `navigation`. Shared texts and plumbing moved to Core
+  (`SFSearchResultsPage`, `SFUnreachable`, `SFJoin`, `SFNet jsonTask:`). The two hand-built
+  instruction screens (YouTube pairing, iPhone install) are one Framework component, `SFGuideScreen`;
+  the screens only set what it says and what OK does.
 - 2026-12-05: **The web API serves the iOS app only** (user: "as if built new for the iOS app"; the PWA
   and pairing went the same day). `formats` is Apple's HLS codecs (`av01 hvc1 avc1 mp4a`, another
   refused; `SFWebStreamFormats`, `SFAVHLSCodec`): no VP9/Opus delivery, no Opus copy - a stored VP9/AV1 +

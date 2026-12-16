@@ -101,6 +101,9 @@ extern NSString *const SFDRMNotice;   // uniform notice text for DRM content
 // lines) - at a person's pace, one portion per approach, appended without moving what is shown.
 // done (main): the next items and whether more follow. nil = the shelf is complete.
 @property (nonatomic, copy) void (^moreLoader)(void (^done)(NSArray *items, BOOL more));
+// The app's ways into its catalogue (categories, A-Z, more): a start page puts its "Suche" tile at
+// the front of this row (SFStartPage) - said by the app, never guessed from a title.
+@property (nonatomic) BOOL navigation;
 + (instancetype)shelf:(NSString *)title style:(SFTileStyle)st items:(NSArray *)items;
 + (instancetype)grid:(NSString *)title style:(SFTileStyle)st items:(NSArray *)items;
 @end
@@ -122,6 +125,11 @@ void SFResolveRef(NSString *ref, SFURLDone done);
 void SFResolveRefOnline(NSString *ref, SFURLDone done);
 
 NSError *SFError(NSString *msg);
+// The library's words for every app - one wording on every page, nothing for an app to write:
+NSString *SFUnreachableText(NSString *what);   // "ZDF ist gerade nicht erreichbar."
+NSError *SFUnreachable(NSString *what);        // the same as an error (a loader that got nothing)
+// A search's result page: titled with the query in quotes; no shelves -> "Keine Treffer für „…“."
+SFPage *SFSearchResultsPage(NSString *query, NSString *theme, NSArray *shelves);
 // Local copy for a source ID (set by SFDownloads): a downloaded file, or the item complete in the media
 // store (a local URL) - resolveURL then plays it without the source.
 void SFSetLocalCopyLookup(NSURL *(^lookup)(NSString *identifier));

@@ -126,9 +126,8 @@
             if (channels.count) [shelves addObject:[SFShelf shelf:@"Kanäle" style:SFTileStyleCircle items:[self shown:channels]]];
             if (playlists.count) [shelves addObject:[SFShelf shelf:@"Playlists" style:SFTileStyleLandscape items:playlists]];
             if (videos.count) [shelves addObject:[SFShelf grid:@"Videos" style:SFTileStyleLandscape items:videos]];
-            SFPage *p = [SFPage page:[NSString stringWithFormat:@"„%@“", q] theme:@"youtube" shelves:shelves];
-            if (!videos.count && !channels.count && playlists.count <= 1) { p.shelves = @[]; p.emptyText = [NSString stringWithFormat:@"Keine Treffer für „%@“.", q]; }
-            done(p, nil);
+            BOOL none = !videos.count && !channels.count && playlists.count <= 1;   // (the playlists filter tile alone is no hit)
+            done(SFSearchResultsPage(q, @"youtube", none ? @[] : shelves), nil);
         }];
     };
 }
@@ -315,13 +314,8 @@
 
 + (SFPageLoader)homeLoader {
     return ^(SFPageDone done) {
-        dispatch_group_t g = dispatch_group_create();
-        dispatch_group_enter(g);
-        [[SFLibrary shared] whenReady:^{ dispatch_group_leave(g); }];
-        dispatch_group_notify(g, dispatch_get_main_queue(), ^{
+        [[SFLibrary shared] whenReady:^{
             NSMutableArray *shelves = [NSMutableArray new];
-            NSArray *cont = [[SFStore shared] continueWatching:20 source:@"youtube"];
-            if (cont.count) [shelves addObject:[SFShelf shelf:@"Weiterschauen" style:SFTileStyleLandscape items:cont]];
             // follow concept (user 2026-11-03): one shared Sofa list instead of account subscriptions
             SFFollows *fo = [SFFollows shared];
             NSArray *news = [fo latest:40 source:@"youtube"];
@@ -353,14 +347,16 @@
             SFItem *pair = [self phoneTile];
             pair.style = SFTileStyleWide; pair.source = @"youtube"; pair.themeName = @"youtube";
             pair.image = SFIconArt(@"phone", @"youtube");
-            [shelves addObject:[SFShelf shelf:@"Mehr" style:SFTileStyleWide items:@[[SFLibraryPages downloadsTile:@"youtube"], pair]]];
+            SFShelf *more = [SFShelf shelf:@"Mehr" style:SFTileStyleWide items:@[[SFLibraryPages downloadsTile:@"youtube"], pair]];
+            more.navigation = YES;
+            [shelves addObject:more];
             // channels alphabetically (online + local mixed), the way you look for them in your head
             [chs sortUsingComparator:^NSComparisonResult(SFItem *x, SFItem *y) { return [x.title localizedCaseInsensitiveCompare:y.title]; }];
             if (chs.count) [shelves addObject:[SFShelf grid:@"Kanäle" style:SFTileStyleCircle items:chs]];
             SFPage *p = [SFPage page:nil theme:@"youtube" shelves:shelves];
-            if (!shelves.count) p.emptyText = @"YouTube ist gerade nicht erreichbar.";
+            if (!shelves.count) p.emptyText = SFUnreachableText(@"YouTube");
             done(p, nil);
-        });
+        }];
     };
 }
 

@@ -12,5 +12,3 @@
 - (NSArray *)items:(NSString *)source;                          // newest first, nil = all apps
 @end
 
-// add the shelf "Später ansehen" to an app's start page loader (after "Weiterschauen")
-SFPageLoader SFWithWatchLater(SFPageLoader loader, NSString *source);

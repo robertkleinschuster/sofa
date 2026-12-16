@@ -189,14 +189,16 @@ static NSString *const kPlayer = @"android_native_6";
         start(^(SFPage *p, NSError *e) {
             if (!p) { done(nil, e); return; }
             NSMutableArray *sh = [p.shelves mutableCopy];
-            NSArray *cont = [[SFStore shared] continueWatching:20 source:@"zdf"];
-            if (cont.count) [sh insertObject:[SFShelf shelf:@"Weiterschauen" style:SFTileStyleLandscape items:cont] atIndex:0];
-            // the categories (the cluster of MetaCollections) further up: navigation
+            // the categories (the cluster of MetaCollections: every item a zdfmeta ref) are the
+            // navigation, further up
             for (NSUInteger k = 0; k < sh.count; k++) {
                 SFShelf *s = sh[k];
                 BOOL categories = s.items.count > 0;
                 for (SFItem *i in s.items) if (![SFRefPrefix(i.identifier) isEqualToString:@"zdfmeta"]) categories = NO;
-                if (categories && k > 2) { [sh removeObjectAtIndex:k]; [sh insertObject:s atIndex:MIN((NSUInteger)2, sh.count)]; break; }
+                if (!categories) continue;
+                s.navigation = YES;
+                if (k > 1) { [sh removeObjectAtIndex:k]; [sh insertObject:s atIndex:1]; }
+                break;
             }
             p.shelves = sh; p.title = nil;
             done(p, nil);
@@ -210,25 +212,22 @@ static NSString *const kPlayer = @"android_native_6";
 + (SFPageLoader)searchLoader:(NSString *)query {
     NSString *q = [NSString stringWithFormat:@"query Q($query: String!, $first: Int, $mode: SearchMode) { searchDocuments(query: $query, first: $first, mode: $mode) { results { item { __typename ... on Video { %@ } ... on ISmartCollection { %@ } ... on MetaCollection { %@ } } } } }", SFZDF_VIDEO_F, SFZDF_COLL_F, SFZDF_META_F];
     return ^(SFPageDone done) {
-        __block NSArray *top = nil, *all = nil;
-        __block NSError *err = nil;
-        dispatch_group_t g = dispatch_group_create();
-        NSArray *modes = @[@"TOP_RESULTS", @"ALL_RESULTS_EXCLUDING_TOP_RESULTS"];
-        for (NSString *mode in modes) {
-            dispatch_group_enter(g);
-            [self gql:q vars:@{@"query": query ?: @"", @"first": [mode hasPrefix:@"TOP"] ? @12 : @48, @"mode": mode} cache:600 done:^(id d, NSError *e) {
-                NSMutableArray *items = [NSMutableArray new];
-                for (NSDictionary *r in arr(dict(dict(d)[@"searchDocuments"])[@"results"])) {
-                    SFItem *it = [self withLoader:[SFZDFParser itemFromNode:dict(dict(r)[@"item"])]];
-                    if (it) [items addObject:it];
-                }
-                if ([mode hasPrefix:@"TOP"]) top = d ? items : nil; else all = d ? items : nil;
-                if (!d) err = e;
-                dispatch_group_leave(g);
+        NSMutableArray *tasks = [NSMutableArray new];
+        for (NSString *mode in @[@"TOP_RESULTS", @"ALL_RESULTS_EXCLUDING_TOP_RESULTS"])
+            [tasks addObject:^(void (^got)(id)) {
+                [self gql:q vars:@{@"query": query ?: @"", @"first": [mode hasPrefix:@"TOP"] ? @12 : @48, @"mode": mode} cache:600 done:^(id d, NSError *e) {
+                    if (!d) { got(nil); return; }
+                    NSMutableArray *items = [NSMutableArray new];
+                    for (NSDictionary *r in arr(dict(dict(d)[@"searchDocuments"])[@"results"])) {
+                        SFItem *it = [self withLoader:[SFZDFParser itemFromNode:dict(dict(r)[@"item"])]];
+                        if (it) [items addObject:it];
+                    }
+                    got(items);
+                }];
             }];
-        }
-        dispatch_group_notify(g, dispatch_get_main_queue(), ^{
-            if (!top && !all) { done(nil, err ?: SFError(@"ZDF-Suche nicht erreichbar.")); return; }
+        SFJoin(tasks, ^(NSArray *answers) {
+            NSArray *top = arr(answers[0]), *all = arr(answers[1]);
+            if (!top && !all) { done(nil, SFUnreachable([self appName])); return; }
             NSMutableArray *shows = [NSMutableArray new], *videos = [NSMutableArray new];
             NSMutableSet *seen = [NSMutableSet new];
             for (SFItem *it in [(top ?: @[]) arrayByAddingObjectsFromArray:all ?: @[]]) {
@@ -239,9 +238,7 @@ static NSString *const kPlayer = @"android_native_6";
             NSMutableArray *shelves = [NSMutableArray new];
             if (shows.count) [shelves addObject:[SFShelf shelf:@"Sendungen" style:SFTileStyleLandscape items:shows]];
             if (videos.count) [shelves addObject:[SFShelf grid:@"Videos" style:SFTileStyleLandscape items:videos]];
-            SFPage *p = [SFPage page:[NSString stringWithFormat:@"„%@“", query] theme:@"zdf" shelves:shelves];
-            if (!shelves.count) p.emptyText = [NSString stringWithFormat:@"Keine Treffer für „%@“.", query];
-            done(p, nil);
+            done(SFSearchResultsPage(query, @"zdf", shelves), nil);
         });
     };
 }
@@ -379,15 +376,15 @@ static NSString *const kPlayer = @"android_native_6";
             for (NSArray *items in features.allValues)
                 for (SFItem *i in items)
                     if (i.geoRegion && SFRefID(i.resolverRef) && !probes[i.geoRegion] && [SFNet stateOfRegion:i.geoRegion] == SFRegionUnknown) probes[i.geoRegion] = i;
-            dispatch_group_t g = dispatch_group_create();
-            for (SFItem *probe in probes.allValues) {
-                dispatch_group_enter(g);
-                [self stream:SFRefID(probe.resolverRef) done:^(NSString *u, NSArray *subs, NSString *region, NSError *se) {
-                    if (!u || !region) { dispatch_group_leave(g); return; }
-                    [SFNet checkRegion:u expect:nil region:region done:^(BOOL ok) { dispatch_group_leave(g); }];
+            NSMutableArray *checks = [NSMutableArray new];
+            for (SFItem *probe in probes.allValues)
+                [checks addObject:^(void (^got)(id)) {
+                    [self stream:SFRefID(probe.resolverRef) done:^(NSString *u, NSArray *subs, NSString *region, NSError *se) {
+                        if (!u || !region) { got(nil); return; }
+                        [SFNet checkRegion:u expect:nil region:region done:^(BOOL ok) { got(nil); }];   // learned by SFNet
+                    }];
                 }];
-            }
-            dispatch_group_notify(g, dispatch_get_main_queue(), ^{ done(features); });
+            SFJoin(checks, ^(NSArray *answers) { done(features); });
         });
     });
 }
