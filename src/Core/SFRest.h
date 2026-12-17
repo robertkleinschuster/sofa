@@ -5,7 +5,7 @@
 //    batches (SFRefreshBatchAfter: about every 2 h by day, 4-6 h by night), the engine's processes
 //    run at background priority. A remote key wakes the screen: everything is there at once.
 //  - the thermal level from the fan daemon (SFFanLink): 1 warm = background work waits (prebuffer,
-//    focus preloads, follows/Home refreshes, decorative animations), 2 hot = also no new download,
+//    focus preloads, follows/Home refreshes), 2 hot = also no new download,
 //    stricter engine memory limits, 3 critical = also new videos at most 720p.
 // And it tells the daemon what Sofa does (playback with its volume, idle, rest) - fire and forget,
 // renewed every 30 s; the daemon answers with its state (SFFanLink). Main thread.

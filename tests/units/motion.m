@@ -2,7 +2,7 @@
 // SFMotion (docs/architecture.md "Motion"): a move starts from what is shown and replaces any move
 // still running on that property (a fade-in, an earlier fade: never stacked on or jumped over); "at
 // once" ends a running move too (SFMotionSet - it would land on its old target after, 2026-12-16);
-// a nudge is added on top (additive: a tile mid-move keeps its course); SFReducedMotion is at once.
+// a nudge is added on top (additive: a tile mid-move keeps its course).
 #import "SFMotion.h"
 #import <AppKit/AppKit.h>
 
@@ -69,13 +69,6 @@ int main(void) {
         CHECK(fi && [fi.fromValue floatValue] == 0 && [fi.toValue floatValue] == 0.6f, "fades in to its own opacity (a watched tile: 0.6)");
         SFFadeOpacity(n, 0, 0.2);
         CHECK(movesOn(n, @"opacity").count == 1, "a fade replaces the fade-in");
-
-        // warm Mac: everything at once
-        SFReducedMotion = YES;
-        CALayer *r = [CALayer layer];
-        SFFadeOpacity(r, 0, 0.3); SFMoveLayer(r, CGPointMake(5, 5), 0.3); SFFadeInNew(r, 0.3); SFBump(r, @"position.x", 10);
-        CHECK(r.animationKeys.count == 0 && r.opacity == 0 && r.position.x == 5, "SFReducedMotion: at once, nothing animates");
-        SFReducedMotion = NO;
 
         // SFShadowPathFromBounds: the shadow takes the rounded bounds (no per-frame alpha pass)
         CALayer *p = [CALayer layer];

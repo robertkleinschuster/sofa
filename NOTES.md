@@ -416,6 +416,10 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   is touched by the latest step only (fast navigation faded it out and in between steps). Regression:
   test-home 9 (fails with the old settling), tests/units/motion.m and motionaudit.m.
 
+- 2026-12-17: **Animations always on** (user: switching them off when warm "bringt vermutlich nicht
+  viel"). A warm Mac no longer turns every change into a jump (`SFReducedMotion` removed): the moves
+  run in the render server and cost little next to the background work that warm still holds back.
+
 - 2026-12-16: **One component library, one start page** (user: everything uniform and modular,
   the components a standard library so a new app is little work, the logic behind it reusable too).
   Every app built "Weiterschauen" itself and the shell found rows by their titles to add "Später

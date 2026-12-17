@@ -1,8 +1,6 @@
 #import "SFMotion.h"
 #import <AppKit/AppKit.h>
 
-BOOL SFReducedMotion = NO;
-
 CAMediaTimingFunction *SFMotionCurve(void) {
     static CAMediaTimingFunction *curve;
     static dispatch_once_t once;
@@ -11,7 +9,6 @@ CAMediaTimingFunction *SFMotionCurve(void) {
 }
 
 void SFAnimate(CFTimeInterval dur, dispatch_block_t changes) {
-    if (SFReducedMotion) { SFNoAnimate(changes); return; }
     [CATransaction begin];
     [CATransaction setAnimationDuration:dur];
     [CATransaction setAnimationTimingFunction:SFMotionCurve()];
@@ -37,7 +34,7 @@ static void SFEndMoves(CALayer *layer, NSString *keyPath) {
 void SFMotionFromTo(CALayer *layer, NSString *keyPath, id from, id to, CFTimeInterval dur) {
     SFEndMoves(layer, keyPath);
     SFNoAnimate(^{ [layer setValue:to forKeyPath:keyPath]; });
-    if (SFReducedMotion || dur <= 0 || !from || [from isEqual:to]) return;
+    if (dur <= 0 || !from || [from isEqual:to]) return;
     CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:keyPath];
     move.fromValue = from; move.toValue = to; move.duration = dur;
     move.timingFunction = SFMotionCurve();
@@ -57,7 +54,7 @@ void SFMoveLayer(CALayer *layer, CGPoint to, CFTimeInterval dur) {
 }
 
 void SFFadeInNew(CALayer *layer, CFTimeInterval dur) {
-    if (SFReducedMotion || dur <= 0 || layer.opacity <= 0) return;
+    if (dur <= 0 || layer.opacity <= 0) return;
     CABasicAnimation *in = [CABasicAnimation animationWithKeyPath:@"opacity"];
     in.fromValue = @0; in.toValue = @(layer.opacity); in.duration = dur;
     in.timingFunction = SFMotionCurve();
@@ -65,7 +62,6 @@ void SFFadeInNew(CALayer *layer, CFTimeInterval dur) {
 }
 
 void SFBump(CALayer *layer, NSString *keyPath, CGFloat amount) {
-    if (SFReducedMotion) return;
     CAKeyframeAnimation *a = [CAKeyframeAnimation animationWithKeyPath:keyPath];
     a.values = @[@0, @(amount), @(-0.4 * amount), @0];
     a.additive = YES;

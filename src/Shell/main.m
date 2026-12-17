@@ -196,11 +196,10 @@ NSString *gInstance = @"view";
 }
 static NSTimer *gCursorWatch;
 // Sofa at rest or warm (SFRest): the shell's own periodic work follows - at rest no stall pings
-// (20/s) and no pointer watchdog (1/s); warm: decorative animations off (fewer frames)
+// (20/s) and no pointer watchdog (1/s)
 - (void)restChanged:(NSNotification *)n {
     BOOL rest = [SFRest resting];
     SFHitchMonitorSetPaused(rest);
-    SFReducedMotion = [SFRest backgroundDeferred];
     SFImageDiskWritesPaused = rest;   // pictures loaded at rest stay in memory (no disk write while the screen is off)
     SFLogSetDelay(rest ? 3600 : 30);   // log lines wait in memory: at rest an hour (failures go out at once; waking writes them)
     if (rest) { [gCursorWatch invalidate]; gCursorWatch = nil; }

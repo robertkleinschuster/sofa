@@ -4,7 +4,7 @@
 //      target. Core Animation's implicit animations (SFAnimate) start where the layer is shown;
 //      every explicit one here reads the presentation value. "At once" also ends a move that
 //      still runs on that property (SFMotionSet) - it would land on its old target after.
-//   2. One curve, a few durations (below). Under SFReducedMotion everything is at once.
+//   2. One curve, a few durations (below).
 //   3. A container that changes its own coordinates (a rail's strip after a rebuild) changes
 //      them at once; what it carries moves on screen from where it is (SFMotionFromTo).
 //   4. What has the focus is on top at once: a layer's order (zPosition) never animates - two
@@ -24,9 +24,6 @@ static const CFTimeInterval SFMotionScreenOut = 0.28; // a closing screen fading
 static const CFTimeInterval SFMotionAway = 0.4;       // what leaves on its own, no key asked (a toast, the volume, the controls)
 static const CFTimeInterval SFMotionSettle = 0.03;    // after a move: a frame or two before what faded out leaves the tree
 
-// Set by the shell while the Mac runs warm (SFRest): every change at once - fewer frames to render.
-extern BOOL SFReducedMotion;
-
 // The curve of every move (ease out: quick start, soft landing).
 CAMediaTimingFunction *SFMotionCurve(void);
 
@@ -37,7 +34,7 @@ void SFNoAnimate(dispatch_block_t changes);
 
 // `keyPath` of `layer` to `value`, from what is on screen now: any move still running on it is
 // replaced, never stacked on or jumped over - a move interrupted halfway turns around where it
-// is. dur <= 0 (or SFReducedMotion): at once.
+// is. dur <= 0: at once.
 void SFMotionTo(CALayer *layer, NSString *keyPath, id value, CFTimeInterval dur);
 // At once, ending any move still running on that property.
 void SFMotionSet(CALayer *layer, NSString *keyPath, id value);
