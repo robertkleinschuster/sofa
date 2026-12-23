@@ -15,12 +15,13 @@
 #   tools/ios test               Core's unit tests, built for this Mac, against api/examples
 #   SOFA_IOS_BUILD=N tools/ios build|run   the app as build N (an older one, to try an update over it)
 #
-# Needs: clang-22 + ld64.lld (MacPorts), the iOS SDK (SOFA_IOS_SDK), rcodesign, go-ios + usbmuxd,
+# Needs: the swift-6.4 toolchain (Apple's clang + ld64.lld, MacPorts), the iOS SDK (SOFA_IOS_SDK),
+# rcodesign, go-ios + usbmuxd,
 # and the signing material in ~/.config/sofa-ios (outside the repo: the repo is public); optional, the
 # dev portal: ~/.config/dev-portal/portal.json (its URL, built into the app) and its CLI (publish).
 #   dev-key.pem (key + Apple Development certificate), sofa-dev.mobileprovision,
 #   tls-roots/bundle.pem (Mozilla's roots + Apple's, for Apple's signing server when mounting the
-#   developer disk image), the disk image under ~/Developer/DeveloperDiskImages-*/.
+#   developer disk image), the disk image under /opt/local/Developer/DeveloperDiskImages/.
 set -eu
 unset DYLD_INSERT_LIBRARIES
 
@@ -29,10 +30,10 @@ IOS="$SRC/ios"
 OUT="$SRC/build/ios"
 CONF="${SOFA_IOS_CONF:-$HOME/.config/sofa-ios}"
 PORTAL_CONF="${DEV_PORTAL_CONF:-$HOME/.config/dev-portal/portal.json}"
-SDK="${SOFA_IOS_SDK:-$HOME/Developer/SDKs/iPhoneOS27.2.sdk}"
-DDI="${SOFA_IOS_DDI:-$(ls -d "$HOME"/Developer/DeveloperDiskImages-*/DeveloperDiskImages/iOS_DDI/Restore 2>/dev/null | tail -1)}"
-CLANG=/opt/local/bin/clang-mp-22
-LLD=/opt/local/bin/ld64.lld-mp-22
+SDK="${SOFA_IOS_SDK:-/opt/local/Developer/SDKs/iPhoneOS27.2.sdk}"
+DDI="${SOFA_IOS_DDI:-/opt/local/Developer/DeveloperDiskImages/iOS_DDI/Restore}"
+CLANG=/opt/local/libexec/swift-6.4/bin/clang
+LLD=/opt/local/libexec/swift-6.4/bin/ld64.lld
 GOIOS="${SOFA_GO_IOS:-/opt/local/bin/go-ios}"
 MIN_IOS=17.0
 APP=Sofa

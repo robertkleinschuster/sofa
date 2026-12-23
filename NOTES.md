@@ -66,7 +66,7 @@ component only because it already exists.
 ## Technology
 - Objective-C + ARC, AppKit, Core Animation (layer-hosting, redraw only on
   change), mpv/libmpv (all playback), IOKit HID, SQLite (system libsqlite3).
-- Build: clang-22 (`/opt/local/bin/clang`), no Xcode/SDK needed (headers from /System).
+- Build: Apple's clang (`/opt/local/bin/clang`, port select), no Xcode/SDK needed (headers from /System).
   **Pitfalls:** (a) the 10.9 headers know no lightweight generics → no `NSArray<X*>`;
   (b) `-fobjc-arc` when LINKING requires libarclite (missing) → `-fobjc-arc` only when
   compiling, link without it (the 10.9 runtime has ARC natively); (c) no 10.10+ APIs

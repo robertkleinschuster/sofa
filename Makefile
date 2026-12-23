@@ -1,8 +1,8 @@
-# Sofa — built with clang-22 against the 10.9 system frameworks (no SDK/Xcode needed).
+# Sofa — built with Apple's clang (port select clang) against the 10.9 system frameworks (no SDK/Xcode needed).
 # ARC only when compiling: linking with -fobjc-arc requires libarclite (missing, unneeded
 # on 10.9, the runtime supports ARC natively).
 # MP = MacPorts prefix (port: MP=${prefix}); PREFIX = target folder for Sofa.app
-# (port: ${applications_dir}). CC = clang-22 (doctrine); ?= doesn't take effect for CC
+# (port: ${applications_dir}). CC = the selected clang (doctrine); ?= doesn't take effect for CC
 # (make sets CC=cc), hence := and passing it on the command line (make CC=...).
 # Never put comments after values: make would keep the spaces before them.
 MP      ?= /opt/local

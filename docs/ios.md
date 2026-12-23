@@ -9,7 +9,7 @@ the API is shaped for what the app needs (Apple's HLS codecs; below, "Open in th
 
 | Step | Tool |
 |---|---|
-| Compile, link | clang-22 (MacPorts) with the iOS SDK of Xcode 27.2 (`~/Developer/SDKs/iPhoneOS27.2.sdk`), `ld64.lld` |
+| Compile, link | Apple's clang (MacPorts' `swift-6.4`) with the iOS SDK of Xcode 27.2 (`/opt/local/Developer/SDKs/iPhoneOS27.2.sdk`), `ld64.lld` |
 | Sign | `rcodesign` (port `apple-codesign`): Apple Development certificate + development profile |
 | Certificates, devices, profiles | `app-store-connect` (same port) through the App Store Connect API |
 | Install, launch, screenshots, syslog | `go-ios` (port `go-ios`) over `usbmuxd` (MacPorts' daemon), iOS 17+ developer tunnel in userspace |
@@ -22,8 +22,7 @@ the API is shaped for what the app needs (Apple's HLS codecs; below, "Open in th
   (llvm-22 overlay patch 0200) to read them.
 - Deployment target iOS 17 (the API, the developer tunnel and the codecs below need nothing older).
   Newer UIKit (iOS 18's `setTabBarHidden:animated:`, iOS 26's tab accessory) is asked with
-  `respondsToSelector:`: `@available` needs compiler-rt's iOS builtins (`__isPlatformVersionAtLeast`),
-  which MacPorts' clang doesn't ship.
+  `respondsToSelector:`.
 - Secrets and identities live outside the repo (`~/.config/sofa-ios/`: API key, signing key + certificate,
   profile); the build reads the bundle id and team from the profile. The repo is public.
 - **No asset catalog** (`actool` doesn't exist here): the icon is plain PNGs (`CFBundleIcons`). That is
