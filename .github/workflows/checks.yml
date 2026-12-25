@@ -8,7 +8,15 @@ jobs:
       - name: No private data (home paths, tailnet, tokens, cookies, private keys)
         run: |
           P='/Users/[a-z]+/|serengeti|\.ts\.net|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|gh[ops]_[A-Za-z0-9]{20}|sk-ant-|SAPISID=|LOGIN_INFO=|niceshops|PRIVATE KEY'
-          if git ls-files -z -- . ':!.github/workflows' | xargs -0 grep -nIE "$P" | grep -v '100\.64\.0\.0/10'; then
+          # Example hosts are taken out of a line before it is judged, so a real one beside them still counts:
+          # any host in a made-up tailnet, the one-label test names, and ".ts.net" with no name before it.
+          B='(^|[^A-Za-z0-9_.-])'
+          TAILNETS='example|tail1|tailnet|test|t'
+          NAMES='x|sofa|so_fa'
+          if git ls-files -z -- . ':!.github/workflows' | xargs -0 grep -HnIE "$P" \
+              | sed -E -e "s/$B([A-Za-z0-9_-]+\.)+($TAILNETS)\.ts\.net/\1/gI" -e "s/$B($NAMES)\.ts\.net/\1/gI" \
+                  -e 's/(^|[^A-Za-z0-9_-])\.ts\.net/\1/g' -e 's|100\.64\.0\.0/10||g' \
+              | grep -E "$P"; then
             echo "::error::private data found (see above)"; exit 1; fi
   arch:
     # tools/check-arch: the layer rules and the 500-line rule over every code tree (static)
