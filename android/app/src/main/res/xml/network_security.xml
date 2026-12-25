@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https everywhere; plain HTTP only for /discover at Sofa's own short names (docs/api.md "Finding Sofa") -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain>sofa</domain>
+        <domain>imac</domain>
+    </domain-config>
+</network-security-config>

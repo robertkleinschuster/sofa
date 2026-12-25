@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- main's network_security.xml, and this device itself (the stand-in Sofa) -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain>sofa</domain>
+        <domain>imac</domain>
+        <domain>127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

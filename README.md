@@ -34,6 +34,7 @@ Holding OK opens options; holding MENU goes home. Screenshots: `tools/screenshot
 - **Sofa for iPhone** (`ios/`): search, the TV as a remote, its own player with Picture in
   Picture, continue watching between TV and phone both ways, offline downloads. It reaches
   Sofa over Tailscale, so anyone in your tailnet has access without pairing.
+- **Sofa for Android** (`android/`): the same for Android phones, foldables and tablets.
 - **Remote-first UX:** everything works with Up/Down/Left/Right, OK, MENU and
   Play/Pause. Long press opens options, and there is an on-screen keyboard with live
   suggestions for search. No mouse or keyboard ever needed.

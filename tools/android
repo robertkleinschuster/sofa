@@ -1,0 +1,24 @@
+#!/bin/sh
+# android -- the Android app (android/, docs/android.md).
+#   tools/android test       the core's tests (JVM, no device)
+#   tools/android build      android/app/build/outputs/apk/debug/app-debug.apk
+#   tools/android install    build, then install: over adb, or directly when run on the phone itself
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APK="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
+gradle() { (cd "$ROOT/android" && ./gradlew --console=plain -q "$@"); }
+
+install_apk() {
+  if [ -x /system/bin/pm ]; then   # on Android: the installer takes the package from its input
+    /system/bin/pm install -r -S "$(stat -c %s "$APK")" <"$APK"
+  else
+    adb install -r "$APK"
+  fi
+}
+
+case "${1:-}" in
+  test) gradle :core:test && echo "ok" ;;
+  build) gradle :app:assembleDebug && echo "$APK" ;;
+  install) gradle :app:assembleDebug && install_apk ;;
+  *) sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

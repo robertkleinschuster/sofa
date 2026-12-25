@@ -2,8 +2,8 @@
 
 Status: design 2026-12-05, being built. The native client of Sofa for iPhone and iPad. It talks to the Sofa
 on the TV over the tailnet through the web API (docs/api.md, `api/openapi.yaml`; playback:
-docs/streaming.md). **The iOS app is the only client besides the TV** - the PWA went on 2026-12-05 and
-the API is shaped for what the app needs (Apple's HLS codecs; below, "Open in the API") - no Android client.
+docs/streaming.md). **The API is shaped for this app** (Apple's HLS codecs; below, "Open in the
+API"); the PWA went on 2026-12-05. An Android app on the same API began on 2026-12-25 (docs/android.md).
 
 ## Toolchain: built on the iMac (Mac OS X 10.9), no Xcode
 

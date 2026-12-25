@@ -1,7 +1,7 @@
 # Sofa's web API
 
-The API of Sofa's one client besides the TV: the iOS app (`ios/`, docs/ios.md). This page is the
-prose; the contract is **`api/openapi.yaml`** (OpenAPI 3.1): every route, request, answer and error
+The API of Sofa's clients besides the TV: the iOS app (`ios/`, docs/ios.md), which it is shaped for, and
+the Android app (`android/`, docs/android.md). This page is the prose; the contract is **`api/openapi.yaml`** (OpenAPI 3.1): every route, request, answer and error
 code. Answers as Sofa really gives them: `api/examples/` (recorded by `tools/test-api`, scrubbed).
 
 ## How the contract is kept

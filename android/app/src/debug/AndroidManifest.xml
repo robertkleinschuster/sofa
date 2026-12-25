@@ -1,0 +1,14 @@
+<!-- the stand-in Sofa for trying the app out; nothing of it is in a release build -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:name=".StandInApplication"
+        android:networkSecurityConfig="@xml/network_security_debug"
+        tools:replace="android:name,android:networkSecurityConfig">
+        <!-- DUMP: held by adb's shell, not by apps -->
+        <activity
+            android:name=".StandInActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:theme="@android:style/Theme.NoDisplay" />
+    </application>
+</manifest>

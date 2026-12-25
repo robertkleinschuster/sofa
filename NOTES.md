@@ -177,6 +177,10 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   manual fallback until the user releases it.
 
 ## Decision log
+- 2026-12-25: **An Android app** (user; docs/android.md), replacing "no Android client" of 2026-12-05.
+  Kotlin and Compose in `android/`, on the web API as it is (no server change). It offers what
+  the iOS app offers except app updates (the dev portal serves iOS only). Its player and its downloads
+  are Media3's; what decides about them is plain Kotlin and tested without a device.
 - 2026-12-05: **Sofa is its own Tailscale node** (user; docs/api.md "Finding Sofa", "Moving to Sofa's own
   node"). Sofa links libtailscale (Tailscale's tsnet as a C library; overlay port `devel/libtailscale`,
   built with the Mavericks Go 1.27.4 and cgo through clang-22) and runs a node of its own, `sofa`, tagged

@@ -1,0 +1,12 @@
+<!-- the couch of res/icon/sofa-icon.svg, inside the adaptive icon's safe zone -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="532" android:scaleX="0.82" android:scaleY="0.82" android:translateY="-20">
+        <path android:fillColor="#E9EDF4" android:pathData="M332,360h360a64,64 0,0 1,64 64v102a64,64 0,0 1,-64 64h-360a64,64 0,0 1,-64 -64v-102a64,64 0,0 1,64 -64z" />
+        <path android:fillColor="#B3BCCC" android:pathData="M320,556h384a20,20 0,0 1,20 20v48a20,20 0,0 1,-20 20h-384a20,20 0,0 1,-20 -20v-48a20,20 0,0 1,20 -20z" />
+        <path android:fillColor="#DCE2EC" android:pathData="M334,532h140a34,34 0,0 1,34 34v52a34,34 0,0 1,-34 34h-140a34,34 0,0 1,-34 -34v-52a34,34 0,0 1,34 -34z" />
+        <path android:fillColor="#DCE2EC" android:pathData="M550,532h140a34,34 0,0 1,34 34v52a34,34 0,0 1,-34 34h-140a34,34 0,0 1,-34 -34v-52a34,34 0,0 1,34 -34z" />
+        <path android:fillColor="#E4E8F0" android:pathData="M272,622h480a36,36 0,0 1,36 36v10a36,36 0,0 1,-36 36h-480a36,36 0,0 1,-36 -36v-10a36,36 0,0 1,36 -36z" />
+        <path android:fillColor="#F4F6FA" android:pathData="M252,476h20a56,56 0,0 1,56 56v116a56,56 0,0 1,-56 56h-20a56,56 0,0 1,-56 -56v-116a56,56 0,0 1,56 -56z" />
+        <path android:fillColor="#F4F6FA" android:pathData="M752,476h20a56,56 0,0 1,56 56v116a56,56 0,0 1,-56 56h-20a56,56 0,0 1,-56 -56v-116a56,56 0,0 1,56 -56z" />
+    </group>
+</vector>

@@ -10,7 +10,7 @@
 #   Shell      src/Shell                the product; app classes only in REGISTRATION files
 #
 # Also: no app identifiers / ref namespaces as string literals outside src/Apps; no source file -
-# here and in every other code tree (OTHER: the YouTube engine, the iOS app, tests, tools) - above MAX_LINES (one responsibility per module - split by responsibility, docs/architecture.md
+# here and in every other code tree (OTHER: the YouTube engine, the iOS and Android apps, tests, tools) - above MAX_LINES (one responsibility per module - split by responsibility, docs/architecture.md
 # "Code rules"). SPLIT_PENDING could list a file with a temporary ceiling - it is empty and should stay so.
 # Exit 1 on any violation; prints file:line and the rule.
 import os, re, sys
@@ -73,9 +73,9 @@ for d, _, files in os.walk(SRC):
 
 # every other code tree: the same size rule (the engine, the iOS app, tests and tools; vendored and
 # generated files excluded)
-OTHER = ['res/sofa-yt/lib', 'res/sofa-yt/web', 'ios', 'ports', 'tests', 'tools']
+OTHER = ['res/sofa-yt/lib', 'res/sofa-yt/web', 'ios', 'android', 'ports', 'tests', 'tools']
 SKIP_DIRS = {'node_modules', 'fixtures', 'dist', 'build', '__pycache__'}
-CODE_EXT = ('.ts', '.mjs', '.js', '.css', '.py', '.sh', '.m', '.h', '.swift')
+CODE_EXT = ('.ts', '.mjs', '.js', '.css', '.py', '.sh', '.m', '.h', '.swift', '.kt', '.kts')
 for top in OTHER:
     for d, dirs, files in os.walk(os.path.join(ROOT, top)):
         dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
