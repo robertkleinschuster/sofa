@@ -192,14 +192,20 @@ again* - `POST /play` with the same item, then seek to the position the player h
 ## The TV's picture as light
 
 `GET /tv/ambient?since=` (feature `ambient`) is for a lamp behind the TV that follows the picture
-(Home Assistant driving a one-zone light strip): `{gen, state, color, luma, screen}` - the TV player's
-state (`playing`, `paused`, `buffering`, `idle`), the picture's defining colour (sRGB 0-255), its mean
-brightness and the brightness of the iMac's display (0 while it is off), long-polled as `/status`.
+(Home Assistant driving a one-zone light strip): `{gen, state, color, luma, screen, room}` - the TV
+player's state (`playing`, `paused`, `buffering`, `idle`), the picture's defining colour (sRGB 0-255), its
+mean brightness, the brightness of the iMac's display (0 while it is off) and the room's light in lux
+(for the lamp when nothing plays), long-polled as `/status`.
 
 - **What is measured.** Vivid areas weigh far more than grey ones, so a picture with a red coat in a
   grey street gives red, an all-grey one grey; black bars (letterbox, pillarbox, also those inside a
   broadcast) are left out of colour and brightness. The colour keeps the picture's brightness - a light
   takes its hue from `color` and its level from `luma` and `screen`.
+- **The room.** `room` is the iMac's ambient light sensor in lux, converted as the sensor's driver
+  itself does (`SFRoomLight`: a raw channel / 2^14, exactly the driver's own lux value - read from the
+  channels, which follow the light at once, while the driver's value moves only by fifths), smoothed
+  over about 10 s - a lamp switched on shows within seconds, someone passing the sensor
+  does not - and answered also while idle. A new answer when it changes by about a fifth, at least 3 lux.
 - **Pace.** Made for Zigbee: a new answer only at a clearly visible change and at most every 2 s.
   Small drifts are smoothed, a short cut or flash (under 3/4 s) is passed over, a real scene change
   is answered within about a second; pausing keeps the last picture's values, `idle` clears them.

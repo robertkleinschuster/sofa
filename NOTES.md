@@ -430,6 +430,9 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   Found on the way: since the toolchain links with ld64.lld, a framework's re-exported library is looked
   up by file name in the -L directories first - OpenGL's libGL.dylib resolved to MacPorts' Mesa and
   Sofa no longer linked; MacPorts' libraries are linked by full path now (Makefile).
+  Same day, `room` (user: the lamp follows the room when nothing plays): the ambient light sensor in lux,
+  read from AppleLMUController's raw channels / 2^14 - exactly the driver's own "CurrentLuxValue", which
+  moves only by fifths - smoothed over ~10 s, a new answer at a change of a fifth (at least 3 lux).
 
 - 2026-12-17: **Animations always on** (user: switching them off when warm "bringt vermutlich nicht
   viel"). A warm Mac no longer turns every change into a jump (`SFReducedMotion` removed): the moves

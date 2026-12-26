@@ -253,6 +253,7 @@ export async function scenario(t: Tools): Promise<State> {
   const lit = await api(`${V1}/tv/ambient`);
   check('ambient: the picture\'s colour and luma', lit.json.color.length === 3 && lit.json.luma >= 0 && lit.json.luma <= 1, lit.json);
   check('ambient: the screen is a level or unknown', lit.json.screen === null || (lit.json.screen >= 0 && lit.json.screen <= 1), lit.json.screen);
+  check('ambient: the room is lux or unknown', lit.json.room === null || (typeof lit.json.room === 'number' && lit.json.room >= 0), lit.json.room);
   const litGen: string = lit.json.gen;
   const litT0 = Date.now();
   const nextLit = await api(`${V1}/tv/ambient?since=${encodeURIComponent(litGen)}`, { timeoutMs: 40_000 });
@@ -265,6 +266,7 @@ export async function scenario(t: Tools): Promise<State> {
   check('tv: stop the light\'s playback', (await api(`${V1}/tv/control`, { json: { action: 'stop' } })).status === 200);
   const dark = await until(t, 'the light idle', async () => { const a = await api(`${V1}/tv/ambient`); return a.json?.state === 'idle' ? a : null; });
   check('ambient: idle - no picture', dark.json.color === null && dark.json.luma === null, dark.json);
+  check('ambient: idle - the room still answered', dark.json.room === null || (typeof dark.json.room === 'number' && dark.json.room >= 0), dark.json.room);
 
   console.log('==> pictures');
   const img = t.items(page).find((i) => i.id === 'example:1')?.img as string;

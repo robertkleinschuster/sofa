@@ -37,6 +37,7 @@ export function scrub(v: unknown, ctx: ScrubContext, key = '', parent: Record<st
     if (key === 'color' && Array.isArray(v)) return [200, 120, 60];
     if (key === 'luma' && typeof v === 'number') return 0.4;
     if (key === 'screen' && typeof v === 'number') return 0.8;
+    if (key === 'room' && typeof v === 'number') return 40;
   }
   if (typeof v === 'number') {
     if (key === 'port') return 7443;

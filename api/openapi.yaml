@@ -412,7 +412,7 @@ paths:
     get:
       operationId: tvAmbient
       tags: [tv]
-      summary: The TV's picture as light - its colour, its brightness and the screen's (long poll; feature `ambient`).
+      summary: The TV's picture as light - its colour, its brightness, the screen's and the room's (long poll; feature `ambient`).
       description: |
         For a lamp behind the TV ("Ambilight"): what the TV's player shows, measured on a strongly
         reduced copy of the picture. Answers at once when `since` is not the current `gen` (or absent),
@@ -1322,7 +1322,7 @@ components:
             $ref: '#/components/schemas/Item'
     Ambient:
       type: object
-      required: [gen, state, color, luma, screen]
+      required: [gen, state, color, luma, screen, room]
       properties:
         gen:
           type: string
@@ -1358,6 +1358,16 @@ components:
             - type: number
               minimum: 0
               maximum: 1
+            - type: 'null'
+        room:
+          description: |
+            How bright the room is, in lux: the iMac's ambient light sensor, converted as its driver does, smoothed
+            over about 10 s and rounded (whole lux below 100, then two significant digits). Also while
+            idle. A change of about a fifth (at least 3 lux) brings a new `gen`. null = no sensor, or not
+            readable.
+          anyOf:
+            - type: number
+              minimum: 0
             - type: 'null'
     TvPlayRequest:
       type: object

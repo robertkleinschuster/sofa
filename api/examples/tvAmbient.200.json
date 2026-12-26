@@ -6,6 +6,7 @@
   ],
   "gen": "<gen>",
   "luma": 0.4,
+  "room": 40,
   "screen": 0.8,
   "state": "playing"
 }

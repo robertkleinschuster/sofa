@@ -4,6 +4,7 @@
 #import "SFWebTV.h"
 #import "SFPlayerScreen.h"
 #import "SFRest.h"
+#import "SFRoomLight.h"
 #import <IOKit/graphics/IOGraphicsLib.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <QuartzCore/QuartzCore.h>
@@ -16,6 +17,9 @@ static const NSTimeInterval kMinGap = 2;         // between two generations at l
 static const NSTimeInterval kScreenEvery = 2;    // the display's brightness, read this often while active
 static const double kVisible = 0.05;             // a picture change a viewer sees (SFAmbientDistance)
 static const double kScreenVisible = 0.03;       // a change of the display's brightness that counts
+static const NSTimeInterval kRoomTau = 10;       // the room's light, smoothed over about this long
+static const double kRoomVisible = 0.2;          // ... and a change of a fifth of it counts
+static const double kRoomVisibleMin = 3;         // ... but never less than this many lux
 static const NSUInteger kMaxWaiting = 16;        // waiting clients; the oldest is answered early beyond that
 
 // What an answer says - kept as published, compared with what is now
@@ -23,6 +27,7 @@ static const NSUInteger kMaxWaiting = 16;        // waiting clients; the oldest 
 @property (nonatomic, copy) NSString *state;
 @property (nonatomic) SFAmbientPicture picture;
 @property (nonatomic, strong) NSNumber *screen;   // nil = not readable
+@property (nonatomic, strong) NSNumber *room;     // lux, smoothed; nil = no sensor
 @end
 @implementation SFAmbientSnapshot
 @end
@@ -43,6 +48,15 @@ static NSNumber *ScreenBrightness(void) {
     return @(round(fmax(0, fmin(1, b)) * 1000) / 1000);
 }
 
+// The room's light as answered: whole lux below 100, then two significant digits (a sensor's precision)
+static NSNumber *RoomRounded(NSNumber *lux) {
+    if (!lux) return nil;
+    double v = lux.doubleValue;
+    if (v < 100) return @(round(v));
+    double unit = pow(10, floor(log10(v)) - 1);
+    return @(round(v / unit) * unit);
+}
+
 static NSString *AmbientState(NSDictionary *tv) {
     NSString *s = tv[@"state"];
     return [@[@"playing", @"paused", @"buffering"] containsObject:s ?: @""] ? s : @"idle";
@@ -56,6 +70,8 @@ static NSString *AmbientState(NSDictionary *tv) {
     NSTimeInterval _publishedAt, _askedAt;
     NSString *_state;
     NSNumber *_screen;
+    NSNumber *_room;                   // smoothed lux; nil = none
+    NSTimeInterval _roomAt;
     SFAmbientFilter _filter;           // main thread
     BOOL _sampling, _considerPending, _pictureLogged;
     NSTimer *_screenTimer;
@@ -89,6 +105,7 @@ static NSString *AmbientState(NSDictionary *tv) {
     s.state = _state;
     s.picture = [_state isEqualToString:@"idle"] ? (SFAmbientPicture){0} : _filter.value;
     s.screen = _screen;
+    s.room = _room;
     return s;
 }
 
@@ -97,6 +114,9 @@ static NSString *AmbientState(NSDictionary *tv) {
     _askedAt = Now();
     if (!wasActive) {   // measuring starts: what is now, before anyone is answered
         _screen = ScreenBrightness();
+        __block NSNumber *lux;
+        dispatch_sync(_screenQueue, ^{ lux = SFRoomLux(); });
+        _room = lux; _roomAt = Now();   // smoothing starts from what is now
         _state = AmbientState([[SFWebTV shared] state]);
         [self startScreenTimer];
     }
@@ -131,7 +151,7 @@ static NSString *AmbientState(NSDictionary *tv) {
         luma = @(round(p.luma * 1000) / 1000);
     }
     NSDictionary *a = @{@"gen": [self generation], @"state": s.state ?: @"idle", @"color": color, @"luma": luma,
-                        @"screen": s.screen ?: [NSNull null]};
+                        @"screen": s.screen ?: [NSNull null], @"room": RoomRounded(s.room) ?: [NSNull null]};
     dispatch_async(x.queue, ^{ [x respondJSON:200 object:a]; });
 }
 
@@ -186,19 +206,32 @@ static NSString *AmbientState(NSDictionary *tv) {
     if (_screenReading) return;
     _screenReading = YES;
     dispatch_async(_screenQueue, ^{   // IOKit, off the main thread
-        NSNumber *b = ScreenBrightness();
+        NSNumber *b = ScreenBrightness(), *lux = SFRoomLux();
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_screenReading = NO;
             self->_screen = b;
+            [self roomRead:lux];
             [self consider];
         });
     });
+}
+
+// An exponential mean over about kRoomTau: a lamp switched on shows within seconds, a person
+// passing the sensor does not
+- (void)roomRead:(NSNumber *)lux {
+    NSTimeInterval now = Now(), dt = now - _roomAt;
+    _roomAt = now;
+    if (!lux || !_room) { _room = lux; return; }
+    double a = 1 - exp(-fmax(0, dt) / kRoomTau);
+    _room = @(_room.doubleValue + (lux.doubleValue - _room.doubleValue) * a);
 }
 
 - (BOOL)visiblyDifferent:(SFAmbientSnapshot *)a from:(SFAmbientSnapshot *)b {
     if (![a.state isEqualToString:b.state]) return YES;
     if (!a.screen != !b.screen) return YES;
     if (a.screen && fabs(a.screen.doubleValue - b.screen.doubleValue) >= kScreenVisible) return YES;
+    if (!a.room != !b.room) return YES;
+    if (a.room && fabs(a.room.doubleValue - b.room.doubleValue) >= fmax(kRoomVisibleMin, kRoomVisible * b.room.doubleValue)) return YES;
     return SFAmbientDistance(a.picture, b.picture) >= kVisible;
 }
 
