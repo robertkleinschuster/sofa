@@ -19,7 +19,8 @@
     "status",
     "address",
     "end-cards",
-    "tv-remote"
+    "tv-remote",
+    "ambient"
   ],
   "name": "Sofa",
   "version": "0.0.0"

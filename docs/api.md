@@ -30,7 +30,8 @@ address, api: {version, min}, features: [...]}`:
 - it asks for **features**, never for Sofa's version: `error-codes`, `client-identity`, `discover`,
   `formats`, `session-formats`, `paused-streams`, `persistent-images`, `tv`, `tv-seek`, `downloads`, `status`,
   `address` (hello names where Sofa is to be used: "Moving to Sofa's own node"), `end-cards` (the play
-  answer's `endCards`: "End cards"), `tv-remote` (`POST /tv/remote`: "The TV").
+  answer's `endCards`: "End cards"), `tv-remote` (`POST /tv/remote`: "The TV"), `ambient`
+  (`GET /tv/ambient`: "The TV's picture as light").
   Unknown features are ignored.
 
 An unknown version (`/api/v7/...`) answers 404 `unsupported_version`.
@@ -187,6 +188,25 @@ again* - `POST /play` with the same item, then seek to the position the player h
   `tv/play` with `at` (then this device's stream is ended); from the TV - play the status's `tv.item`
   here at its position (counted on), then `tv/control stop`: the mirror of the TV taking a video from
   the device, so one player per video and person, and the TV keeps the position in its history.
+
+## The TV's picture as light
+
+`GET /tv/ambient?since=` (feature `ambient`) is for a lamp behind the TV that follows the picture
+(Home Assistant driving a one-zone light strip): `{gen, state, color, luma, screen}` - the TV player's
+state (`playing`, `paused`, `buffering`, `idle`), the picture's defining colour (sRGB 0-255), its mean
+brightness and the brightness of the iMac's display (0 while it is off), long-polled as `/status`.
+
+- **What is measured.** Vivid areas weigh far more than grey ones, so a picture with a red coat in a
+  grey street gives red, an all-grey one grey; black bars (letterbox, pillarbox, also those inside a
+  broadcast) are left out of colour and brightness. The colour keeps the picture's brightness - a light
+  takes its hue from `color` and its level from `luma` and `screen`.
+- **Pace.** Made for Zigbee: a new answer only at a clearly visible change and at most every 2 s.
+  Small drifts are smoothed, a short cut or flash (under 3/4 s) is passed over, a real scene change
+  is answered within about a second; pausing keeps the last picture's values, `idle` clears them.
+- **Cost.** Sofa measures only while a client asks (until 60 s after its last request) and the TV
+  plays. The picture is reduced on the GPU (to 64x36, on the video's own render thread) and read back
+  asynchronously four times a second; the analysis runs on a background queue - neither the main
+  thread nor the video's frames wait for it (`SFFrameSampler`, `SFAmbientColor`, `SFWebAmbient`).
 
 ## End cards
 

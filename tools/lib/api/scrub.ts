@@ -32,6 +32,12 @@ export function scrub(v: unknown, ctx: ScrubContext, key = '', parent: Record<st
   // the TV's player as an answer caught it (opening, playing, paused): shown playing
   if (typeof v === 'string' && key === 'state' && parent && 'item' in parent && 'position' in parent) return 'playing';
   if (typeof v === 'string') return scrubString(v, key, ctx);
+  // the TV's picture as light (tv/ambient): its measured values differ from run to run
+  if (parent && 'luma' in parent && 'screen' in parent) {
+    if (key === 'color' && Array.isArray(v)) return [200, 120, 60];
+    if (key === 'luma' && typeof v === 'number') return 0.4;
+    if (key === 'screen' && typeof v === 'number') return 0.8;
+  }
   if (typeof v === 'number') {
     if (key === 'port') return 7443;
     // a programme's times (now/next): fixed, an hour long

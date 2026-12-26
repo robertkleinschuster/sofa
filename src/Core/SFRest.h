@@ -17,6 +17,7 @@ extern NSString *const SFRestDidChangeNotification;
 @interface SFRest : NSObject
 + (void)start;                       // at launch; idempotent
 + (BOOL)resting;
++ (BOOL)screenAsleep;               // the display is off (macOS display sleep, "Ausschalten"); any thread; dev instances: never
 + (NSInteger)thermalLevel;           // 0..3; 0 without the daemon
 + (BOOL)backgroundDeferred;          // thermal level >= 1: background work waits
 // "Ausschalten"/sleep timer: rest now (the screen follows); left again when the screen wakes or,

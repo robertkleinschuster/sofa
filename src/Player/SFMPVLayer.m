@@ -1,6 +1,7 @@
 #import "SFMPVLayer.h"
 #import "SFMPVEngine.h"
 #import "SFModel.h"
+#import "SFFrameSampler.h"
 #include <libkern/OSAtomic.h>
 #include <pthread.h>
 
@@ -69,6 +70,7 @@ typedef struct {
     volatile int32_t _newFrame;       // a frame CA has not shown yet
     volatile int32_t _forced;         // a draw the layer itself asked for (bounds)
     volatile int32_t _serviceQueued;  // a render-queue pass is pending (coalesces mpv's callbacks)
+    SFFrameSampler *_sampler;         // render queue: the picture for the ambient light
 }
 
 - (BOOL)hasRenderContext { return _rc != NULL; }
@@ -108,6 +110,7 @@ static dispatch_queue_t RenderQueue(void) {
             if (_buf[i].read) glDeleteSync(_buf[i].read);
         }
         if (_fbo) glDeleteFramebuffers(1, &_fbo);
+        [_sampler deleteObjects];
         CGLSetCurrentContext(prev);
         CGLUnlockContext(_rctx);
         CGLReleaseContext(_rctx);
@@ -304,6 +307,8 @@ static __weak SFMPVLayer *gDevLayer;   // dev: most recently created layer (for 
     };
     mpv_render_context_render(_rc, p);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (!_sampler) _sampler = [SFFrameSampler new];
+    [_sampler frameRendered:b->tex width:w height:h];   // nothing unless someone measures the picture
     GLsync written = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glFlush();   // the fence must reach the GPU before another context waits for it
     pthread_mutex_lock(&_bufLock);

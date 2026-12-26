@@ -21,7 +21,7 @@ PBIN    := $(APP)/Contents/MacOS/SofaPorts
 # Apps/<App> (everything source-specific) · Shell (the Sofa product, wires apps in)
 SRCDIRS := $(filter-out src/Apps/,$(wildcard src/*/)) $(wildcard src/Apps/*/)
 TSCFLAGS := $(shell PKG_CONFIG_PATH=$(MP)/lib/pkgconfig $(MP)/bin/pkg-config --cflags libtailscale)
-TSLIBS   := $(shell PKG_CONFIG_PATH=$(MP)/lib/pkgconfig $(MP)/bin/pkg-config --libs libtailscale)
+TSLIBS   := $(MP)/lib/libtailscale.a $(filter-out -L% -ltailscale,$(shell PKG_CONFIG_PATH=$(MP)/lib/pkgconfig $(MP)/bin/pkg-config --libs libtailscale))
 CFLAGS  := -I$(MP)/include $(TSCFLAGS) -fobjc-arc -mmacosx-version-min=10.9 -O2 -g -Wall -Wno-deprecated-declarations \
            -Wno-unused-variable -Wno-unused-function $(addprefix -I,$(SRCDIRS))
 # linked libraries (MacPorts on the build machine; make-release bundles them):
@@ -34,9 +34,14 @@ CFLAGS  := -I$(MP)/include $(TSCFLAGS) -fobjc-arc -mmacosx-version-min=10.9 -O2 
 # -headerpad_max_install_names: deploy/make-release rewrite every library path to the bundle's own
 # copies (relink.py, longer paths); without room in the header that failed once the binary grew
 # ("larger updated load commands do not fit", 2026-11-07)
+# MacPorts' libraries by their full path, never through -L$(MP)/lib: the linker (ld64.lld) looks for a
+# framework's re-exported library by its file name in the -L directories first, and OpenGL.framework
+# re-exports Libraries/libGL.dylib - in $(MP)/lib that name is Mesa's X11 libGL (no CGL, and the gl*
+# calls would bind to Mesa). The same holds for libtailscale's pkg-config -L.
+MPLIBS  := $(foreach l,mpv sqlite3 curl ssl crypto webp X11 Xtst avformat avcodec avutil swscale swresample,$(MP)/lib/lib$(l).dylib)
 LDFLAGS := -mmacosx-version-min=10.9 -headerpad_max_install_names -framework Cocoa -framework QuartzCore -framework OpenGL \
-           -lmpv -framework IOKit -framework CoreServices -framework ImageIO -framework CoreAudio -framework IOBluetooth -framework AudioToolbox -framework SystemConfiguration -framework Security -L$(MP)/lib -lsqlite3 -lcurl -lssl -lcrypto -lwebp -lX11 -lXtst \
-           -lavformat -lavcodec -lavutil -lswscale -lswresample $(TSLIBS)
+           -framework IOKit -framework CoreServices -framework ImageIO -framework CoreAudio -framework IOBluetooth -framework AudioToolbox -framework SystemConfiguration -framework Security \
+           $(MPLIBS) $(TSLIBS)
 # libmpv (overlay port multimedia/mpv) is the player engine: required
 SRC     := $(wildcard src/*/*.m src/Apps/*/*.m)
 OBJ     := $(patsubst src/%.m,$(BUILD)/obj/%.o,$(SRC))

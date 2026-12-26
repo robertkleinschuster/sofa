@@ -71,7 +71,7 @@ clients move, docs/api.md "Moving to Sofa's own node"):
   `SFWebStreams` (+Serve: the client's playbacks through the media proxy, the engines and downloads;
   capability paths), `SFWebHLS` (a DASH pair's init as HLS playlists), `SFWebTV` (an item sent to the
   TV's own player through the shell's `SFPlayerHost`; what the TV plays, pause/play/stop),
-  `SFWebStatus` (the long-polled status: the TV and the downloads on their way), `SFWebIOSApp` (the
+  `SFWebStatus` (the long-polled status: the TV and the downloads on their way), `SFWebAmbient` (the TV's picture as light: `SFAmbientColor` measures what Player's `SFFrameSampler` reads off the GPU), `SFWebIOSApp` (the
   app's install page). Downloads go to `SFDownloads` itself. The segmenter (docs/streaming.md: what the
   client can't play as it is, as HLS segments made on demand, tracks copied or encoded): `SFAVInput`
   (+`SFAVProbe`), `SFSegmentTrack` (`SFSegmentCopy`, `SFSegmentVideo`, `SFSegmentAudio`), `SFSegmentJob`,

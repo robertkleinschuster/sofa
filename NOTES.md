@@ -420,6 +420,17 @@ Applies to ALL apps (YouTube, ZDF, ARD, ORF, CCC …); the implementation may di
   is touched by the latest step only (fast navigation faded it out and in between steps). Regression:
   test-home 9 (fails with the old settling), tests/units/motion.m and motionaudit.m.
 
+- 2026-12-26: **The TV's picture as light** (user, through the Home Assistant session: the TV's Hue strip
+  should follow the video's colours and the iMac's brightness). `GET /api/v1/tv/ambient` (feature
+  `ambient`, docs/api.md): the picture's defining colour (vivid areas weigh more, black bars left out),
+  its luma, the display's brightness; long-polled, a new answer only at a visible change and at most
+  every 2 s (Zigbee), a cut under 3/4 s passed over. Measured only while a client asks and the TV
+  plays, on the video's render queue: the frame is reduced on the GPU and read back through a pixel
+  buffer without waiting (`SFFrameSampler`), measured on a background queue (`SFAmbientColor`).
+  Found on the way: since the toolchain links with ld64.lld, a framework's re-exported library is looked
+  up by file name in the -L directories first - OpenGL's libGL.dylib resolved to MacPorts' Mesa and
+  Sofa no longer linked; MacPorts' libraries are linked by full path now (Makefile).
+
 - 2026-12-17: **Animations always on** (user: switching them off when warm "bringt vermutlich nicht
   viel"). A warm Mac no longer turns every change into a jump (`SFReducedMotion` removed): the moves
   run in the render server and cost little next to the background work that warm still holds back.

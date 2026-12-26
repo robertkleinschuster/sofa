@@ -46,7 +46,7 @@ export async function scenario(t: Tools): Promise<State> {
   check('hello: another person\'s device may not, and hears why', strangerHello.json?.allowed === false && String(strangerHello.json?.refusal).includes('me@test'), strangerHello.json);
   // every route but hello refuses a device that may not
   const refused: Answer[] = [];
-  for (const path of ['info', 'home', 'app/example', `page/${'0'.repeat(32)}`, `more/${'0'.repeat(32)}`, 'show?ref=x', 'search?app=example', 'suggest?app=example&q=x', 'status'])
+  for (const path of ['info', 'home', 'app/example', `page/${'0'.repeat(32)}`, `more/${'0'.repeat(32)}`, 'show?ref=x', 'search?app=example', 'suggest?app=example&q=x', 'status', 'tv/ambient'])
     refused.push(await api(`${V1}/${path}`, { from: '::1' }));
   for (const [path, json] of [['play', { item: { id: 'x' } }], [`stream/${'0'.repeat(32)}`, { state: 'paused' }], ['state', { item: { id: 'x' } }],
     ['tv/play', { item: { id: 'x' } }], ['tv/control', { action: 'pause' }], ['tv/remote', { key: 'up' }]] as const) refused.push(await api(`${V1}/${path}`, { json, from: '::1' }));
@@ -241,6 +241,30 @@ export async function scenario(t: Tools): Promise<State> {
   const tvNoItem = await api(`${V1}/tv/play`, { json: { item: {} }, invalid: true });
   check('tv: no item: 400 unknown_item', tvNoItem.status === 400 && codeOf(tvNoItem) === 'unknown_item', tvNoItem.json);
   check('tv: copy-protected: 403 drm', codeOf(await api(`${V1}/tv/play`, { json: { item: { ...one, drm: true } } })) === 'drm');
+  // the TV's picture as light (feature ambient): measured while asked and playing, long-polled -
+  // a playback of its own, so the records above keep their timing
+  check('tv: play again for the light', (await api(`${V1}/tv/play`, { json: { item: three, fromStart: true } })).status === 200);
+  check('hello: ambient', hello.json?.features?.includes('ambient'));
+  // asked off the record until the first picture is measured: the recorded example shows one
+  await until(t, 'the TV\'s picture measured', async () => {
+    const a = await api(`${V1}/tv/ambient`, { offContract: true });
+    return a.json?.state === 'playing' && Array.isArray(a.json?.color);
+  }, 20_000);
+  const lit = await api(`${V1}/tv/ambient`);
+  check('ambient: the picture\'s colour and luma', lit.json.color.length === 3 && lit.json.luma >= 0 && lit.json.luma <= 1, lit.json);
+  check('ambient: the screen is a level or unknown', lit.json.screen === null || (lit.json.screen >= 0 && lit.json.screen <= 1), lit.json.screen);
+  const litGen: string = lit.json.gen;
+  const litT0 = Date.now();
+  const nextLit = await api(`${V1}/tv/ambient?since=${encodeURIComponent(litGen)}`, { timeoutMs: 40_000 });
+  check('ambient: a waiting poll answers within 25 s', nextLit.status === 200 && Date.now() - litT0 < 27_000, Date.now() - litT0);
+  // the zooming picture changes all the time: the next generation still waits its 2 s (Zigbee's pace)
+  const litT1 = Date.now();
+  const third = await api(`${V1}/tv/ambient?since=${encodeURIComponent(nextLit.json?.gen ?? '')}`, { timeoutMs: 40_000 });
+  check('ambient: at most one generation every 2 s', third.status === 200 && Date.now() - litT1 >= 1_900, Date.now() - litT1);
+  check('ambient: a stale generation answers at once', (await api(`${V1}/tv/ambient?since=0-0`, { timeoutMs: 5_000 })).status === 200);
+  check('tv: stop the light\'s playback', (await api(`${V1}/tv/control`, { json: { action: 'stop' } })).status === 200);
+  const dark = await until(t, 'the light idle', async () => { const a = await api(`${V1}/tv/ambient`); return a.json?.state === 'idle' ? a : null; });
+  check('ambient: idle - no picture', dark.json.color === null && dark.json.luma === null, dark.json);
 
   console.log('==> pictures');
   const img = t.items(page).find((i) => i.id === 'example:1')?.img as string;

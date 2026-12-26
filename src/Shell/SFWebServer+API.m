@@ -17,6 +17,7 @@
 #import "SFWebStreams.h"
 #import "SFWebTV.h"
 #import "SFWebStatus.h"
+#import "SFWebAmbient.h"
 #import "SFDownloads.h"
 #import "SFJSON.h"
 #import "SFWebErrors.h"
@@ -27,7 +28,7 @@ static const NSTimeInterval kPageTimeout = 45;
 // `Feature`): a client asks for a feature, never for a Sofa version.
 static NSArray *Features(void) {
     return @[@"error-codes", @"discover", @"formats", @"session-formats", @"paused-streams",
-             @"persistent-images", @"tv", @"tv-seek", @"downloads", @"status", @"address", @"end-cards", @"tv-remote"];
+             @"persistent-images", @"tv", @"tv-seek", @"downloads", @"status", @"address", @"end-cards", @"tv-remote", @"ambient"];
 }
 
 // The components the TV draws: its tokens are device RGB (SFHex), put on the screen unconverted. A
@@ -135,6 +136,10 @@ static void RunLoader(SFPageLoader loader, SFHTTPExchange *x) {
     }
     if ([what isEqualToString:@"state"] && post) { [self state:body to:x]; return; }
     if ([what isEqualToString:@"status"] && get) { [[SFWebStatus shared] answer:x since:r.query[@"since"] ?: @""]; return; }
+    if ([what isEqualToString:@"tv"] && get && parts.count == 2 && [parts[1] isEqualToString:@"ambient"]) {
+        [[SFWebAmbient shared] answer:x since:r.query[@"since"] ?: @""];
+        return;
+    }
     if ([what isEqualToString:@"tv"] && post && parts.count == 2) { [self tv:parts[1] body:body device:device to:x]; return; }
     SFWebReply(x, 404, SFWebError(SFWebErrNotFound, @"Nicht gefunden."));
 }

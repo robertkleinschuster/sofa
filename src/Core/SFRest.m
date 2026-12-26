@@ -58,6 +58,8 @@ static NSTimer *gBeat;
 
 @implementation SFRest
 
++ (BOOL)screenAsleep { return gDisplayAsleep(); }
+
 + (BOOL)resting { return gResting; }
 + (BOOL)deviceInUse { return gDeviceInUse; }
 + (BOOL)engineQuiet { return SFRestEngineQuiet(gResting, gDeviceInUse); }

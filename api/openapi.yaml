@@ -408,6 +408,35 @@ paths:
                 $ref: '#/components/schemas/Status'
         '403':
           $ref: '#/components/responses/Error'
+  /api/v1/tv/ambient:
+    get:
+      operationId: tvAmbient
+      tags: [tv]
+      summary: The TV's picture as light - its colour, its brightness and the screen's (long poll; feature `ambient`).
+      description: |
+        For a lamp behind the TV ("Ambilight"): what the TV's player shows, measured on a strongly
+        reduced copy of the picture. Answers at once when `since` is not the current `gen` (or absent),
+        else at the next clearly visible change, at the latest after 25 s. A new `gen` comes at most
+        every 2 s (a Zigbee light takes no more): small changes are smoothed, a short cut (under 3/4 s)
+        is passed over, a new scene is answered within about a second. Sofa measures only while
+        a client asks (until 60 s after its last request) and the TV plays. Give the request a timeout of
+        at least 40 s.
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: The `gen` of the previous answer.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The picture now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ambient'
+        '403':
+          $ref: '#/components/responses/Error'
   /api/v1/tv/play:
     post:
       operationId: tvPlay
@@ -747,8 +776,8 @@ components:
         app session's codecs), paused-streams (4 h after `paused`), persistent-images (picture URLs
         survive restarts), tv (`/tv/*`), tv-seek (`TvControlRequest` action `seek`), downloads
         (`MarkRequest.download`/`keep`), status (`/status`), address (`Hello.address`), end-cards
-        (`Stream.endCards`), tv-remote (`/tv/remote`).
-      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, tv-seek, downloads, status, address, end-cards, tv-remote]
+        (`Stream.endCards`), tv-remote (`/tv/remote`), ambient (`/tv/ambient`).
+      enum: [error-codes, discover, formats, session-formats, paused-streams, persistent-images, tv, tv-seek, downloads, status, address, end-cards, tv-remote, ambient]
     Discover:
       type: object
       required: [name, host, port, api]
@@ -1291,6 +1320,45 @@ components:
           description: The downloads on their way (queued, running, failed), as items with `dl`.
           items:
             $ref: '#/components/schemas/Item'
+    Ambient:
+      type: object
+      required: [gen, state, color, luma, screen]
+      properties:
+        gen:
+          type: string
+          description: Send it back as `since`.
+        state:
+          type: string
+          description: The TV's player - idle when none is open, or it ended or failed.
+          enum: [playing, paused, buffering, idle]
+        color:
+          description: |
+            The picture's defining colour, sRGB 0-255: vivid areas weigh far more than grey ones (a grey
+            picture gives its grey), black bars do not count. Its brightness is the picture's - take
+            `luma` for how bright the light should be. null = no picture measured yet, or idle.
+          anyOf:
+            - type: array
+              minItems: 3
+              maxItems: 3
+              items:
+                type: integer
+                minimum: 0
+                maximum: 255
+            - type: 'null'
+        luma:
+          description: The picture's mean brightness without black bars, 0-1 (Rec. 709 luma of its sRGB values); null as `color`.
+          anyOf:
+            - type: number
+              minimum: 0
+              maximum: 1
+            - type: 'null'
+        screen:
+          description: The iMac display's brightness setting, 0-1; 0 while the display is off (asleep, "Ausschalten"); null = not readable.
+          anyOf:
+            - type: number
+              minimum: 0
+              maximum: 1
+            - type: 'null'
     TvPlayRequest:
       type: object
       required: [item]
